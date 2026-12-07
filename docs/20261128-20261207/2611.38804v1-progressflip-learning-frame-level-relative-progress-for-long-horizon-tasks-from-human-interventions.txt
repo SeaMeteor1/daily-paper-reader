@@ -1,0 +1,2058 @@
+ProgressFlip: Learning Frame-Level Relative Progress
+for Long-Horizon Tasks from Human Interventions
+Qiuyi Gu1,2∗, Zhipeng Hu1,2∗, Jinyang Xiao3, Feng Gao2†, Shu’ang Yu1,2, Zhihao Liu5
+Wenhao Tang1,2, Pengcheng Xia2, Yuanfan Xu2, Xiaodan Liang3,4, Jincheng Yu1, Yu Wang1
+Chao Yu1‡, Xinlei Chen1‡
+1Tsinghua University, 2Striding AI, 3Sun Yat-sen University, 4Pengcheng Laboratory, 5Institute of Automation,
+Chinese Academy of Sciences
+∗Equal contribution, †Project leader, ‡Equal advising
+Post-training of robot foundation models increasingly relies on mixed-quality interaction data, which interleaves
+autonomous rollouts, failure-prone behaviors, and manual recoveries within single trajectories. Exploiting such
+data requires fine-grained credit assignment, yet accurately evaluating real failure states remains challenging,
+especially for long-horizon tasks where failures can emerge at any subtask stage. We observe a key phenomenon
+in human intervention data where task progress degrades as the policy enters a failure and resumes advancement
+once human recovery begins. Building on this insight, we present ProgressFlip, a progress reward modeling
+framework that quantifies relative progress through signed temporal offsets between observation pairs. Trained on
+both expert demonstrations and human intervention data, ProgressFlip provides scalable, frame-level supervision
+on real physical failures and recoveries without manual annotation. We further introduce Quality-Difficulty
+Weighted Behavior Cloning (QDW-BC) to resolve stage-level budget imbalance by weighting policy updates with
+both frame progress and stage difficulty. Across four RoboDojo simulation tasks and two multi-stage real-world
+tasks, our method improves the average success rate by 11.6% over the state-of-the-art baseline. Specifically, it
+achieves 90.0% success on table clearing and 76.7% on whiskey sour making, compared with 6.7% and 0% for
+vanilla BC.
+Ñ https://progressflip.github.io
+{ November 28, 2026
+Make a whiskey sour
+17 stages  |  3.5 min  |  5 takeovers
++1
+0
+−1
+1
+2
+3
+Clear a table
+21 stages  |  5.1 min  |  6 takeovers
++1
+0
+−1
+1
+2
+Relative progress on long-horizon episodes
+hard
+easy
+stage difficulty
+Performance
+BC
+TimeRewarder
+SARM
+STEAM
+Ours
+success rate (%)
+0
+50
+100
+0.0
+23.3
+30.0
+60.0
+76.7
+Clear a table
+success rate (%)
+0
+50
+100
+6.7
+43.3 46.7
+63.3
+90.0
+Make a whiskey sour
+3
+ProgressFlip
+Human takeover = a free sign flip
+of frame-level relative progress Δ
+Failure
+Δ ≤ 0
+Recovery
+Δ > 0
+Takeover
+Policy failure
+Human Recovery
+1 Stall
+Stays in place
+Δ = 0
+2 Detour
+Takes the road away from the goal
+Δ < 0
+3 Regression
+Walks back along the route
+Δ = −Δ
+Goal
+×
+Goal
+Goal
+Figure 1 Overview. Left. Policy failures encompass stalling, detouring, and regressing. Human takeovers mark a
+progress sign flip where relative progress transitions from non-positive failure to positive recovery. Top right. Predicted
+relative progress on long-horizon episodes, where top color bars indicate stage difficulty. Red and green shading denote
+pre-takeover failure segments and post-takeover recovery segments, with numbered markers locating intervention events.
+Bottom right. Downstream policy success rates.
+1
+arXiv:2611.38804v1  [cs.RO]  28 Nov 2026
+
+
+1
+Introduction
+While large-scale pretraining endows robot foundation models with general manipulation capabilities [1–3],
+deploying them effectively on complex, long-horizon tasks requires post-training paradigms that enable
+policies to learn from experience [4]. A primary bottleneck in robotic post-training lies in equipping policies
+with the capability to recover from execution errors, where human-in-the-loop intervention [5–7] has emerged
+as a data-efficient approach. By allowing policies to explore autonomously and requiring human operators to
+intervene only during imminent failures, human effort is strategically concentrated on the most informative
+states. However, this interactive process naturally yields highly heterogeneous, mixed-quality datasets that
+blend autonomous rollouts, failure-prone behaviors, and manual recoveries. Effectively leveraging such
+mixed-quality data for policy improvement demands a fine-grained, frame-level credit assignment framework.
+Progress Reward Models (PRMs) [4, 7–14] offer a promising solution by evaluating execution quality
+within mixed-quality interactions. While effective for short-horizon tasks, adapting PRMs to long-horizon
+manipulation remains challenging due to the difficulty of obtaining scalable, frame-level supervision on real
+physical failures. Existing approaches attempt to address this challenge through three primary paradigms.
+The first category trains exclusively on expert demonstrations, constructing synthetic negatives through
+heuristic techniques such as trajectory rewinding, counterfactual text, or temporal truncation [8–10]. However,
+lacking exposure to physical failures during training, these models systematically overestimate progress
+scores when encountering real failures. A second category leverages interaction data with sparse, binary
+success indicators, either through pairwise trajectory comparisons for preference learning [11, 12], or by
+propagating terminal outcomes backward [4, 13]. Nonetheless, these sparse objectives struggle to provide
+accurate frame-level evaluations, as critical failures can occur at any stage throughout long-horizon execution.
+The third category obtains dense, frame-level supervision by directly annotating trajectories frame by frame
+[7, 14], which is prohibitively expensive to scale due to continuous human labeling.
+To address these limitations, we introduce ProgressFlip, a progress reward modeling framework that
+quantifies relative progress through signed temporal offsets between observation pairs. Our key insight is
+that a human intervention provides a free annotation of a progress sign flip. Frames immediately preceding a
+takeover capture an unrecoverable failure, driving relative progress into negative values, while subsequent
+frames represent human recovery, restoring progress to positive values. By transforming takeover events into
+sign-flip supervision, ProgressFlip provides a scalable, frame-level training signal on real physical failures
+and recoveries, directly addressing the overestimation and scalability bottlenecks of prior progress reward
+models.
+Long-horizon tasks consist of multiple subtask stages that vary widely in difficulty. Beyond frame-level
+quality signals, the frequency and distribution of human takeovers across subtasks naturally reveal the specific
+bottleneck stages where the policy is most prone to fail. Vanilla behavior cloning (BC) and its weighted variants
+[15, 16] allocate learning capacity proportional to stage duration rather than stage difficulty, leaving brief but
+critical bottleneck phases under-optimized. To resolve this imbalance, we design a difficulty-aware policy
+extraction strategy that estimates stage-wise conditional failure rates from takeover statistics to rebalance
+policy capacity toward challenging subtasks.
+In summary, our primary contributions are three-fold.
+• We present ProgressFlip, a progress reward modeling framework that learns relative progress from
+expert demonstrations and human interventions. By partitioning subtask stages into sign-supervised
+failure segments and offset-supervised recovery segments, ProgressFlip provides faithful predictions
+on real physical failures and recoveries.
+• We introduce Quality-Difficulty Weighted Behavior Cloning, a policy extraction strategy that resolves
+stage-level budget imbalances in long-horizon tasks. By estimating conditional failure rates from
+stage-wise takeover frequencies, QDW-BC combines frame progress with stage difficulty to focus policy
+capacity on challenging subtasks.
+• We validate our post-training approach across four RoboDojo simulation tasks and two multi-stage
+2
+
+
+real-world tasks, including table clearing and whiskey sour making. Our approach outperforms STEAM,
+the strongest baseline, by an average of 11.6% and achieves 90.0% and 76.7% success rates on the two
+real-world tasks, respectively.
+2
+Related Work
+2.1
+Progress Reward Models for Manipulation
+Progress Reward Models evaluate execution progress toward task completion, converting sparse episode
+outcomes into dense frame-level signals used for reinforcement learning rewards [17], advantage estimation
+in policy optimization [7, 9], or data filtering [11]. Most approaches [8, 11, 18] predict absolute progress by
+assuming monotonic task advancement and defining expert progress via normalized time indices. However,
+this absolute formulation fails in long-horizon manipulation, where temporal duration diverges from semantic
+progress due to varying action difficulties and execution speeds [9]. To mitigate this, stage-aware methods
+partition long-horizon tasks into subtasks and estimate local progress within each individual stage [9, 19, 20].
+Alternatively, relative progress methods predict signed temporal offsets [10, 17, 21] or discrete progress
+states [7], bypassing global temporal anchors. Beyond manual annotations [7], self-supervised approaches
+synthesize negatives by reversing expert videos [10, 21]. However, such synthetic regression fails to capture
+real physical failures, leading to systematic overestimation on out-of-distribution states [22]. We leverage
+human interventions as a free supervisory signal for physical failures and recoveries, resolving overestimation
+without relying on synthetic data or manual annotations.
+2.2
+Policy Extraction from Mixed-quality Data
+Post-training of robot foundation models increasingly relies on human-in-the-loop interactions, yielding
+mixed-quality datasets that combine progress, stalls, failures, and recoveries [4, 6, 10, 23, 24]. Algorithms
+leveraging such data fall into two main categories. Interactive imitation learning (DAgger-style) expands state
+coverage via expert corrections [6, 25–27], yet relies on coarse, constant weighting that caps performance at
+teleoperator capability. Alternatively, reinforcement learning learns explicit value signals, including PRMs
+[7, 9, 10] and bootstrapped 𝑄-functions [24, 28], to guide policy extraction through multi-step 𝑄-learning
+[5, 29, 30] or advantage-weighted objectives [4, 9, 15, 31].
+We focus on advantage-based policy extraction due to its offline stability and seamless alignment with robot
+foundation model post-training. Although recent advantage-based methods [4, 7, 10] incorporate human
+interventions, they weigh frames solely by isolated individual quality. This induces a learning budget
+imbalance in long-horizon tasks, leaving brief but difficult stages under-optimized relative to longer, simpler
+ones. In contrast, we leverage takeover statistics to estimate subtask difficulty, combining stage-level difficulty
+with frame progress to focus policy learning on challenging subtasks.
+3
+Methodology
+Human intervention data inherently records operator takeovers, a single signal that our approach leverages
+across two distinct temporal scales. At the frame level, a takeover marks the transition where the policy
+enters an inescapable failure and human recovery begins. At the stage level, these same takeover timestamps
+measure how often each subtask fails once it is reached. Fig. 2 illustrates our overall post-training approach.
+Sec. 3.1 details our mixed-quality data processing, partitioning trajectories into subtask stages and intervention
+segments (Fig. 2(1)). Sec. 3.2 presents ProgressFlip, a relative progress model trained on real physical failure
+states (Fig. 2(2)). Sec. 3.3 introduces QDW-BC, a difficulty-aware policy extraction method that reweights
+behavior cloning by stage difficulty (Fig. 2(3)).
+3.1
+Mixed-Quality Data Processing
+Given expert demonstrations 𝒟exp and human intervention data 𝒟human, we first partition all trajectories
+into subtask stages using an agent-based segmentation procedure. The agent is prompted with subtask
+3
+
+
+③Quality-Difficulty Weighted Behavior Cloning 
+②Failure-Aware Relative Progress Modeling
+frame 𝑖
+frame 𝑗
+“Make a whiskey sour.”
+prompt
+relative
+progress ∆𝒊
+Relative Progress Model
+training loss
+cross-entropy ℒCE
+expert + recovery
+hinge ℒhinge
+failure segment
+0
+0.5
+1.0
+move to center
+"𝑑! = 0.02
+pour whiskey
+"𝑑! = 0.07
+scoop ice
+"𝑑! = 0.17
+pick stirrer
+"𝑑! = 0.32
+pour into glass
+"𝑑! = 0.93
+frame quality
+𝑞! = exp
+⁄
+∆𝒊𝜷
+stage difficulty
+𝑢# = 1 +
+⁄
+/𝑑# 𝑑
+weighted BC loss
+𝐿!"#-%& =
+⁄
+∑𝑤'ℓ' ∑𝑤'
+𝑤' = 𝑢( ⋅𝑞'
++1
+0
+−1
+①Mixed-Quality Data Processing
+frame 𝑖
+frame 𝑗
+temporal offset 
+failure segment
+recovery segment
+takeover
+Subtask Decomposition
+Failure-Recovery Segmentation
+𝐷"#$
+𝐷%&'()
+expert demonstration (1 subtask from 1 episode)
+human intervention (1 subtask from 1 episode)
+policy 
+finetune
+Figure 2 Methodology. (1) Mixed-quality data processing. We divide expert demonstrations and human intervention
+trajectories into subtask stages. Within a stage containing a takeover, we use the takeover timestamp to split the stage into
+a pre-takeover failure segment and a post-takeover recovery segment. (2) Failure-aware relative progress modeling.
+Given two observations and the task instruction, ProgressFlip predicts their relative progress. Expert and recovery pairs
+provide exact signed temporal-offset targets, while failure pairs receive sign-only supervision. (3) Quality-Difficulty
+Weighted Behavior Cloning. QDW-BC weights each training frame by its predicted relative progress and its stage’s
+conditional failure rate, emphasizing high-quality actions in difficult stages.
+names and multimodal cues indicating stage transitions, such as gripper status or object state changes, to
+automate segmentation without manual labeling. Implementation details are provided in Appendix B.1.
+Human intervention data 𝒟human additionally records takeover timestamps. Within any stage containing an
+intervention, denoted as 𝑠𝑐= 𝜎(𝑡𝑐) spanning [𝑠𝑐, 𝑠𝑐), the takeover timestamp 𝑡𝑐further partitions that stage
+into a pre-takeover failure segment [𝑠𝑐, 𝑡𝑐) forming failure dataset 𝒟fail, and a post-takeover recovery segment
+[𝑡𝑐, 𝑠𝑐) forming recovery dataset 𝒟rec.
+3.2
+Failure-aware Relative Progress Modeling
+Relative progress model formulation. We construct a progress reward model parameterized by 𝜃that
+quantifies relative progress toward task completion. Given two visual observations 𝑜𝑖, 𝑜𝑗from the same
+episode and a natural language instruction 𝑙, the model predicts a categorical distribution 𝑝𝜃(· | 𝑜𝑖, 𝑜𝑗, 𝑙) over
+their signed temporal offset 𝛿= 𝑗−𝑖, discretized into 𝐵bins over [−𝐻, 𝐻], where 𝐻denotes the maximum
+offset observed during training. We convert this predicted distribution into a scalar relative progress score
+Δ(𝑜𝑖, 𝑜𝑗) via the normalized expected offset
+Δ(𝑜𝑖, 𝑜𝑗) = 1
+𝐻𝔼𝛿∼𝑝𝜃(·|𝑜𝑖,𝑜𝑗,𝑙) [𝛿] ∈[−1, 1].
+(1)
+When execution advances normally, the predicted offset matches the elapsed timestep difference 𝑗−𝑖. When
+progress stalls, the expected offset collapses toward 0. When the policy regresses or detours, the predicted
+offset becomes negative. Unlike progress models that regress an absolute completion fraction in [0, 1], (1)
+represents a relative quantity measuring task displacement between two frames rather than its absolute
+position along an episode.
+Pair construction. We sample observation pairs (𝑜𝑖, 𝑜𝑗) directly from the processed datasets defined in Sec. 3.1.
+Forward pairs from expert demonstrations 𝒟exp and recovery segments 𝒟rec form positive samples with
+4
+
+
+exact offset targets 𝛿= 𝑗−𝑖, capped at 𝐻because distant pairs across different subtasks render relative
+progress unidentifiable. Reversing these forward expert pairs yields synthetic negative samples (𝑜𝑗, 𝑜𝑖) with
+offset targets 𝑖−𝑗. Conversely, observation pairs drawn from failure segments 𝒟fail provide genuine negative
+transitions driven by physical execution errors.
+Loss design. A natural but incorrect choice is supervising failure pairs with exact negative targets −(𝑗−𝑖).
+As illustrated in Fig. 1 (left), real physical failures encompass stalling, detour, and physical regression. Stalled
+policies exhibit true relative offsets near 0, while detours regress at unpredictable rates. Forcing these failure
+transitions toward fixed negative targets assigns contradictory labels to visually similar inputs, causing
+cross-entropy loss to corrupt value predictions across the observation space. Since failure transitions provide
+a known progress sign without a predictable magnitude, we supervise them using a one-sided hinge loss that
+pushes Δ below a margin −𝑚for 𝑚> 0. Stalled, drifting, and regressive transitions all satisfy this margin
+constraint, resolving the label contradiction. Denoting CE as the cross-entropy loss against the exact target 𝛿,
+the overall training objective combines both supervision forms
+ℒ(𝜃) = 𝔼𝑃=(𝑜𝑖,𝑜𝑗)
+h
+𝟙
+
+𝑃∈𝒟fail
+
+max(0, Δ(𝑃) + 𝑚)
++ 𝟙
+
+𝑃∈𝒟exp ∪𝒟rec
+
+· CE  𝑝𝜃(· | 𝑃, 𝑙), 𝛿 i
+,
+(2)
+where the balance between loss terms is naturally set by failure pair sampling frequency rather than an
+explicit hyperparameter. Co-sampling failure and recovery segments within the same intervention episodes
+eliminates domain leakage shortcuts across collection sessions.
+Lookahead clamping at takeover boundaries. For an episode 𝜏= (𝑜0, . . . , 𝑜𝑇−1) of length 𝑇, let 𝒯(𝜏) denote
+its set of recorded takeover timestamps. During inference and policy extraction, we evaluate the relative
+progress of frame 𝑖using the observation pair (𝑜𝑖, 𝑜𝑖′) with a fixed lookahead horizon 𝐾. If a takeover
+timestamp 𝑡𝑐falls within [𝑖, 𝑖+ 𝐾), the pair crosses the policy-human boundary, crediting human recovery to
+the policy and artificially inflating progress scores. We eliminate this leakage by clamping the lookahead
+horizon at the first takeover in 𝒯(𝜏) occurring at or after 𝑖, defining the per-frame progress score Δ𝑖as
+Δ𝑖= Δ (𝑜𝑖, 𝑜𝑖′) ,
+𝑖′ = min
+
+𝑖+ 𝐾, min{𝑡𝑐∈𝒯(𝜏) | 𝑡𝑐≥𝑖}, 𝑇−1
+
+,
+(3)
+We similarly forbid training pairs from crossing any takeover boundary.
+3.3
+Quality-Difficulty Weighted Behavior Cloning
+Stage difficulty as a conditional failure rate. We define the difficulty of a task stage 𝑠as the empirical
+conditional failure rate given that the policy reaches that stage, capturing a hazard rate rather than a raw
+failure count
+ˆ𝑑𝑠= 𝑛fail
+𝑠
++ 1
+𝑛reach
+𝑠
++ 2
+,
+(4)
+where 𝑛fail
+𝑠
+denotes the number of episodes with interventions in stage 𝑠, satisfying 𝑡𝑐∈[𝑠, 𝑠), and 𝑛reach
+𝑠
+denotes the total number of episodes reaching stage 𝑠. Autonomous rollout failures are incorporated into 𝑛fail
+𝑠
+in the exact same manner. Conditioning on reachability eliminates survivorship bias, ensuring that later task
+stages with fewer attempts are not artificially underestimated. Because ˆ𝑑𝑠reflects a property of the current
+policy rather than an intrinsic task attribute, it shifts dynamically as execution improves. The smoothing in
+(4) corresponds to a uniform Beta(1, 1) prior on the failure probability, providing stable estimates when 𝑛reach
+𝑠
+is small.
+Weighting frame quality by stage difficulty. Denoting ℓ𝑖as the behavior cloning loss on frame 𝑖, 𝑁as the
+5
+
+
+total frame count, and 𝑆as the number of stages, vanilla behavior cloning decomposes across stages as
+ℒBC = 1
+𝑁
+Õ
+𝑖
+ℓ𝑖=
+𝑆
+Õ
+𝑠=1
+𝜌𝑠¯ℓ𝑠.
+(5)
+where 𝜌𝑠= 𝑛𝑠/𝑁denotes the frame fraction of stage 𝑠with 𝑛𝑠frames, and ¯ℓ𝑠=
+1
+𝑛𝑠
+Í
+𝑖|𝜎(𝑖)=𝑠ℓ𝑖is its average loss.
+Expressed in this form, the gradient share received by stage 𝑠depends solely on its frame fraction 𝜌𝑠, which
+reflects stage duration rather than difficulty. This budget misallocation is particularly severe in long-horizon
+tasks, where simple subtasks dominate temporal duration and waste policy capacity. We instead weight each
+frame 𝑖by combining its stage difficulty and its frame-level relative progress Δ𝑖defined in (3)
+ℒQDW-BC(𝜋) =
+1
+Í
+𝑖𝑤𝑖
+Õ
+𝑖
+𝑤𝑖ℓ𝑖,
+𝑤𝑖=
+
+1 +
+ˆ𝑑𝜎(𝑖)
+¯𝑑
+
+|       {z       }
+𝑢𝜎(𝑖) (stage difficulty)
+·
+exp
+Δ𝑖
+𝛽
+
+|    {z    }
+𝑞𝑖(frame quality)
+,
+¯𝑑=
+Õ
+𝑠
+𝜌𝑠ˆ𝑑𝑠,
+(6)
+where 𝛽> 0 denotes a temperature hyperparameter. Weights are rescaled to unit mean over the corpus,
+maintaining the loss scale and effective learning rate of vanilla BC. The frame-level term 𝑞𝑖= exp(Δ𝑖/𝛽)
+discounts stalled or regressive frames, establishing quality-aware imitation [9, 15]. The stage-level term
+𝑢𝑠= 1 + ˆ𝑑𝑠/¯𝑑quantifies difficulty at stage 𝑠, redirecting the learning budget from stage duration toward
+difficulty. Crucially, 𝑢𝑠redistributes the gradient budget across stages rather than inflating loss magnitude,
+as the expectation Í
+𝑠𝜌𝑠𝑢𝑠≡2 holds identically.
+How the weighting reallocates the learning budget. Regrouping (6) by stage yields an objective where the
+stage fraction 𝜌𝑠is replaced by a reweighted share ˜𝜌𝑠. Assuming comparable quality factor averages across
+stages, the identity Í
+𝑠𝜌𝑠𝑢𝑠≡2 reveals this reweighted share
+˜𝜌𝑠≃
+𝜌𝑠
+2
+|{z}
+Í
+𝑠=1/2
++ 𝜌𝑠ˆ𝑑𝑠
+2¯𝑑
+|{z}
+Í
+𝑠=1/2
+.
+(7)
+Consequently, half of the learning budget is allocated according to stage duration, corresponding to vanilla
+BC, while the remaining half is allocated by the product of duration and stage difficulty. This clean split
+mathematically justifies the 1/¯𝑑scaling in 𝑢𝑠. Appendix E provides the full derivation.
+4
+Experiments
+We evaluate our post-training approach for long-horizon tasks through three key questions.
+• (Q1) Progress reward modeling. Can our progress reward model reliably estimate task progress on
+mixed-quality episodes, identify physical failures, and support effective policy learning (Sec. 4.1)?
+• (Q2) Policy extraction. Given identical progress scores, does QDW-BC improve policy performance on
+long-horizon tasks over existing policy extraction methods (Sec. 4.2)?
+• (Q3) Design choices. How do individual components contribute to progress estimation accuracy and
+policy extraction (Sec. 4.3)?
+Baselines. We compare our progress reward model against SARM [9], designed for long-horizon progress
+estimation, RECAP [4], and a family of methods leveraging temporal offsets or frame-pair relationships,
+including TimeRewarder [17], STEAM [10], VLAC [21], and RynnValue [18]. For policy extraction, we
+compare QDW-BC against BC, HG-DAgger [26], RA-BC [9], and AWR [15]. All policy comparisons use the
+6
+
+
+identical task-specific backbone and training configuration as our method. Appendix A.3 details the baseline
+setups.
+Tasks and datasets. We collect expert demonstrations and human intervention data across four RoboDojo [32]
+simulation tasks, including stack bowls, put bottles into dustbin, pour liquid into cup, and classify
+objects, as well as two multi-stage real-world tasks on the ARX X5 platform, namely make a whiskey sour
+and clear a table (Fig. 3). Appendix A provides detailed platform and dataset specifications.
+Add syrup
+Add whisky
+Add ice
+Add lemon
+Stir
+Shake
+Serve
+1-5. move jigger to 
+center, grasp and 
+pour syrup to shaker
+6-8. grasp and pour 
+whiskey to shaker
+9-10. scoop and pour 
+ice to shaker
+11-12. pick lemon,
+put lemon to shaker
+13-14. grasp and stir 
+stirrer
+15. shake shaker
+16-17. place glass,  
+pour liquid into glass
+Tissue
+Paper cup
+Pink plate
+Green plate
+Blue plate
+Gray bowl
+Spoon
+1-2. grasp and drop 
+tissue into bin
+3-4. grasp and drop 
+cup into bin
+5-7. grasp, handover 
+and place pink plate
+8-11. grasp, empty, 
+handover and place 
+green plate
+12-15. move to grasp, 
+empty, handover and 
+place blue plate
+16-19. grasp, empty, 
+handover and place 
+gray bowl
+20-21. grasp and 
+place spoon
+Make a whisky sour
+Clear a table
+Figure 3 Subtask stages of the two real-world tasks. make a whiskey sour (top) consists of 17 subtask stages, while
+clear a table (bottom) comprises 21 stages. Each image illustrates a group of subtasks, listed below with numbers
+indicating their execution order.
+Add ice
+Add lemon
+Scoop ice
+Pour fails
+Retry
+Pour fails
+Retry
+Pour fails
+Ice added
+Lemon missed
++1
+0
+−1
+ProgressFlip (ours)
+STEAM
+1
+2
+3
+4
+60
+70
+80
+90
+100
+110
+120
+130 s
+Figure 4 Relative progress visualization on an unseen make a whiskey sour rollout. The policy experiences multiple
+ice-scooping failures before succeeding, followed by a missed grasp on the lemon slice. ProgressFlip’s predicted relative
+progress turns negative during each failure and recovers during retries, whereas STEAM misses failure onsets and
+recoveries. Red and green bars denote failure and retry segments.
+Implementation details. ProgressFlip builds on a SigLIP2 vision encoder and a Gemma-3-270m language
+encoder, both fine-tuned end to end. All policies are fine-tuned from 𝜋0 [1] except for classify objects,
+which uses 𝜋0.5 [2]. Appendices B.2 and B.3 detail the architecture and hyperparameters.
+4.1
+Progress Reward Modeling Performance
+7
+
+
+Table 1 Fidelity of progress reward predictions. Evaluation across simulation and real-world platforms using two
+global metrics and four local failure-detection metrics. The held-out evaluation dataset comprises 121 simulation and
+62 real-world intervention episodes along with 242 simulation and 75 real-world autonomous rollouts. Higher values
+indicate better performance.
+Simulation
+Real world
+Global
+Local
+Global
+Local
+Training
+PRM
+VOC
+CA
+I-AUROC Drop Pre>Fail Post>Fail
+VOC
+CA
+I-AUROC Drop Pre>Fail Post>Fail
+Zero-shot RynnValue
+80.1
+63.8
+50.0
+50.2
+51.9
+46.5
+6.2
+60.4
+51.1
+51.0
+49.5
+43.8
+VLAC
+53.2
+53.5
+50.0
+40.5
+51.9
+51.5
+74.3
+37.7
+48.8
+41.1
+51.8
+45.1
+Our
+tasks
+RECAP
+99.5
+32.1
+56.0
+52.8
+51.4
+52.9
+99.7
+37.7
+51.7
+54.7
+52.1
+55.2
+TimeRewarder
+97.3
+84.3
+51.7
+50.0
+51.6
+52.0
+99.8
+79.7
+49.2
+48.5
+40.7
+41.7
+SARM
+93.8
+73.9
+45.7
+47.9
+52.6
+42.5
+99.7
+21.9
+56.4
+50.6
+56.8
+58.3
+STEAM
+99.7
+82.7
+51.8
+48.7
+51.4
+48.8
+99.6
+75.9
+55.4
+66.7
+68.2
+60.4
+ProgressFlip (ours)
+99.7
+89.2
+65.3
+73.3
+67.7
+61.1
+99.9
+85.0
+69.8
+85.4
+69.3
+80.2
+4.1.1
+Fine-grained Relative Progress Perception
+Protocol and metrics. We evaluate progress estimation independently of downstream policy learning using
+two global metrics (VOC, CA) and four local failure-detection metrics (I-AUROC, drop probability, Pre
+> Fail, Post > Fail) adapted from prior works [10, 22, 33]. Global metrics assess temporal ordering and
+episode-level success-failure clustering. Local metrics evaluate sensitivity around human interventions,
+anchored to recorded takeover and handback timestamps without manual annotation. Appendix F details
+their computation.
+Global ordering and local failure detection. ProgressFlip’s primary strength lies in accurately detecting
+physical failures and recoveries. While all trained models achieve VOC above 93% on both platforms
+(Table 1), zero-shot models order frames less reliably. ProgressFlip achieves the highest I-AUROC on held-out
+intervention data, outperforming STEAM by 13.5% in simulation and 14.4% in the real world. In real-world
+tasks, ProgressFlip reaches a drop probability of 85.4% and improves Post > Fail to 80.2% compared to
+STEAM’s 60.4%. These results confirm that takeover-aligned supervision yields a highly responsive progress
+signal that drops during failures and recovers during retries. Furthermore, ProgressFlip obtains the highest
+clustering accuracy (CA) on both platforms, demonstrating that its local progress estimates effectively
+distinguish successful from failed rollouts at the episode level.
+Qualitative comparison. Fig. 4 visualizes relative progress on an unseen autonomous rollout featuring
+repeated unassisted failures. ProgressFlip’s score drops below zero during each of the four failure events
+and restores to positive values upon each retry, faithfully tracking execution quality over time. In contrast,
+STEAM fluctuates but misses failure onsets and recoveries. TimeRewarder dips only briefly at the end of
+failures, while SARM exhibits delayed dips aligned with subsequent retries (Appendix C.1).
+4.1.2
+Progress-weighted Policy Extraction
+Table 2 Policy extraction performance across PRMs on simulated and real-world tasks. SR denotes success rate and
+Score represents the percentage of completed subtask stages, both reported as percentages over 50 trials per simulation
+task and 30 trials per real-world task.
+Simulation (RoboDojo)
+Real world
+PRM
+bowls
+bottles
+pour
+objects
+whiskey
+table
+Avg.
+SR
+Score
+SR
+Score
+SR
+Score
+SR
+Score
+SR
+Score
+SR
+Score
+SR
+Score
+Behavior cloning
+38.0
+43.4
+10.0
+28.0
+20.0
+20.0
+12.0
+25.0
+0.0
+40.0
+6.7
+18.4
+14.4
+29.1
+TimeRewarder
+64.0
+68.2
+62.0
+73.9
+46.0
+46.0
+42.0
+53.1
+23.3
+61.8
+43.3
+61.4
+46.8
+60.7
+SARM
+72.0
+75.3
+62.0
+71.1
+48.0
+48.0
+42.0
+55.2
+30.0
+73.9
+46.7
+61.0
+50.1
+64.1
+STEAM
+74.0
+76.7
+60.0
+71.4
+52.0
+52.0
+46.0
+59.0
+60.0
+83.9
+63.3
+75.6
+59.2
+69.8
+ProgressFlip (ours)
+80.0
+82.7
+72.0
+79.3
+52.0
+52.0
+54.0
+66.5
+76.7
+90.8
+90.0
+93.0
+70.8
+77.4
+8
+
+
+Table 3 Policy extraction performance on real-world tasks. RA-BC, AWR, and QDW-BC use identical ProgressFlip
+progress scores.
+whiskey
+table
+Avg.
+Method
+SR
+Score
+SR
+Score
+SR
+Score
+Behavior cloning
+0.0
+40.0
+6.7
+18.4
+3.3
+29.2
+HG-DAgger
+30.0
+64.7
+46.7
+64.8
+38.3
+64.8
+AWR
+26.7
+60.4
+60.0
+87.9
+43.3
+74.2
+RA-BC
+46.7
+78.0
+66.7
+80.6
+56.7
+79.3
+QDW-BC (ours)
+76.7
+90.8
+90.0
+93.0
+83.3
+91.9
+We evaluate whether our predicted relative progress provides effective supervision for downstream policy
+extraction. Holding the policy backbone and training dataset fixed within each task, we compare four PRMs
+under the identical QDW-BC objective (Table 2).
+Across all six tasks, ProgressFlip achieves an average success rate of 70.8%, outperforming the strongest
+baseline (STEAM) by 11.6% in success rate and 7.6% in stage score. In simulation, ProgressFlip leads
+by a significant margin on three tasks and ties STEAM on pour liquid into cup. This performance
+pattern occurs because stack bowls, put bottles into dustbin, and classify objects contain explicit
+policy failure entry trajectories during intervention collection. In contrast, failures in pour liquid into
+cup stem from bottle misalignment that spills liquid onto the table, representing an irreversible physical
+failure. Consequently, human operators must intervene preemptively during data collection before liquid
+spills, making it challenging to capture distinct policy failure entry segments. In real-world deployment,
+ProgressFlip demonstrates substantial gains over all baselines on complex long-horizon tasks. On make a
+whiskey sour, ProgressFlip achieves 76.7% success, outperforming STEAM’s 60.0%. On clear a table, it
+reaches 90.0% success, surpassing STEAM’s 63.3%. These substantial improvements highlight that accurately
+detecting physical failure transitions and human recoveries is essential for guiding policy capacity toward
+critical bottlenecks in long-horizon real-world manipulation. Combined with our local progress perception
+metrics, these results confirm that failure-sensitive relative progress estimation provides superior supervisory
+signals for policy learning.
+4.2
+Policy Performance Analysis
+We evaluate five policy extraction methods on two multi-stage real-world tasks over 30 evaluation trials
+per task (Table 3). Vanilla behavior cloning fails on both tasks with a 3.3% average success rate, confirming
+that expert demonstrations alone are insufficient for complex, long-horizon manipulation. Incorporating
+human-in-the-loop interventions through HG-DAgger enables policies to learn from interactive experience,
+raising average success to 38.3%. Methods leveraging Progress Reward Models overall surpass HG-DAgger,
+demonstrating the importance of fine-grained credit assignment on mixed-quality data.
+Among progress-weighted methods utilizing identical ProgressFlip scores, QDW-BC achieves the highest
+performance, reaching 76.7% success on make a whiskey sour and 90.0% on clear a table. By modulating
+frame-level progress with stage-wise failure rates, QDW-BC outperforms RA-BC by an average of 26.6%
+in success rate. This substantial margin confirms that rebalancing the learning budget by stage difficulty
+successfully concentrates policy capacity on brief, high-difficulty bottlenecks, whose task-specific distributions
+are detailed in Appendix Fig. 6.
+4.3
+Ablation Studies
+We analyze the contribution of each core component in ProgressFlip by ablating one component at a time
+on both real-world tasks (Table 4). To isolate the effect of lookahead clamping, all variants use evaluation
+windows immediately preceding takeovers. Metric values are therefore comparable internally within this
+ablation study.
+Stage segmentation. Removing stage segmentation degrades I-AUROC from 81.3 to 61.4 and drop probability
+9
+
+
+Table 4 Ablation studies of ProgressFlip components on real-world tasks. All variants are evaluated on failure windows
+immediately preceding takeovers. Higher values indicate better failure perception. Hyphens denote non-convergence.
+whiskey
+table
+Variant
+I-AUROC ↑Drop Prob. ↑I-AUROC ↑Drop Prob. ↑
+ProgressFlip (ours)
+81.3
+99.4
+91.8
+100.0
+w/o Stage segmentation
+61.4
+48.5
+–
+–
+Exact failure offsets
+77.9
+93.0
+60.1
+54.0
+w/o Lookahead clamping
+65.8
+91.2
+78.0
+89.7
+from 99.4% to 48.5% on make a whiskey sour, while causing training divergence on clear a table. This
+confirms that pairing frames across the entire episode dilutes local failure supervision, validating subtask
+stage decomposition as a crucial design for consistent progress estimation.
+Sign-based failure supervision. Replacing sign-based hinge loss with exact-offset cross-entropy degrades
+performance across both tasks, causing a 31.7% drop in I-AUROC and a 46.0% drop in drop probability on
+clear a table. Because human takeovers signify failure entry without prescribing an exact regression mag-
+nitude, forcing fixed temporal targets introduces contradictory labels. Sign-based supervision accommodates
+this inherent ambiguity without imposing ungrounded temporal targets.
+Lookahead clamping. Allowing evaluation frame pairs to cross takeover boundaries reduces I-AUROC by
+15.5% on make a whiskey sour and 13.8% on clear a table. On make a whiskey sour, the mean progress
+score during failure windows reverses from a negative −0.16 to a positive +0.15, confirming that unclamped
+pairs falsely credit human recovery to autonomous execution. Clamping eliminates this progress leakage.
+Together, these results validate stage decomposition, sign-based supervision, and lookahead clamping as
+indispensable components for reliable physical failure detection.
+5
+Conclusions
+In this work, we presented a post-training approach for robot foundation models on mixed-quality interaction
+data. By leveraging human interventions as free annotations of progress sign flips, ProgressFlip captures
+real physical failures via sign-only supervision while learning exact temporal offsets on expert and recovery
+transitions. To resolve stage-level budget imbalances, we introduced QDW-BC to reweight policy updates
+using both frame-level progress and stage-wise conditional failure rates. Across four RoboDojo simulation
+tasks and two multi-stage real-world tasks, our approach substantially outperforms state-of-the-art baselines.
+Overall, our approach demonstrates that human intervention structure serves as an effective supervisory
+signal for scalable, long-horizon robot learning.
+References
+[1] Kevin Black, Noah Brown, Danny Driess, Adnan Esmail, Michael Equi, Chelsea Finn, Niccolo Fusai, Lachy Groom,
+Karol Hausman, Brian Ichter, et al. 𝜋0: A vision-language-action flow model for general robot control. arXiv preprint
+arXiv:2410.24164, 2024.
+[2] Physical Intelligence, Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia, Danny Driess, Adnan Esmail,
+Michael Equi, Chelsea Finn, Niccolo Fusai, et al. 𝜋0.5: a vision-language-action model with open-world generalization.
+arXiv preprint arXiv:2504.16054, 2025.
+[3] Seonghyeon Ye, Yunhao Ge, Kaiyuan Zheng, Shenyuan Gao, Sihyun Yu, George Kurian, Suneel Indupuru, You Liang
+Tan, Chuning Zhu, Jiannan Xiang, et al. World action models are zero-shot policies. arXiv preprint arXiv:2602.15922,
+2026.
+[4] Physical Intelligence, Ali Amin, Raichelle Aniceto, Ashwin Balakrishna, Kevin Black, Ken Conley, Grace Connors,
+James Darpinian, Karan Dhabalia, Jared DiCarlo, et al. 𝜋0.6: a vla that learns from experience. arXiv preprint
+arXiv:2511.14759, 2025.
+10
+
+
+[5] Perry Dong, Kuo-Han Hung, Tian Gao, Dorsa Sadigh, and Chelsea Finn. Expo-ft: Sample-efficient reinforcement
+learning finetuning for vision-language-action models. arXiv preprint arXiv:2605.25477, 2026.
+[6] Zheyuan Hu, Robyn Wu, Naveen Enock, Jasmine Li, Riya Kadakia, Zackory Erickson, and Aviral Kumar. RaC: Robot
+learning for long-horizon tasks by scaling recovery and correction. arXiv preprint arXiv:2509.07953, 2025.
+[7] Yiming Mao, Zixi Yu, Weixin Mao, Yinhao Li, Qirui Hu, Zihan Lan, Minzhao Zhu, and Hua Chen. Arm: Advantage
+reward modeling for long-horizon manipulation. In Proceedings of the IEEE/CVF Conference on Computer Vision and
+Pattern Recognition, pages 4468–4477, 2026.
+[8] Jiahui Zhang, Yusen Luo, Abrar Anwar, Sumedh Anand Sontakke, Joseph J Lim, Jesse Thomason, Erdem Biyik,
+and Jesse Zhang. Rewind: Language-guided rewards teach robot policies without new demonstrations. In Joseph
+Lim, Shuran Song, and Hae-Won Park, editors, Proceedings of The 9th Conference on Robot Learning, volume 305 of
+Proceedings of Machine Learning Research, pages 460–488. PMLR, 27–30 Sep 2025.
+[9] Qianzhong Chen, Justin Yu, Mac Schwager, Pieter Abbeel, Fred Shentu, and Philipp Wu. Sarm: Stage-aware reward
+modeling for long horizon robot manipulation. In International Conference on Learning Representations, volume 2026,
+pages 17091–17116, 2026.
+[10] Zhihao Liu, Qiuyi Gu, Yitao Wang, Dongming Qiao, Yixian Zhang, Shuaihang Chen, Liangzhi Shi, Tianxing Zhou,
+Zefang Huang, Kang Chen, et al. Steam: Self-supervised temporal ensemble advantage modeling for real-world
+robot learning. arXiv preprint arXiv:2606.29834, 2026.
+[11] Anthony Liang, Yigit Korkmaz, Jiahui Zhang, Minyoung Hwang, Abrar Anwar, Sidhant Kaushik, Aditya Shah,
+Alex S. Huang, Luke Zettlemoyer, Dieter Fox, Yu Xiang, Anqi Li, Andreea Bobu, Abhishek Gupta, Stephen Tu, Erdem
+Biyik, and Jesse Zhang. Robometer: Scaling general-purpose robotic reward models via trajectory comparisons. In
+Robotics: Science and Systems 2026, 2026.
+[12] Marcel Torne, Anubha Mahajan, Abhĳnya Bhat, and Chelsea Finn. Freeform preference learning for robotic
+manipulation, 2026. URL https://arxiv.org/abs/2606.32027.
+[13] Jiazhi Yang, Kunyang Lin, Jinwei Li, Wencong Zhang, Tianwei Lin, Longyan Wu, Zhizhong Su, Hao Zhao, Ya-
+Qin Zhang, Li Chen, et al. Rise: Self-improving robot policy with compositional world model. arXiv preprint
+arXiv:2602.11075, 2026.
+[14] Shaopeng Zhai, Qi Zhang, Tianyi Zhang, Haoran Zhang, Fuxian Huang, Zhanhui Lin, Zĳun Xu, and Weinan Zhang.
+Help: Human-efficient large-scale robot post-training with rollout segmentation. arXiv e-prints, pages arXiv–2607,
+2026.
+[15] Xue Bin Peng, Aviral Kumar, Grace Zhang, and Sergey Levine. Advantage-weighted regression: Simple and scalable
+off-policy reinforcement learning. arXiv preprint arXiv:1910.00177, 2019.
+[16] Ashvin Nair, Abhishek Gupta, Murtaza Dalal, and Sergey Levine. Awac: Accelerating online reinforcement learning
+with offline datasets. arXiv preprint arXiv:2006.09359, 2020.
+[17] Yuyang Liu, Chuan Wen, Yihang Hu, Dinesh Jayaraman, and Yang Gao. TimeRewarder: Learning dense reward
+from passive videos via frame-wise temporal distance. In Tong Zhang, Miroslav Dudik, Martin Jaggi, Alekh Agarwal,
+Sharon Li, Dale Schuurmans, Jerry Zhu, Felix Berkenkamp, Hanze Dong, and Alberto Bietti, editors, Proceedings of
+the 43rd International Conference on Machine Learning, volume 306 of Proceedings of Machine Learning Research, pages
+79029–79049. PMLR, 06–11 Jul 2026. URL https://proceedings.mlr.press/v306/liu26et.html.
+[18] Dongchi Huang, Hongyin Zhang, Bohan Hou, Siteng Huang, Zhian Su, Hang Guo, Tong Lu, Jiahao Tang, Jianfei
+Yang, Donglin Wang, Peixi Peng, Mingxiu Chen, Deli Zhao, and Xin Li. RynnValue: Scaling robotic value foundation
+models with temporal distance. arXiv preprint arXiv:2608.09853, 2026. doi: 10.48550/arXiv.2608.09853. URL
+https://arxiv.org/abs/2608.09853.
+[19] Changyeon Kim, Minho Heo, Doohyun Lee, Honglak Lee, Jinwoo Shin, Joseph J. Lim, and Kimin Lee. REDS:
+Subtask-aware visual reward learning from segmented demonstrations. In International Conference on Learning
+Representations, 2025.
+[20] Kuo-Han Hung, Pang-Chi Lo, Jia-Fong Yeh, Han-Yuan Hsu, Yi-Ting Chen, and Winston H. Hsu. VICtoR: Learning
+hierarchical vision-instruction correlation rewards for long-horizon manipulation. In International Conference on
+Learning Representations, 2025.
+11
+
+
+[21] Qi Zhang, Shaopeng Zhai, Shengzhe Zhang, Litao Liu, Tianyi Zhang, Fuxian Huang, and Ming Zhou. A generalist
+pair-wise progress critic model for vision-language-action robots. In Forty-third International Conference on Machine
+Learning.
+[22] Xinyao Qin, Junjie Lu, Kaixin Wang, Chuheng Zhang, Sinjae Kang, Kimin Lee, Min Xu, Bin Liang, Jun Yang,
+and Li Zhao. Beyond monotonic progress: Retry-supervised value learning for robot imitation. arXiv preprint
+arXiv:2606.24633, 2026.
+[23] Wei Xiao, Weiliang Tang, Yuying Ge, Hui Zhou, Yao Mu, Li Zhang, and Yixiao Ge. ROVE: Unlocking human
+interventions for humanoid manipulation via reinforcement learning. arXiv preprint arXiv:2606.17011, 2026.
+[24] Rushuai Yang, Hecheng Wang, Chiming Liu, Maoqing Yao, et al. ALOE: Action-level off-policy evaluation for VLA
+model post-training. arXiv preprint arXiv:2602.12691, 2026.
+[25] Stéphane Ross, Geoffrey J. Gordon, and Drew Bagnell. A reduction of imitation learning and structured prediction to
+no-regret online learning. In Proceedings of the Fourteenth International Conference on Artificial Intelligence and Statistics,
+volume 15 of Proceedings of Machine Learning Research, pages 627–635. PMLR, 2011.
+[26] Michael Kelly, Chelsea Sidrane, Katherine Driggs-Campbell, and Mykel J. Kochenderfer. HG-DAgger: Interactive
+imitation learning with human experts. In 2019 International Conference on Robotics and Automation (ICRA), pages
+8077–8083. IEEE, 2019.
+[27] Ajay Mandlekar, Danfei Xu, Roberto Martín-Martín, Yuke Zhu, Li Fei-Fei, and Silvio Savarese. Human-in-the-loop
+imitation learning using remote teleoperation. arXiv preprint arXiv:2012.06733, 2020.
+[28] Jianlan Luo, Charles Xu, Jeffrey Wu, and Sergey Levine. Precise and dexterous robotic manipulation via human-in-
+the-loop reinforcement learning. arXiv preprint arXiv:2410.21845, 2024.
+[29] Andrew Wagenmaker, Mitsuhiko Nakamoto, Yunchu Zhang, Seohong Park, Waleed Yagoub, Anusha Nagabandi,
+Abhishek Gupta, and Sergey Levine. Steering your diffusion policy with latent space reinforcement learning. arXiv
+preprint arXiv:2506.15799, 2025.
+[30] Sarvesh Patil, Mitsuhiko Nakamoto, Sergey Levine, Abhishek Gupta, Max Simchowitz, et al. OGPO: Sample efficient
+full-finetuning of generative control policies. In Proceedings of the 43rd International Conference on Machine Learning,
+2026.
+[31] Kevin Frans, Seohong Park, Pieter Abbeel, and Sergey Levine. Diffusion guidance is a controllable policy improvement
+operator. arXiv preprint arXiv:2505.23458, 2025.
+[32] Tianxing Chen, Yue Chen, Zixuan Li, Junyuan Tang, Kailun Su, Weĳie Wan, Baĳun Chen, Haoran Lu, Haowen Yan,
+Honghao Su, et al. RoboDojo: A unified sim-and-real benchmark for comprehensive evaluation of generalist robot
+manipulation policies. arXiv preprint arXiv:2607.04434, 2026.
+[33] Shengbang Liu, Zhengye Du, Zhilong Wan, Honghao Su, Chenxiang Xia, Chang Ge, Jinyang Xiao, Nan Wang,
+Zhipeng Hu, Huining Yuan, Shu’ang Yu, Yue Chen, Tianxing Chen, Chuankang Li, Maoqing Yao, Wenbo Ding,
+Yu Wang, Guanghui Ren, and Chao Yu. RoboValue: A fine-grained sim-and-real benchmark for unified evaluation
+of robotic value models. arXiv preprint arXiv:2610.26663, 2026.
+12
+
+
+Appendix
+A
+Robot Setup, Tasks and Baselines
+This section describes the robot platforms, tasks, datasets, and baselines used in our experiments.
+A.1
+Real-World Platform and Tasks
+Hardware. Our tabletop platform comprises two ARX X5 arms mounted side by side on a fixed torso. Three
+Orbbec RGB cameras observe the workspace, including one on each wrist and one mounted on the head. The
+head camera provides an overall workspace view, while the wrist cameras capture fine-grained interactions
+between grippers and objects. Episodes are recorded at 20 fps, containing three synchronized image streams
+and the robot state.
+Figure 5 Real-robot platform. Two ARX X5 arms equipped with grippers perform bimanual tabletop manipulation.
+Three Orbbec cameras mounted on the head and wrists provide an overview of the workspace and close-up views of
+object interactions.
+Teleoperation and intervention collection. We collect expert demonstrations using a leader-follower interface
+where an operator moves a pair of kinematically matched leader arms while the robot reproduces the motion.
+The same interface enables human interventions during policy execution, allowing the operator to take control
+during imminent failures and return control to the policy upon recovery. The system logs control modes and
+intervention timestamps alongside visual and proprioceptive observations. Consequently, an intervention
+episode contains both autonomous execution and human-guided recovery, potentially involving multiple
+takeover events. Episode counts and takeover counts reflect distinct quantities, as illustrated in Fig. 6.
+• make a whiskey sour comprises 17 subtask stages and lasts approximately 2.4 minutes per demon-
+stration. The robot grasps and positions a jigger, measures syrup and liquor into a shaker, adds ice and
+lemon, stirs and shakes the mixture, and pours the drink into a serving glass, combining tool use with
+coordinated bimanual manipulation of bottles, small utensils, and containers. Task success requires
+completing the entire sequence through the final pour.
+• clear a table comprises 21 subtask stages and lasts approximately 2.2 minutes per demonstration.
+The robot disposes of a tissue and a paper cup, clears and stacks three plates and a bowl, and places
+a spoon at its target location. The right arm grasps each container, empties residual contents when
+necessary, and hands it to the left arm for placement, requiring four arm-to-arm handovers. Task
+success requires disposing of or clearing all designated objects.
+A.2
+Simulation Benchmark
+We evaluate four RoboDojo [32] tasks using a simulated ARX X5 bimanual robot. Each observation consists of
+three camera streams and a 14-dimensional joint state vector, recorded at 25 fps. Fig. 6 illustrates representative
+task layouts.
+13
+
+
+Stack bowls
+6 stages  ·  18 s
+hardest  stack bowl 3  0.75
+0
+.5
+1
+stages in order (width = duration)
+Pour liquid into cup
+4 stages  ·  10 s
+hardest  align spout  0.67
+0
+.5
+1
+stages in order (width = duration)
+Put bottles into dustbin
+8 stages  ·  17 s
+hardest  pick bottle 2  0.63
+0
+.5
+1
+stages in order (width = duration)
+Classify objects
+8 to 18 stages  ·  28 s
+hardest  stow watch  0.24
+0
+.5
+1
+stages in order (width = duration)
+Make a whiskey sour
+17 stages  ·  2.4 min
+hardest  pour into glass  0.93
+0
+.5
+1
+stages in order (width = duration)
+Clear a table
+21 stages  ·  2.2 min
+hardest  pick paper cup  0.82
+0
+.5
+1
+stages in order (width = duration)
+Task
+Setting
+Stages
+Expert episodes
+Intervention episodes
+Stack bowls
+sim
+6
+100
+100
+Put bottles into dustbin
+sim
+8
+100
+100
+Pour liquid into cup
+sim
+4
+100
+100
+Classify objects
+sim
+8 to 18
+100
+100
+Make a whiskey sour
+real
+17
+554
+40
+Clear a table
+real
+21
+203
+42
+Figure 6 Stage difficulty distributions and training dataset statistics. Each panel illustrates the simulated layout or
+a third-person view of the real-world setup. Bar width indicates the temporal duration fraction of each subtask stage,
+shading denotes the empirical conditional failure rate, and dashed lines mark the frame-weighted mean difficulty. Most
+tasks concentrate difficulty within a few critical stages. The embedded table lists the number of expert demonstrations
+and human intervention episodes used for policy training.
+• stack bowls comprises six subtask stages of grasping and stacking, requiring precise spatial alignment
+between bowls.
+• put bottles into dustbin comprises eight subtask stages involving bottle grasping, bimanual
+arm-to-arm handover, and disposal.
+• pour liquid into cup comprises a four-stage sequence where the robot grasps a container, aligns it
+with the target cup, and pours.
+• classify objects requires sorting four to nine objects into designated containers, where each object
+contributes a pick stage and a place stage, yielding 8 to 18 stages per episode.
+Each task provides 100 expert demonstrations and 100 human intervention episodes for policy training,
+where an intervention episode may contain multiple takeover events. The first three tasks feature fixed stage
+sequences, whereas classify objects varies in sequence length depending on the number of objects. For
+stage-difficulty estimation, we group stages by object class in classify objects and merge the two grasping
+modes in put bottles into dustbin. Appendix B.1 details the automated stage decomposition procedure.
+A.3
+Baselines
+A.3.1
+Progress Reward Models
+SARM. [9] SARM estimates long-horizon task progress by predicting the active subtask stage and within-stage
+progress. It incorporates subtask annotations and dataset-level stage-duration priors for calibration. We
+evaluate its progress differences over the same temporal window as ProgressFlip.
+TimeRewarder. [17] TimeRewarder learns normalized signed temporal distances between frame pairs
+from expert demonstrations to construct per-step rewards. We accumulate these rewards over the identical
+temporal window to obtain per-frame scores.
+STEAM. [10] STEAM learns normalized temporal offsets from expert observation pairs using reversed pairs
+14
+
+
+as synthetic negative supervision. It converts predicted offset distributions into advantage scores. We evaluate
+STEAM on observation pairs spanning the same temporal window as ProgressFlip.
+RECAP. [4] RECAP learns a distributional value function from task-normalized Monte Carlo returns with
+per-step costs and a terminal failure penalty. We compute differences in its expected values over the same
+temporal window as per-frame progress scores. Its training corpus incorporates autonomous rollout data,
+and its evaluation results are reported in Table 1.
+RynnValue. [18] RynnValue predicts remaining task execution time from an episode prefix. We evaluate
+its released weights zero-shot and negate the predicted remaining time to represent progress. Each query
+uses eight head-camera frames sampled uniformly from the prefix at 0.5-second intervals in simulation and
+1.0-second intervals in the real world.
+VLAC. [21] VLAC predicts progress increments between frame pairs. We apply its released weights zero-shot
+to head-camera frame pairs sampled one second apart, accumulating predictions into progress curves
+following its official inference procedure. For both zero-shot baselines, progress curves are interpolated to
+every frame and converted into local scores using a 32-frame difference.
+Inference cost. Table 5 compares the inference cost of all Progress Reward Models on a single NVIDIA
+A800 GPU for make a whiskey sour recorded at 20 fps. We measure model forward-pass time exclusively,
+excluding video decoding and CPU preprocessing overhead. Per-query latency is measured with a batch size
+of one to simulate online deployment. GPU time per minute of video reflects the batched offline labeling
+settings and query frequencies in Table 1. ProgressFlip issues one pair query per frame and incurs one third
+of STEAM’s compute cost because STEAM runs a three-model ensemble. TimeRewarder and SARM require
+less compute because they encode single head-camera views using CLIP, whereas zero-shot models query
+once per second but rely on large vision-language models.
+Table 5 Computational inference cost of Progress Reward Models. Measured on a single NVIDIA A800 GPU for make
+a whiskey sour at 20 fps. Images per query denote camera views multiplied by frames, where STEAM repeats queries
+across three ensemble members. GPU time is reported per minute of video under batched offline labeling settings.
+PRM
+Params
+Images
+Queries
+Latency
+GPU time
+(B)
+/ query
+/ s
+(ms / query)
+(s / min)
+RynnValue
+9.57
+8
+1
+177.7
+8.4
+VLAC
+8.08
+2
+1
+157.8
+6.9
+RECAP
+0.73
+3
+20
+45.7
+12.4
+TimeRewarder
+0.15
+2
+20
+3.8
+0.6
+SARM
+0.27
+1
+20
+8.5
+1.7
+STEAM
+4.22
+6 × 3
+20
+105.2
+37.9
+ProgressFlip (ours)
+1.41
+6
+20
+35.1
+12.6
+A.3.2
+Policy Extraction Strategies
+Behavior cloning (BC). BC trains exclusively on expert demonstrations with uniform weights without utilizing
+progress reward predictions. It serves as the unweighted expert-only baseline across policy evaluations.
+HG-DAgger. [26] HG-DAgger augments expert demonstrations with human intervention data and trains
+with uniform sample weights without score-based reweighting.
+RA-BC. [9] RA-BC combines reward-based sample filtering and reweighting for policy learning. We apply
+identical ProgressFlip progress scores as in AWR and QDW-BC to determine its per-frame training weights.
+AWR. [15] AWR weights training samples exponentially using predicted progress scores. Our implementation
+retains the frame-quality weighting term in (6) while omitting stage-difficulty weighting, isolating the specific
+contribution of stage-wise difficulty scaling.
+15
+
+
+B
+Implementation Details
+This section details stage decomposition, model architecture, and the training and inference settings of
+ProgressFlip and QDW-BC. Table 7 summarizes the hyperparameters.
+B.1
+Automated Stage Decomposition
+We segment every episode into subtask stages using an agent-based decomposition procedure that converts
+prompt instructions into rule-based segmentation scripts. For each task, the prompt provides the task
+name, ordered subtask sequence, and heuristic cues indicating subtask completion. These cues primarily
+fall into two types. The first type includes gripper state transitions, such as closing to grasp or opening to
+release an object. The second type involves observable object state changes, such as a container resting on its
+target, a plate being emptied, or a bottle returning upright after pouring. The agent grounds gripper cues
+directly in robot state channels, applying hysteresis thresholds and minimum duration filters to suppress
+noise. For object-state cues, it utilizes proprioceptive proxies, such as wrist position or roll recovery, or
+evaluates candidate frames from camera views when proprioception carries no object state information.
+Failed retries remain within the active stage, extending from the initial attempt to successful completion.
+Coordinated bimanual events distinguish handovers from direct placements. Scripts undergo structural
+validation requiring strictly increasing contiguous boundaries, while rare unresolvable episodes receive
+manual verification. Final boundaries and metadata are stored alongside takeover records.
+Example. For make a whiskey sour, the prompt defines 17 subtasks with corresponding completion cues.
+Most cues map to gripper state changes, where the agent anchors boundaries to five right-arm and three
+left-arm object excursions in fixed sequence across expert episodes. Subtasks without gripper events rely
+on spatial proxies, such as wrist position thresholds for jigger alignment or scoop trajectory points for ice
+retrieval. These rules segment all 100 expert demonstrations automatically. For intervention data where
+takeovers split single grasps into multiple attempts, the agent matches gripper excursions to prototype object
+grasp positions and aligns them using monotonic dynamic programming. This procedure automatically
+segments 34 out of 40 intervention episodes, leaving six complex cases for manual verification. Table 6
+summarizes stage counts and end-of-stage heuristics across all six tasks.
+B.2
+Model Architecture
+Visual and language encoders. A shared SigLIP2-so400m-patch14-224 encoder processes camera images at
+224 × 224 resolution. A linear-GELU-dropout projector maps pooled visual embeddings to 512 dimensions,
+and we average embeddings across all three camera views to form the observation representation. Gemma-3-
+270m encodes natural language task instructions, truncated to a maximum of 200 tokens. We mean-pool its
+final hidden states over valid tokens and project the result to 512 dimensions.
+Relative progress head. We concatenate two observation embeddings in temporal sequence with the
+instruction embedding, yielding a 1536-dimensional vector. Layer normalization followed by a linear-GELU-
+dropout-linear MLP head produces 𝐵offset logits over discrete signed strides {−𝐵/2, . . . , −1, 1, . . . , 𝐵/2}.
+The normalized expected stride yields the relative progress score in (1), preserving observation order and
+outputting an estimate bounded within [−1, 1].
+Policy backbone. We fine-tune 𝜋0 [1] across all tasks except classify objects, where we fine-tune 𝜋0.5 [2].
+Because initial 𝜋0 checkpoints achieve zero success on classify objects, we adopt the stronger 𝜋0.5 starting
+backbone for this task. All methods within a task evaluate on identical backbones and action representations.
+B.3
+Training and Inference Settings
+Table 7 details the architectural parameters, optimization schedules, inference settings, and policy training
+hyperparameters. We end-to-end fine-tune both encoders and the prediction head using AdamW in bfloat16
+precision, applying gradient checkpointing to the language model. Expert and recovery transitions are trained
+using cross-entropy with label smoothing, whereas failure transitions are trained using the one-sided hinge
+loss. Their sampling ratio dynamically balances the two loss terms.
+16
+
+
+Table 6 Automated stage decomposition. Stage counts, subtask sequences, and the heuristics that end each stage. Unless
+noted otherwise, grasping stages end at gripper closure and placing stages end at gripper opening, and repeated attempts
+remain in the current stage.
+Task
+Stages
+Subtask sequence
+End-of-stage heuristics
+make a whiskey
+sour
+17
+Grasp and position the jigger,
+add syrup and liquor to the
+shaker, add ice and lemon, stir,
+shake, place the glass, and pour
+Five right-gripper and three left-gripper object excur-
+sions in a fixed order, the right wrist reaching a ref-
+erence position ends positioning and transfer stages,
+the scoop leaving the ice bucket ends ice scooping,
+and the right gripper opening toward the glass ends
+shaking
+clear a table
+21
+Dispose of a tissue and a paper
+cup, grasp, empty, hand over,
+and place three plates and a bowl,
+pick and place a spoon
+Each stage ends at a gripper closure, right for grasping
+and disposal and left for placement, a left closure must
+fall inside each handover stage, and emptying ends
+when the right wrist last crosses back past 20% of the
+path from the dustbin to the table center
+stack bowls
+6
+Grasp and place each of three
+bowls
+The number of separate objects on the table, read from
+the head image at each release, separates stacking
+from moving the first bowl or a failed stack, the next
+grasp target separates a retry from a new bowl, and
+episodes starting with a bowl at the center skip the
+first two stages
+pour liquid into
+cup
+4
+Grasp the bottle, align the spout
+with the cup, pour, and place the
+bottle
+The working arm holds its gripper closed for more
+than 40% of the episode, alignment ends when the
+wrist roll first exceeds 60% of its peak deviation, and
+pouring ends when the roll falls back below 80% of
+the peak
+put bottles into
+dustbin
+8
+Pick up and dispose of each of
+four bottles
+Exactly four left-gripper closure and opening cycles
+per episode, since every bottle enters the dustbin from
+the left arm, and a right-gripper grasp enclosing a left
+closure marks a handover
+classify objects
+8
+to
+18
+Pick up and place each of four to
+nine objects
+The end-effector position at release identifies the target
+basket, a release at the table center followed by a
+closure of the other arm marks a transfer, and a release
+on the table followed by a closure of the same arm
+marks a dropped object and a retry
+Our default progress model configures 𝐵= 32 offset bins and a maximum offset of 𝐻= 64 frames, whereas
+make a whiskey sour configures 𝐵= 16 and 𝐻= 128. During inference, all tasks evaluate with a lookahead
+horizon of 𝐾= 32 frames under takeover-boundary clamping. We modulate these frame-quality scores with
+stage-wise difficulty estimates to train QDW-BC, assigning unsegmented frames a neutral difficulty factor
+𝑢= 2 and normalizing weights to unit mean per dataset prior to policy learning.
+C
+Relative Progress Results Visualization
+This section provides per-frame relative progress visualizations. Appendix C.1 compares all Progress
+Reward Models on two make a whiskey sour rollouts, while Appendix C.2 illustrates ProgressFlip on three
+representative episodes per task. Reference frames appear above each curve, with dashed lines anchoring
+them to specific timesteps. Colored strips beneath the time axes mark failure segments in red, recovery or
+retry segments in green, and unrecovered failure stretches in gray. For intervention episodes, a red segment
+highlights up to six seconds of the active stage prior to a recorded takeover, followed by a green segment
+denoting human-controlled recovery. For expert demonstrations, green segments indicate retried grasping or
+placing operations.
+17
+
+
+Table 7 Training and inference hyperparameters. Settings for ProgressFlip and QDW-BC. Task-specific exceptions are
+indicated explicitly.
+Parameter (symbol)
+Value
+Relative progress model (Sec. 3.2)
+Vision encoder
+SigLIP2-so400m-patch14-224
+Language model
+Gemma-3-270m
+Fusion hidden dimension
+512
+Frames per pair
+2
+Max prompt length
+200 tokens
+Camera views
+3 (head, left wrist, right wrist)
+Image resolution
+224 × 224
+Encoders fine-tuned
+both (vision and language)
+Number of offset bins (𝐵)
+32 (16 on make a whiskey sour)
+Max training offset (𝐻)
+64 frames (128 on make a whiskey sour)
+Hinge margin (𝑚)
+0.1
+Label smoothing
+0.05
+Dropout
+0.1
+Optimizer
+AdamW (𝛽1=0.9, 𝛽2=0.95, 𝜖=10−8)
+Learning rate / schedule
+5 × 10−5 / constant
+Warm-up
+100 steps (simulation), 500 steps (real robot)
+Weight decay
+10−5
+Gradient clipping
+10.0
+Precision
+bfloat16
+Batch size (global)
+512
+Training steps
+8,000 (simulation and make a whiskey sour), 16,000 (clear a table)
+Intervention sampling weight
+per task, set so failure pairs are 1.0 to 1.5% of a batch
+Relative progress inference (Eq. 3)
+Lookahead (𝐾)
+32 frames
+Takeover clamping
+enabled
+Batch size
+512
+Weighted behavior cloning (Sec. 3.3)
+Stage hazard (ˆ𝑑𝑠)
+(𝑛fail
+𝑠
++1)/(𝑛reach
+𝑠
++2), Laplace-smoothed
+Stage difficulty (𝑢𝑠)
+1 + ˆ𝑑𝑠/¯𝑑, where ¯𝑑= Í
+𝑠𝜌𝑠ˆ𝑑𝑠
+Neutral difficulty (unlabelled frames)
+2
+Frame quality (𝑞𝑖)
+exp(Δ𝑖/𝛽), clipped at 𝑐(never active since Δ ∈[−1, 1])
+AWR temperature (𝛽)
+1.0
+Quality clip (𝑐)
+20
+Weight normalisation
+per-dataset, each rescaled to mean 1
+Policy backbone
+𝜋0 (𝜋0.5 for classify objects)
+Action chunk size
+50 frames / 2.0 s (simulation), 20 frames / 1.0 s (real robot)
+Action dimension
+14 (simulation), 28 (real robot)
+Optimizer
+AdamW (𝛽1=0.9, 𝛽2=0.95, 𝜖=10−8)
+Learning rate / schedule
+2.5 × 10−5 peak / cosine decay to 2.5 × 10−6
+Warm-up / decay horizon
+1,000 / 30,000 steps
+EMA decay
+0.99
+Gradient clipping
+1.0
+Batch size (global)
+128
+Training steps
+10,000 in simulation, 30,000 on real robot
+18
+
+
+Add ice
+Add lemon
+Scoop ice
+Pour fails
+Retry
+Pour fails
+Retry
+Pour fails
+Ice added
+Lemon missed
++1
+0
+−1
+ProgressFlip (ours)
+1
+2
+3
+4
++1.5
+0
+−1.5
+STEAM
++1.5
+0
+−1.5
+TimeRewarder
++1.5
+0
+−1.5
+SARM
+60
+70
+80
+90
+100
+110
+120
+130 s
+Figure 7 All PRMs on the failed rollout of Fig. 4. STEAM fluctuates throughout without a consistent drop at failure
+onset or rise at recovery. TimeRewarder dips briefly near the end of each failed ice pour and spikes before the lemon
+grasp. SARM dips at the start of each retry rather than during the failure, and oscillates between the clipping limits while
+the lemon grasp fails.
+Place the glass
+Pour into the glass
+Reach glass
+Grasp fails
+Retry
+Grasp fails
+Takeover
+Grasp glass
+Pour
+Done
++1
+0
+−1
+ProgressFlip (ours)
+1
+2
++1.5
+0
+−1.5
+STEAM
++1.5
+0
+−1.5
+TimeRewarder
++1.5
+0
+−1.5
+SARM
+10
+15
+20
+25
+30
+35
+40
+45
+50 s
+Figure 8 All PRMs on a rollout with retries at the glass. The policy fails twice to grasp the serving glass, an operator
+briefly takes over, and the policy then grasps the glass and pours. ProgressFlip’s score turns negative during both
+failed grasps and stays positive after the takeover. STEAM fluctuates without a consistent response to either failure.
+TimeRewarder drops sharply at the first failed grasp but also during the pause before the takeover and during the pour.
+SARM jumps between the clipping limits across both failed grasps and the pause that follows.
+19
+
+
+C.1
+Comparison of PRMs
+Both rollouts are held out and recorded in unseen environments. The first rollout is a fully autonomous
+episode with unassisted failures, whereas the second rollout is a human intervention episode where repeated
+policy failures when grasping the glass prompt an operator to take over control and complete the task.
+C.2
+ProgressFlip on Simulation and Real-world Tasks
+Each figure illustrates an expert demonstration, a human intervention episode, and a failed autonomous
+rollout of one task.
+−1
+0
++1
+−1
+0
++1
+−1
+0
++1
+Make a whiskey sour
+stalled after failure
+recovery / retry
+failure
+ProgressFlip
+Expert
+0
+20
+40
+60
+80
+100
+120
+140 
+Intervention
+0
+30
+60
+90
+120
+150
+180 s
+Failed rollout
+0
+20
+40
+60
+80
+100 s
+Figure 9 make a whiskey sour. The expert demonstration maintains a steady positive score across all 17 subtask stages.
+In the intervention episode, predicted relative progress drops sharply prior to each takeover and restores to positive
+values upon human recovery. The failed autonomous rollout stalls at approximately 64 s, after which the progress score
+oscillates near zero until episode termination.
+20
+
+
+−1
+0
++1
+−1
+0
++1
+−1
+0
++1
+Clear a table
+stalled after failure
+recovery / retry
+failure
+ProgressFlip
+Expert
+0
+20
+40
+60
+80
+100 s
+Intervention
+0
+50
+100
+150
+200
+250 s
+Failed rollout
+0
+10
+20
+30
+40
+50 s
+Figure 10 clear a table. The expert demonstration maintains progress near +0.5, exhibiting a shallow dip during a
+retried plate handover. The intervention episode contains four takeovers, each preceded by a progress drop and followed
+by a recovery to expert levels. The failed rollout experiences an early failure within the first 9 s and remains near zero for
+the remaining 50 s.
+−1
+0
++1
+−1
+0
++1
+−1
+0
++1
+Stack bowls
+stalled after failure
+recovery / retry
+failure
+ProgressFlip
+Expert
+0
+5
+10
+15
+20
+25
+30 s
+Intervention
+0
+5
+10
+15
+20
+25 s
+Failed rollout
+0
+5
+10
+15
+20
+25
+30 s
+Figure 11 stack bowls. A regrasp during the expert demonstration causes a minor score decrease without turning
+negative. Both takeovers in the intervention episode occur after progress drops to −1, with scores returning to expert
+levels under human control. Following a failed stacking attempt at 12 s, the autonomous rollout score remains at zero for
+the remaining 20 s.
+21
+
+
+−1
+0
++1
+−1
+0
++1
+−1
+0
++1
+Pour liquid into cup
+stalled after failure
+recovery / retry
+failure
+ProgressFlip
+Expert
+0
+2
+4
+6
+8
+10
+12
+14 s
+Intervention
+0
+2
+4
+6
+8
+10
+12 s
+Failed rollout
+0
+2
+4
+6
+8
+10
+12
+14 s
+Figure 12 pour liquid into cup. Due to short episode durations of approximately 15 s, the three takeovers in the
+intervention episode occur in close succession, each preceded by a negative progress segment. The failed rollout ceases
+progress at 6 s, maintaining a flat zero score thereafter.
+−1
+0
++1
+−1
+0
++1
+−1
+0
++1
+Put bottles into dustbin
+stalled after failure
+recovery / retry
+failure
+ProgressFlip
+Expert
+0
+5
+10
+15
+20 s
+Intervention
+0
+5
+10
+15
+20 s
+Failed rollout
+0
+5
+10
+15
+20
+25 s
+Figure 13 put bottles into dustbin. The expert demonstration maintains positive progress near +0.5 throughout.
+Both takeovers in the intervention episode follow a negative progress segment. The failed rollout exhibits a sharp score
+drop at 15 s and remains at or below zero afterwards.
+22
+
+
+−1
+0
++1
+−1
+0
++1
+−1
+0
++1
+Classify objects
+stalled after failure
+recovery / retry
+failure
+ProgressFlip
+Expert
+0
+5
+10
+15
+20
+25
+30
+35 s
+Intervention
+0
+5
+10
+15
+20
+25
+30
+35 s
+Failed rollout
+0
+10
+20
+30
+40 s
+Figure 14 classify objects. A retried grasp in the expert demonstration produces a shallow progress dip. In the
+intervention episode, predicted progress drops prior to each of the three takeovers and recovers following human
+intervention. The failed rollout stalls at 23 s, maintaining a flat zero score thereafter.
+D
+Attention Visualization
+low
+high
+RECAP
+TimeRewarder
+SARM
+STEAM
+ProgressFlip (ours)
+Figure 15 Spatial attention distribution across Progress Reward Models. All panels illustrate the identical head-camera
+frame. The outlined glass denotes the pouring target, where warmer colors indicate higher attention weights.
+D.1
+Comparison Setup
+Fig. 15 compares spatial attention maps on the identical head-camera frame during the final pouring stage of
+make a whiskey sour. We extract raw attention weights in evaluation mode and display the spatial map
+for the active camera frame. The visualization utilizes frame pair (𝑡−128, 𝑡) for ProgressFlip and STEAM,
+(𝑡−1, 𝑡) for TimeRewarder, the single active frame for RECAP, and history ending at timestep 𝑡for SARM.
+These input configurations differ from the standard 32-frame lookahead window utilized during policy
+weighting.
+D.2
+Model-Specific Extraction
+ProgressFlip. We average SigLIP2 pooling-query to patch attention weights across all heads to obtain a
+16 × 16 grid. Removing padding-associated rows yields a 12 × 16 spatial map of the visible camera frame.
+These visual weights are extracted prior to temporal and language feature fusion.
+23
+
+
+STEAM. We apply the identical pooling attention extraction and padding removal as in ProgressFlip, retaining
+the spatial map from the ensemble member selected by the conservative minimum aggregation rule.
+TimeRewarder. We average final-layer CLIP ViT-B/16 CLS-to-patch attention weights across all heads,
+yielding a 14 × 14 grid. Images are resized to a short side of 256 pixels and center-cropped to 224 × 224, with
+attention mapped back exclusively to the visible crop.
+RECAP. We average final critic layer CLS-to-visual-token attention weights across heads. The three camera
+token groups form separate 16 × 16 maps, where we retain the head-camera map and remove padding-
+associated rows. Language and non-visual tokens are excluded.
+SARM. We average final-layer CLS-to-patch attention weights from its frozen CLIP ViT-B/32 encoder,
+producing a 7 × 7 spatial map for the active image. Image preprocessing resizes the short side to 224 pixels
+followed by a 224 × 224 center crop. This visual encoder map is extracted prior to history, state, and language
+feature processing in the stage predictor.
+D.3
+Rendering and Interpretation
+We normalize each spatial map according to its visible image area, utilizing a shared display scale fixed at
+the pooled 99.5th percentile. All maps undergo the identical contrast transformation and Turbo colormap
+mapping, bilinearly resized to their corresponding image regions and overlaid on a common crop surrounding
+the right arm and target glass. The glass outline serves as a visual annotation only. ProgressFlip exhibits
+a highly localized response concentrated around the target glass, whereas baseline models emphasize
+uninformative background regions or display more diffuse attention patterns. Because model architectures
+and feature extraction layers differ across baselines, these spatial visualizations serve qualitative comparison
+purposes rather than definitive causal claims.
+E
+Derivations
+This section derives the learning-budget split in (7), using the notation of Sec. 3.3.
+In practice, the weights 𝑤𝑖in (6) are rescaled to unit mean within each source dataset. We write the rescaled
+weight as ¯𝑤𝑖= 𝑤𝑖/𝑍𝑖, where 𝑍𝑖is the mean weight of the dataset containing frame 𝑖. Since 𝑍𝑖is constant
+within each dataset, we absorb it into the frame-quality term by defining ˜𝑞𝑖= 𝑞𝑖/𝑍𝑖, so that ¯𝑤𝑖= 𝑢𝜎(𝑖) ˜𝑞𝑖. For
+each stage 𝑠, let
+𝑄𝑠=
+Õ
+𝑖|𝜎(𝑖)=𝑠
+˜𝑞𝑖,
+¯ℓ𝑞
+𝑠= 1
+𝑄𝑠
+Õ
+𝑖|𝜎(𝑖)=𝑠
+˜𝑞𝑖ℓ𝑖
+(8)
+denote the total quality mass of stage 𝑠and its quality-weighted average loss. All frames in stage 𝑠share the
+same factor 𝑢𝑠, so grouping both sums in (6) by stage gives
+ℒQDW-BC =
+Í
+𝑠𝑢𝑠
+Í
+𝑖|𝜎(𝑖)=𝑠˜𝑞𝑖ℓ𝑖
+Í
+𝑠′ 𝑢𝑠′𝑄𝑠′
+=
+𝑆
+Õ
+𝑠=1
+˜𝜌𝑠¯ℓ𝑞
+𝑠,
+˜𝜌𝑠=
+𝑢𝑠𝑄𝑠
+Í
+𝑠′ 𝑢𝑠′𝑄𝑠′ .
+(9)
+This objective has the same form as (5), with the stage fraction 𝜌𝑠replaced by the reweighted share ˜𝜌𝑠, and
+the shares again sum to one.
+If the average quality factor is comparable across stages, then 𝑄𝑠≃¯𝑞𝑛𝑠with ¯𝑞= 1
+𝑁
+Í
+𝑖˜𝑞𝑖. Substituting this
+into (9) and dividing the numerator and denominator by ¯𝑞𝑁yields
+˜𝜌𝑠≃
+𝑢𝑠𝜌𝑠
+Í
+𝑠′ 𝑢𝑠′𝜌𝑠′ .
+(10)
+24
+
+
+By the definition of ¯𝑑in (6), the denominator equals
+Õ
+𝑠
+𝜌𝑠𝑢𝑠=
+Õ
+𝑠
+𝜌𝑠
+
+1 +
+ˆ𝑑𝑠
+¯𝑑
+
+=
+Õ
+𝑠
+𝜌𝑠+ 1
+¯𝑑
+Õ
+𝑠
+𝜌𝑠ˆ𝑑𝑠= 1 + 1 = 2,
+(11)
+which holds identically and does not depend on the data.
+Substituting (11) and 𝑢𝑠= 1 + ˆ𝑑𝑠/¯𝑑into (10) gives
+˜𝜌𝑠≃𝜌𝑠
+2
+
+1 +
+ˆ𝑑𝑠
+¯𝑑
+
+= 𝜌𝑠
+2 + 𝜌𝑠ˆ𝑑𝑠
+2¯𝑑
+,
+(12)
+which is (7). Summing over stages, the first term contributes Í
+𝑠𝜌𝑠/2 = 1/2 and the second contributes
+Í
+𝑠𝜌𝑠ˆ𝑑𝑠/(2¯𝑑) = ¯𝑑/(2¯𝑑) = 1/2. Half of the learning budget therefore follows stage duration as in vanilla BC,
+and the other half follows the product of stage duration and stage difficulty.
+F
+Progress Evaluation Metrics
+This section defines the metrics in Table 1, following ReTVL [22] and STEAM [10]. All metrics are computed
+on frame-level scores, so models with different output scales can be compared.
+Value-order correlation (VOC). VOC measures whether progress accumulates with time along successful
+expert episodes. For each episode we sample 200 frame pairs (𝑖, 𝑗) with 𝑖< 𝑗, sum the frame-level scores
+between the two frames, and compute the Spearman rank correlation between these sums and the gaps 𝑗−𝑖.
+Scores are averaged over episodes within a task and then over tasks.
+Clustering accuracy (CA). CA measures whether the score separates successful from failed autonomous
+rollouts without a threshold tuned on the labels. We average the frame-level score over each episode, fit a
+two-component Gaussian mixture to these averages, and label episodes in the higher-mean component as
+successful. CA is the mean of the per-class recalls against the recorded outcomes, since the rollout corpora
+are imbalanced. We average rather than sum the score, because a summed score mainly reflects episode
+length when failed rollouts run to the time limit.
+Local evaluation windows. The local metrics are anchored to the recorded takeover time 𝑡int and the time
+𝑡end at which control returns to the policy. Four windows of width 𝑊bracket each event, with 𝑊equal to
+one second in simulation and two seconds on the real robot,
+ℱpre = [ 𝑡int −𝐾−3𝑊, 𝑡int −𝐾−2𝑊),
+ℱfail = [ 𝑡int −𝐾−𝑊, 𝑡int −𝐾),
+ℱpost = [ 𝑡end + 𝑊, 𝑡end + 2𝑊),
+ℱlate = [ 𝑡int + 5𝑊, 𝑡int + 6𝑊),
+(13)
+where the offset by the lookahead 𝐾in (3) keeps the failure window from reaching across the takeover. The
+policy is still on track in ℱpre, about to fail in ℱfail, and back on track in ℱpost, while ℱlate lies at a fixed offset
+after the takeover regardless of how long the operator stays in control. A faithful score should dip over the
+failure window and recover on either side of it. We report takeover events that admit all four windows.
+Intervention AUROC (I-AUROC). I-AUROC is the probability that a frame after recovery is scored above a
+frame before the takeover,
+I-AUROC =
+Pr
+𝑓𝑖∈ℱlate, 𝑓𝑗∈ℱfail
+
+Δ( 𝑓𝑖) > Δ( 𝑓𝑗)
+
+.
+(14)
+25
+
+
+Drop probability. Drop probability is the fraction of takeover events whose mean score over ℱfail falls below
+the median score of the same episode.
+Pre > Fail and Post > Fail. These metrics are the fractions of takeover events for which the mean score in
+ℱpre, respectively ℱpost, exceeds the mean score in ℱfail. Pre > Fail tests whether the score drops as the
+policy drifts toward failure, and Post > Fail tests whether it recovers once the policy resumes control. For
+these event-level metrics an exact tie between the two means counts as one half, matching the rank convention
+of I-AUROC.
+26

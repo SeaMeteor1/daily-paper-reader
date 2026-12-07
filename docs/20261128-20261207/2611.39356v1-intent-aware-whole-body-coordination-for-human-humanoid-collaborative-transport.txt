@@ -1,0 +1,1287 @@
+Intent-Aware Whole-Body Coordination for Human–Humanoid
+Collaborative Transport
+Zhiyuan Song, Dezhi Qin, Zhihai Bi, Jinglan Xu, Kai Chen, Hang Zhao, and Jun Ma
+Abstract— Human–humanoid collaborative transport com-
+bines human guidance with robotic load support to alleviate the
+physical demands of object transport. However, human partners
+convey motion intent through interaction forces, which also
+increase their physical burden and make reliable intent infer-
+ence with reduced guiding force challenging. Furthermore, the
+robot must translate the inferred intent into coordinated whole-
+body motion to achieve object translation and tilting while
+maintaining balance under varying payloads. To address these
+limitations, we propose a hierarchical learning framework for
+human-humanoid collaborative transport. First, we train a priv-
+ileged teacher with auxiliary intent supervision using a velocity-
+dependent virtual-impedance model of human guidance. The
+teacher is then distilled via dataset aggregation into a recurrent
+student that generates task-level commands from proprioceptive
+histories alone. Second, to execute these inferred commands, we
+develop an object-centric whole-body controller that incorpo-
+rates object-consistent kinematic guidance and load-dependent
+posture guidance into policy training, enabling grasp-consistent
+object tilting and balanced whole-body motion across varying
+payloads. Experimental results demonstrate improved motion
+tracking and task success across varying payloads, substantially
+reduced human guiding force during sustained transport, and
+versatile collaborative transport combining planar motion and
+object tilting in real-world tasks such as narrow-doorway
+traversal and container dumping. Our project page is available
+at: https://intent-aware-transport.github.io/.
+Index Terms— human–robot collaboration, motion intent in-
+ference, collaborative transport, whole-body control
+I. INTRODUCTION
+Despite recent advances in humanoid locomotion and
+manipulation [1]–[3], fully autonomous object transport still
+requires reliable task-level decision-making in complex envi-
+ronments [4]–[6]. Human–humanoid collaborative transport
+offers an alternative by combining human guidance with
+robotic load support, reducing the physical burden on the
+human partner [7], [8]. Such collaboration relies on physical
+interaction through a shared object. Interaction wrenches
+transmitted through the shared object affect the humanoid’s
+balance and locomotion dynamics [9], [10], while also
+conveying information about the human partner’s motion
+intent [11]. Effective collaboration therefore hinges on two
+challenges: reliable inference of human motion intent and
+coordinated whole-body motion under coupled robot–object
+dynamics.
+Zhiyuan Song, Dezhi Qin, Zhihai Bi, Jinglan Xu, Kai Chen, Hang
+Zhao, and Jun Ma are with the Robotics and Autonomous Systems Thrust,
+The Hong Kong University of Science and Technology (Guangzhou),
+Guangzhou 511453, China (e-mail: zsong142@connect.hkust-gz.edu.cn;
+dqin642@connect.hkust-gz.edu.cn; zbi217@connect.hkust-gz.edu.cn;
+jxu367@connect.hkust-gz.edu.cn; kchen916@connect.hkust-gz.edu.cn;
+hangzhao@hkust-gz.edu.cn; jun.ma@ust.hk).
+(a) Sustained intent inference
+(b) Object-centric whole-body control
+1 kg
+6 kg
+Same policy
+(c) Complex tasks
+Doorway traversal
+Guided transport
+Container dumping
+GRU
+Intent 
+inference
+Observation 
+history 
+Inferred 
+motion
+Human
+guidance
+Guiding force Fₕ
+Response v
+t
+Translate
+Tilt
+Fig. 1. The proposed framework enables a humanoid robot to infer
+human motion intent and perform diverse collaborative transport tasks.
+Previous approaches have relied on external motion-
+capture systems to infer human motion intent, restricting
+their operation to areas covered by the tracking infras-
+tructure [12]. More recently, proprioception-based meth-
+ods have eliminated this dependency by estimating inter-
+action wrenches from onboard observations and mapping
+them to velocity references for collaborative transport [13].
+However, when velocity references are directly scaled by
+interaction wrench magnitude, maintaining a nonzero ve-
+locity reference requires sustained human guiding force.
+Sustained guidance increases human effort and may impose
+additional interaction loads that compromise balance and
+reduce the actuator torque margin available for payload
+support. This motivates learning the human’s underlying
+motion target from physical interaction rather than directly
+mapping applied forces to motion commands, enabling the
+robot to actively follow the intended motion with reduced
+sustained guiding effort.
+Beyond intent inference, existing human–humanoid col-
+laborative transport approaches primarily focus on planar
+translation and yaw rotation, which can be achieved through
+locomotion while maintaining a relatively static upper-body
+configuration [13], [14]. However, practical transport often
+extends beyond planar base motion, requiring deliberate
+object tilting to maneuver elongated payloads through narrow
+passages or tip containers for dumping. Such motions require
+continuous coordination between upper-body manipulation
+and lower-body locomotion, particularly when object tilting
+is combined with planar motion. Furthermore, variations in
+payload mass shift the center of mass (CoM) of the coupled
+robot–object system relative to its support polygon, with
+arXiv:2611.39356v1  [cs.RO]  29 Nov 2026
+
+
+upper-body movements during object tilting further exacer-
+bating the resulting balance challenges [7], [15]. Task-space
+tracking rewards alone provide limited guidance for finding
+dynamically feasible whole-body motions [16]. Whole-body
+policy learning can guide exploration toward configurations
+that satisfy the shared object’s bimanual kinematic con-
+straints and maintain dynamic balance.
+To address these challenges, we propose a hierarchi-
+cal learning framework for human–humanoid collaborative
+transport that integrates whole-body execution with human
+motion intent inference, as illustrated in Fig. 1. At the exe-
+cution layer, we develop an object-centric whole-body con-
+troller (WBC) to address the challenges of coordinating ob-
+ject translation and tilting while maintaining balance across
+varying payloads. Specifically, the WBC incorporates object-
+consistent kinematic guidance and load-dependent posture
+guidance into policy learning. The former coordinates bi-
+lateral grasp references with object tilting, while the latter
+accounts for CoM shifts and actuator loading across varying
+payloads and object orientations. At the intent inference
+layer, we model human guidance through velocity-dependent
+virtual impedance, where interaction wrenches arise from
+motion errors and diminish as the robot approaches the
+intended motion. The resulting physical interaction provides
+feedback for training a privileged teacher to generate task-
+level commands, with the human-desired motion serving
+as auxiliary intent supervision. We then distill the teacher
+through dataset aggregation (DAgger) into a recurrent stu-
+dent that generates task-level commands from proprioceptive
+histories alone.
+Our main contributions are summarized as follows:
+• We develop an object-centric whole-body controller
+for versatile collaborative transport, including planar
+translation, yaw rotation, and deliberate object tilting.
+Object-consistent kinematic and load-dependent posture
+guidance during training promote grasp consistency and
+whole-body balance across varying payloads.
+• We further introduce a human motion intent learning
+approach that enables sustained transport with reduced
+guiding effort. By combining intent supervision under
+virtual impedance interactions with proprioceptive pol-
+icy distillation, the policy generates commands aligned
+with human intent, even as guiding forces diminish.
+• Extensive experiments demonstrate the framework’s ef-
+fectiveness in complex collaborative transport tasks, in-
+cluding narrow-doorway traversal and container dump-
+ing. The results highlight improved motion coordination
+and task success across varying payloads, along with
+substantially reduced guiding effort.
+II. RELATED WORK
+A. Whole-Body Control for Physical Interaction
+In loco-manipulation, contact forces inherently couple ob-
+ject dynamics with whole-body balance. Traditional whole-
+body optimization addresses this coupling by jointly model-
+ing motion and force objectives within a unified framework,
+through constrained quadratic programming [17], [18] or
+Cartesian impedance control [19].
+Moving beyond model-based optimization, reinforcement
+learning (RL) enables compliant contact-force regulation
+using only proprioceptive feedback, eliminating the need
+for dedicated force sensors [20]. By leveraging domain ran-
+domization and state-history observations, learned policies
+can robustly estimate interaction forces and adapt to varying
+loads during humanoid loco-manipulation [9], [21].
+Beyond precise tracking, physical interaction requires ac-
+tive compliance. Recent RL approaches integrate this com-
+pliance through various mechanisms: virtual mass-spring-
+damper dynamics [22], [23], kinematically feasible mo-
+tion augmentation [16], [24], and force-dependent shifts
+in tracking goals [25]. Recent work extends compliant
+whole-body control for heavier humanoids using multi-site
+impedance references and residual adjustments to equilib-
+rium targets [26]. While these advances improve compli-
+ant whole-body control, their integration into intent-guided
+collaborative transport with deliberate object reorientation
+remains less explored.
+B. Human–Humanoid Collaborative Transport
+Physical interaction provides a natural interface for human
+guidance during collaborative transport [27]. Traditional ap-
+proaches typically rely on dedicated force sensors or complex
+modeling, mapping wrist forces to velocity commands [14],
+integrating admittance with footstep planning [8], or utiliz-
+ing kinematic constraints for intent inference [28]. Other
+approaches use trajectory-optimized postures [10] or vision-
+language-based geometric planning [29]. Such methods pri-
+marily address posture optimization or geometric task plan-
+ning, without directly addressing continuous motion intent
+inference from physical interaction. Their execution may also
+require online inverse kinematics (IK) or externally specified
+task information.
+Recent
+learning-based
+approaches
+have
+enabled
+proprioception-driven collaborative transport with legged
+robots. COLA supports planar transport through residual
+policy distillation [30], while PAINT estimates interaction
+wrenches from proprioceptive histories and employs wrench-
+scaled velocity references to guide policy learning [13].
+However,
+both
+approaches
+primarily
+focus
+on
+planar
+transport and do not address deliberate object tilting, which
+introduces whole-body coordination and balance challenges.
+Under this reference design, lower wrench magnitudes
+correspond to lower target velocities, even when the human
+intends to maintain the same motion. This motivates learning
+motion commands aligned with human intent while reducing
+reliance on wrench-scaled velocity references.
+III. METHODOLOGY
+A. Overview
+To enable coordinated transport and object tilting under
+human guidance, we adopt a hierarchical framework that
+decouples motion intent inference from whole-body exe-
+cution, as illustrated in Fig. 2. The framework translates
+
+
+II Teacher learning
+I
+WBC pretraining
+Interaction simulation
+Human–object interaction
+ct
+des
+Wh
+Task intent
+Wrench
+Privileged observations
+Proprioception ot
+prop
+III Student distillation
+Proprio. history
+…, ot−2, ot−1, ot
+Encoder
+(GRU)
+ht
+πS(ot
+prop, ht−1)
+∫
+IK
+q
+ref
+qt
+des∈ ℝ
+29
+Physical interaction
+ot
+prop
+…, ot−2 , ot−1, ot
+Encoder
+(GRU)
+ht
+Student
+πS(ot
+prop, ht−1)
+ct ∈ ℝ
+4
+φ̇
+vx
+vy
+ωz
+Frozen WBC
+ot
+R
+πWBC(ot
+R, ct)
+qt
+des ∈ ℝ
+29
+PD
+Translate & tilt
+Human–robot force
+f t
+h
+Human–robot torque τt
+h
+Box pose
+pt
+rel, Rt
+rel
+Box velocities
+vt
+box, ωt
+box
+Box mass
+mbox
+Joint velocity
+q̇t
+Joint position
+qt
+Projected gravity
+gt
+Angular velocity
+ωt
+Previous action
+at−1
+Roll rate
+φ̇t
+Forward velocity vx,t
+Lateral velocity
+vy,t
+Yaw rate
+ωz,t
+ot
+priv
+tφ
+DAgger
+II
+Teacher learning
+III
+Student distillation
+Virtual spring
+πWBC(ot
+R, ct)
+πT(ot , ot
+)
+IV Deployment
+I
+WBC pretraining
+IV Deployment
+priv
+prop
+Fig. 2.
+Overview of the training and deployment framework. The WBC is pretrained with kinematic and load-dependent posture guidance. A privileged
+teacher learns to interpret physical interaction, and a recurrent student is distilled from the teacher using proprioceptive histories. During deployment, the
+student and frozen WBC coordinate collaborative transport and tilting.
+the inferred human motion intent into a unified task-level
+motion command, which serves as the input to the whole-
+body controller (WBC), defined as:
+ct = [vcmd
+x,t , vcmd
+y,t , ωcmd
+z,t , ˙ϕcmd
+t
+]⊤∈R4,
+(1)
+where vcmd
+x,t
+and vcmd
+y,t
+denote the commanded longitudinal
+and lateral linear velocities of the robot base, expressed along
+its local x- and y-axes, respectively. The angular velocity
+command ωcmd
+z,t
+specifies the desired z-axis component of
+the robot-base angular velocity expressed in the base frame.
+The final component ˙ϕcmd
+t
+specifies the commanded roll rate
+of the object relative to the robot base, enabling deliberate
+object tilting. Here, ϕt is the corresponding relative Euler roll
+angle. We denote the commands generated by the teacher and
+student policies as cT
+t and cS
+t , respectively.
+Training proceeds in three stages: WBC pretraining,
+teacher learning, and student distillation. First, the WBC
+is trained using kinematic references and load-dependent
+posture guidance to coordinate locomotion and object tilt-
+ing. With the WBC frozen, a privileged teacher learns to
+generate motion commands from physical guidance. Finally,
+a recurrent student is trained through DAgger to reproduce
+the teacher’s commands using only proprioceptive histories.
+During deployment, the student generates task-level com-
+mands for the frozen WBC without external force sensing.
+Both policies operate at 50 Hz.
+B. Object-Centric Whole-Body Control
+We formulate an object-centric whole-body controller that
+maps the four-dimensional motion command ct to coordi-
+nated joint actions. Building on [9], the policy incorporates
+object-consistent kinematic guidance and load-dependent
+posture references to facilitate whole-body coordination un-
+der varying loads.
+The WBC actor receives proprioceptive observations:
+oprop
+t
+≜[ωb
+t, gb
+t, qt −qnom, ˙qt, at−1],
+(2)
+where ωb
+t and gb
+t denote the base angular velocity and
+projected gravity, qt and ˙qt denote the joint positions and
+velocities, and at−1 denotes the previous action. The actor
+maintains an observation history (l = 10). Conditioned
+on this history and task-related inputs ct, it outputs at ∈
+R29 as joint-position residuals relative to the fixed nominal
+configuration qnom. The joint-position targets are:
+qdes
+t
+= qnom + Sat,
+(3)
+where S is a diagonal residual-scaling matrix. A joint-level
+PD controller tracks these targets with torque saturation. The
+policy is trained using proximal policy optimization (PPO).
+1) Object-consistent kinematic guidance: During training,
+the roll-rate command is integrated into a bounded reference
+angle to construct the object and grasp references as follows:
+ϕref
+t
+= clip
+
+ϕref
+t−1 + ∆t ˙ϕcmd
+t
+, ϕmin, ϕmax
+
+,
+Rref
+O = R0
+ORx(ϕref
+t ),
+pref
+i
+= pref
+O + Rref
+O ri(d),
+i ∈{L, R},
+(4)
+where ∆t is the update interval, [ϕmin, ϕmax] defines the
+roll-angle bounds, R0
+O is the nominal object orientation, and
+Rx(·) denotes rotation about the object roll axis. The grasp
+references are constructed from the reference object position
+pref
+O and grasp offsets ri(d), parameterized by grasp spacing
+d. For position regulation, the reference grasp midpoint
+pref
+G
+= (pref
+L + pref
+R )/2 is tracked against the actual grasp
+
+
+midpoint pG. The target wrist orientations are coupled to
+the reference object orientation. All kinematic references are
+expressed in the robot-base frame.
+Constrained IK generates feasible grasp configurations
+while accounting for joint limits, collisions, and posture reg-
+ularization. The nominal grasp solution defines qnom, while
+roll-dependent object and grasp references guide coordinated
+object tilting through task-space tracking objectives during
+training. Precomputed IK posture references are retrieved
+from a lookup table to evaluate the posture reward.
+2) Load-dependent posture guidance: To accommodate
+varying payload masses and object roll angles, we precom-
+pute whole-body posture references qref using constrained
+IK. The optimization accounts for grasp and foot-pose
+consistency, load-induced CoM shifts, actuator loading, and
+posture regularization.
+During WBC training, the corresponding IK reference is
+retrieved from a lookup table based on the payload mass and
+object roll angle and used to compute the posture reward. The
+observation offset and action baseline remain fixed at qnom.
+3) Reference-guided policy learning: The posture reward
+regularizes deviations from the load-dependent reference
+through the weighted error:
+Eq =
+M
+ q −qref2
+2,
+(5)
+where M is a diagonal joint-weighting matrix, with higher
+weights on the shoulders and elbows than on the wrists
+and zeros for unregularized joints. The prior’s influence is
+modulated by ηq = 1 −0.95| sin ϕref|, allowing greater
+posture flexibility during large-angle tilting. Together with
+object-level tracking and grasp maintenance objectives, this
+guidance promotes coordinated whole-body motion.
+The overall reward formulation incorporates planar veloc-
+ity, yaw-rate, object orientation, and object roll-rate tracking
+objectives, augmented by balance rewards and action reg-
+ularization. Table I summarizes the principal reward terms
+and their weights. The parameters sv and sω are squared-
+error scales in the velocity-tracking rewards. In the object-
+position reward, ηp and σp are parameterized by the reference
+roll angle ϕref.For object orientation tracking, ϕori and ∆ψ
+denote the object roll angle and wrapped relative yaw error,
+respectively, evaluated in a gravity-aligned frame that follows
+the robot heading.
+Training follows a progressive curriculum. It begins with
+object gravity disabled and gradually introduces varying
+payload masses, randomized bilateral grasp spacing, and ex-
+ternal disturbances. To promote robust adaptation to diverse
+human partners, we simulate physical human-side support by
+applying a randomized upward support force at the human
+grasp point, sampled from a bounded range.
+C. Human Motion Intent Learning
+We model the motion-guiding component of interaction
+through a velocity-dependent virtual impedance, allowing
+guiding forces to decrease as desired and actual motion
+converge without prescribing fixed force profiles.
+TABLE I
+KEY REWARD TERMS FOR WHOLE-BODY POLICY TRAINING
+Term
+Expression
+Weight
+Forward Vel. Tracking
+exp
+ −(vx −vcmd
+x
+)2/sv
+
+4.0
+Lateral Vel. Tracking
+exp
+ −(vy −vcmd
+y
+)2/sv
+
+3.5
+Yaw Rate Tracking
+exp
+ −(ωz −ωcmd
+z
+)2/sω
+
+6.0
+Object Position Regulation
+ηp exp
+ −∥pG −pref
+G ∥2
+2/σ2
+p
+
+4.0
+Object Ori. Tracking
+exp
+ −[wrap(ϕori −ϕref)2
++ (∆ψ)2]/σ2
+R
+
+5.0
+Object Roll Rate Tracking
+exp
+ −[(¯ωO/B,x −˙ϕref)2/σ2
+r
++ ∥¯ωO/B,yz∥2
+2/σ2
+⊥]
+
+4.0
+Object Pitch Penalty
+−θ2
+O
+40.0
+Load-Dependent Posture Prior
+1 −ηq[1 −exp(−Eq)]
+8.0
+Note: θO is the world-frame object pitch. ¯ωO/B is the filtered object angular velocity
+relative to the base.
+1) Virtual-impedance interaction modeling: Human mo-
+tion intent cdes
+t
+specifies the desired robot-base planar ve-
+locities, robot-base yaw rate, and object roll rate relative
+to the base, in the same component order, reference points,
+and coordinate conventions as the WBC command ct. We
+sample csample
+t
+over stationary, translational, rotational, and
+combined motions, then apply a first-order low-pass filter:
+cdes
+t
+= (1 −α)cdes
+t−1 + αcsample
+t
+,
+where α ∈(0, 1].
+The virtual-impedance model maps the discrepancy be-
+tween this target and the filtered realized task-level motion
+to a bounded interaction wrench:
+Wh = sat
+ K(cdes
+t
+−¯ut)
+
+,
+(6)
+where Wh
+= [fh,x, fh,y, τh,z, τh,x]⊤consists of planar
+force components and yaw and roll torques. The subscript
+h denotes human guidance. The diagonal matrix K =
+diag(Kv, Kv, Ky, Kr) defines the virtual-impedance gains,
+¯ut collects the filtered robot-base planar velocities, robot-
+base yaw rate, and object roll rate relative to the base,
+in the same order and coordinate convention as cdes
+t
+. The
+operator sat(·) clips each force and torque component to
+its prescribed lower and upper bounds. Thus, instantaneous
+interaction wrenches alone do not uniquely determine human
+motion intent.
+For grasp-point evaluation and wrench application at the
+object CoM, we compute the human-side grasp-point veloc-
+ity and the equivalent torque as follows:
+vh = vO + ωO × (ph −pO),
+τ C = τ h + (ph −pC) × fh,
+(7)
+where vO, ωO are the object’s velocities, and ph, pO, pC
+denote the positions of the human-side grasp point, the
+object reference point, and the object CoM, respectively. The
+wrench (fh, τ C) is applied at the object’s CoM in simulation.
+2) Privileged teacher policy: The teacher observes propri-
+oceptive information, interaction feedback, and object states:
+oT
+t ≜[oprop
+t
+, wgrasp
+t
+, sobj
+t
+],
+(8)
+
+
+(a) Longitudinal translation
+t₁
+t₁
+t₂
+t₂
+t₃
+t₃
+(b) Lateral translation
+t₁
+t₁
+t₂
+t₂
+t₃
+t₃
+t₁
+t₁
+t₂
+t₂
+t₃
+t₃
+(d) Object tilting
+t₁
+t₁
+t₂
+t₂
+t₃
+t₃
+1 kg
+6 kg
+1 kg
+6 kg
+(c) Yaw rotation
+Fig. 3.
+Individual motion responses under 1 kg and 6 kg load conditions. (a) Longitudinal translation. (b) Lateral translation. (c) Yaw rotation. (d)
+Object roll. The upper and lower rows correspond to the 1 kg and 6 kg conditions, respectively. Snapshots at t1, t2, and t3 illustrate the motion progression,
+with arrows indicating the direction of movement.
+where wgrasp
+t
+∈R6 is the actual interaction wrench at the
+robot grasp, and sobj
+t
+contains the object position, 6D orien-
+tation, and relative linear and angular velocities. A multilayer
+perceptron (MLP) processes an observation history of length
+lT = 10 (0.20 s) and generates the command cT
+t
+for the
+frozen WBC. The desired human motion cdes
+t
+is not included
+in the teacher observations.
+3) Intent-supervised policy learning: The tracking reward
+evaluates the realized task-level motion in the same coordi-
+nates as the human intent:
+rtrack
+t
+= 2
+X
+k∈G
+exp
+
+−∥ek,t∥2
+2
+σ2
+k
+
+,
+(9)
+where ek,t = ¯u(k)
+t
+−cdes,(k)
+t
+, G = {xy, yaw, roll}, and σk
+specifies the tracking-error scale for each motion group.
+To explicitly supervise motion intent inference, we intro-
+duce an auxiliary objective:
+Lintent = SmoothL1
+ tanh(µt),
+clip(D−1cdes
+t
+, −1, 1)
+
+,
+(10)
+where µt is the pre-squashing teacher output and D is
+the diagonal matrix of WBC command limits, with cT
+t =
+D tanh(µt). Unlike the tracking reward, which evaluates
+realized motion, the auxiliary objective directly supervises
+the teacher’s commands toward the human-intended target.
+The teacher policy is then optimized using PPO (λintent =
+5), with auxiliary terms that penalize command saturation,
+abrupt command changes, unintended drift, and task failure.
+D. Proprioceptive Policy Distillation
+We distill the privileged teacher into a recurrent student
+using DAgger. The student employs a gated recurrent unit
+(GRU) to predict motion commands from proprioceptive
+histories of length lS = 32, along with auxiliary estimates
+of equilibrium and interaction wrenches,
+ˆ
+We,t and
+ˆ
+Wi,t,
+respectively. During DAgger rollouts, the teacher provides
+command labels at student-visited states, while wrench labels
+are obtained from simulation.
+We minimize the following loss:
+LS = 5
+4 ∥tanh(zS) −tanh(µ)∥2
+2 + Lwrench,
+Lwrench = SmoothL1
+
+ˆ
+We, WGT
+e
+
++ SmoothL1
+
+ˆ
+Wi, WGT
+i
+
+.
+(11)
+Here, time indices are omitted for brevity. zS and µ de-
+note the pre-squashing outputs of the student and teacher,
+respectively, and the ground-truth wrenches are normalized
+simulation measurements. At deployment, only the student
+and frozen WBC are retained.
+IV. EXPERIMENTAL EVALUATION
+We evaluate the framework in simulation and on a Unitree
+G1 humanoid robot. Simulations assess tracking, task success
+across payloads, and human guiding effort. Real-world ex-
+periments assess whole-body coordination and object tilting
+during collaborative transport.
+A. Experimental Setup
+1) Training and deployment: All policies train in Isaac
+Lab on one NVIDIA RTX 4080 GPU. The WBC uses
+PPO (10,000 iterations, 4,096 parallel environments). The
+teacher and student train for 15,000 and 20,000 iterations,
+respectively. We deploy the distilled student and frozen WBC
+on a physical humanoid.
+
+
+TABLE II
+QUANTITATIVE COMPARISON ACROSS PAYLOAD CONDITIONS
+Mass
+Method
+Ev ↓(m/s)
+Eyaw ↓(rad/s)
+Er ↓(rad/s)
+Sp ↑(%)
+Sc ↑(%)
+2 kg
+COLA
+0.09
+0.15
+×
+90
+×
+Torque-based Admittance
+0.17
+0.20
+0.22
+85
+75
+Tracking-error Feedback
+0.20
+0.23
+0.27
+75
+65
+Direct RL
+0.14
+0.16
+0.18
+85
+80
+Ours w/o LB
+0.11
+0.12
+0.11
+90
+85
+Ours
+0.10
+0.11
+0.12
+95
+90
+4 kg
+COLA
+0.13
+0.12
+×
+85
+×
+Torque-based Admittance
+0.18
+0.19
+0.26
+85
+70
+Tracking-error Feedback
+0.19
+0.27
+0.29
+80
+55
+Direct RL
+0.16
+0.18
+0.17
+80
+80
+Ours w/o LB
+0.14
+0.16
+0.20
+85
+70
+Ours
+0.11
+0.13
+0.14
+95
+90
+8 kg
+COLA
+0.23
+0.25
+×
+75
+×
+Torque-based Admittance
+0.29
+0.32
+0.43
+60
+50
+Tracking-error Feedback
+0.27
+0.39
+0.45
+55
+40
+Direct RL
+0.21
+0.28
+0.31
+75
+60
+Ours w/o LB
+0.26
+0.31
+0.40
+65
+45
+Ours
+0.16
+0.21
+0.24
+85
+75
+× denotes an unsupported task. LB denotes load-dependent posture guidance.
+2) Simulation setup: In simulation, a virtual human sup-
+ports half of the object weight to model load sharing be-
+tween the human and robot, and provides physical guidance
+through proportional–integral (PI) feedback on grasp-point
+motion errors et = gref
+h,t −¯gh,t, yielding an interaction
+wrench WPI
+h = sat(KP et + KI
+R t
+0 eτ dτ). Here, gref
+h,t is the
+prescribed evaluation reference for human-side grasp-point
+planar velocities, absolute object yaw rate, and object roll
+rate relative to the base; ¯gh,t contains the corresponding fil-
+tered measurements. These grasp-point references are distinct
+from the base-referenced intent cdes
+t
+used in teacher training.
+The resulting wrench is transformed to the object’s CoM and
+applied as a physical interaction. The integral term allows
+a nonzero guiding wrench to persist even at small motion
+errors, enabling sustained physical guidance.
+The physics simulation advances at 200 Hz. Within each
+comparison, all methods share the same grasp-point refer-
+ences, PI parameters, and disturbance conditions. The guid-
+ing wrench is determined by each method’s actual motion
+response, preserving the closed-loop interaction between the
+virtual human and the robot.
+3) Real-world setup: The real-world experiments are con-
+ducted with a physical humanoid robot and a human partner
+guiding the object from the opposite side. The object is
+rigidly attached to the robot’s end effectors. Payloads of 1 kg
+and 6 kg are used for the motion tests. The narrow-doorway
+scenario uses a typical office doorway, while the container-
+dumping scenario is conducted in a cluttered environment
+with obstacles along the transport route.
+B. Quantitative Analysis
+In this section, we quantitatively evaluate the proposed
+framework through two simulation experiments. The first in-
+vestigates four-dimensional motion coordination under vary-
+ing payload conditions, covering planar translation, yaw
+rotation, object roll, and combined motions. The second ex-
+amines sustained collaborative transport with a 5 kg payload,
+focusing on motion tracking and human guiding effort during
+motion initiation, sustained transport, and stopping.
+1) Motion Tracking Across Payloads: To evaluate mo-
+tion coordination across varying payloads, we compare our
+method with four baselines. COLA [30] supports planar
+collaborative transport but does not support commanded
+object roll. Torque-based Admittance estimates interaction
+wrenches from model-compensated joint torque feedback,
+whereas Tracking-error Feedback infers motion commands
+from joint-state deviations. Direct RL uses our student’s
+recurrent architecture and learns from proprioception without
+privileged teacher supervision.
+To assess the contribution of load-dependent posture guid-
+ance, we additionally evaluate Ours w/o LB, whose WBC
+is trained without this guidance while retaining the other
+training objectives. Except for COLA, all methods use a four-
+dimensional command interface and a frozen WBC.
+In Table II, we report the root mean squared errors
+(RMSEs) of planar velocity (Ev), yaw rate (Eyaw), and
+roll rate (Er), computed by comparing the filtered human-
+side grasp-point motion with the prescribed grasp-point
+references gref
+h,t. We also report planar (Sp) and combined-
+motion (Sc) success rates over 20 trials per condition. A trial
+is considered successful if the robot completes the motion
+without falling and the maximum absolute tracking error
+does not exceed 30% of the reference velocity magnitude.
+Across varying payloads, our method achieves competitive
+tracking accuracy and high task success rates, with a more
+pronounced advantage under heavier loads. Although COLA
+achieves slightly lower errors on certain planar metrics at
+lighter loads, our method achieves the lowest tracking errors
+across all three metrics at 8 kg, with 85% planar and 75%
+combined-motion success rates. Without load-dependent pos-
+ture guidance, these success rates drop to 65% and 45%,
+respectively, accompanied by increased tracking errors. This
+
+
+−0.2
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+COM velocity (m/s)
+Ours
+PAINT-inspired
+Dynamics-based mapping
+Reference velocity
+0
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+Time (s)
+−10
+0
+10
+20
+30
+Interaction force (N)
+Ours
+PAINT-inspired
+Dynamics-based mapping
+Dynamics-based mapping
+Fig. 4.
+Longitudinal box velocity and human guiding force during
+motion initiation, sustained transport, and stopping. Curves show means
+over five trials; colored bands indicate ± one standard deviation. The gray
+background marks the steady-state evaluation interval (5–11 s), and the
+dashed line denotes the reference velocity.
+TABLE III
+SUSTAINED-MOTION PERFORMANCE OVER FIVE TRIALS
+Method
+Esteady
+Fsteady
+Dstop
+T90
+(m/s)
+(N)
+(m)
+(s)
+PAINT-inspired
+0.097 ± 0.009
+30.27 ± 2.97
+0.471 ± 0.045
+1.73 ± 0.84
+Dynamics-based
+0.093 ± 0.014
+23.97 ± 2.25
+0.446 ± 0.030
+1.72 ± 0.38
+Ours
+0.069 ± 0.010 3.86 ± 0.73 0.331 ± 0.070 1.20 ± 0.15
+degradation under heavier loading highlights the role of
+load-dependent posture guidance in accommodating payload-
+induced balance challenges during whole-body motion.
+2) Guiding Effort During Sustained Motion: To evaluate
+the effect of intent-aware command generation on sustained
+guiding force, we compare our method with a PAINT-
+inspired force-scaled approach [13] and a dynamics-based
+admittance approach. The former trains a student using
+teacher velocity references scaled by estimated interaction
+wrench magnitude, whereas the latter maps estimated in-
+teraction wrenches to motion commands using explicit dy-
+namics and payload parameters. The PAINT-inspired student
+shares the same recurrent architecture and proprioceptive
+inputs as our student.
+As shown in Fig. 4, the target longitudinal velocity
+transitions through four phases: rest (0–2 s), acceleration to
+0.7 m/s (2–3 s), sustained transport (3–11 s), and stopping
+(11–15 s). The integral state is retained during stopping to
+allow residual interaction forces to influence the response.
+Table III summarizes the quantitative results over five
+trials per method. While the virtual human regulates grasp-
+point motion, the reported velocity-based metrics use the box
+CoM velocity along the robot-base x-axis, denoted by vbox.
+Over 5 s ≤t < 11 s, we measure the steady-state velocity
+RMSE Esteady and mean absolute guiding force Fsteady. The
+stopping distance is defined as Dstop =
+R 15
+11 |vbox(t)| dt. The
+response time T90 is measured from t = 2 s to the first time
+at which vbox remains at or above 0.63 m/s for at least 0.2 s.
+Our method exhibits faster motion initiation, reaching the
+target velocity threshold in 1.20 s, compared with 1.73 s and
+1.72 s for the two baselines. More importantly, during sus-
+θ
+(a) Horizontal approach
+(b) Object reorientation
+(c) Horizontal recovery
+t₁
+t₂
+t₃
+Fig. 5.
+Human–humanoid collaborative transport through a narrow
+doorway. (a) Approaching with the object held horizontally. (b) Coordi-
+nated turning and object tilting during passage. (c) Restoring the horizontal
+orientation after clearing the doorway.
+    
+(a)
+(b)
+(c)
+Fig. 6. Human–humanoid collaborative transport and container dump-
+ing. (a) Overlaid snapshots of human-guided transport around obstacles,
+with red arrows indicating the transport sequence. The orange dashed box
+marks the portion of the transport sequence corresponding to the close-up
+views in (b) and (c). (b) The container is positioned above the receptacle.
+(c) At a subsequent stage, the container is tilted to discharge its contents.
+tained transport, it achieves the lowest steady-state velocity
+error while requiring only 3.86 N of mean guiding force,
+compared with 30.27 N and 23.97 N for the baselines. These
+results indicate that the learned policy can maintain the
+desired motion without relying on large sustained guiding
+forces. The shorter stopping distance of 0.331 m further
+demonstrates its ability to respond to changes in guidance.
+C. Real-World Experiments
+1) Motion-level coordination: Fig. 3 illustrates the robot’s
+responses to longitudinal, lateral, yaw, and object-roll guid-
+ance under 1 kg and 6 kg payloads. While planar motion
+is primarily achieved through locomotion, object tilting re-
+quires coordinated bilateral arm and body adjustments to
+maintain balance and grasp consistency. Notably, all four
+motion types are executed using the same learned policies
+under both payload conditions, without requiring motion-
+specific controllers. These results show that a unified whole-
+body controller can coordinate locomotion and object ma-
+nipulation under physical human guidance.
+2) Task-level collaborative transport: We further evaluate
+the integration of locomotion and object manipulation in two
+real-world collaborative transport tasks. In narrow-doorway
+traversal (Fig. 5), the human and robot coordinate translation,
+turning, and object tilting to maneuver an elongated payload
+through the constrained passage. This requires object reorien-
+tation to be coordinated with locomotion while maintaining
+balance and grasp consistency. In container dumping (Fig. 6),
+
+
+the robot transports the container around obstacles and
+positions it above a receptacle before tilting it to discharge
+its contents. Unlike doorway traversal, object tilting here
+follows transport and positioning rather than occurring simul-
+taneously with locomotion. Together, these demonstrations
+highlight the ability of the same learned policies to coordi-
+nate locomotion and manipulation in task-dependent ways,
+suggesting their potential for broader human–humanoid col-
+laborative transport applications.
+V. CONCLUSION
+The proposed framework enables coordinated object trans-
+port and tilting while following human motion intent
+with substantially reduced sustained guiding force. Object-
+consistent kinematic guidance facilitates grasp-consistent ob-
+ject tilting, while load-dependent posture guidance supports
+balanced whole-body motion across varying payloads. At
+8 kg, the latter improves the combined-motion success rate
+from 45% to 75%. Intent-aware command generation sus-
+tains the desired motion as guiding forces diminish, reducing
+steady-state guiding force to 3.86 N versus 23.97–30.27 N
+for the baselines. Future work will extend the framework
+to multi-humanoid transport with coordinated whole-body
+motion and shared object manipulation.
+REFERENCES
+[1] Z. Gu et al., “Humanoid locomotion and manipulation: Cur-
+rent progress and challenges in control, planning, and learning,”
+IEEE/ASME Transactions on Mechatronics, vol. 31, no. 2, pp. 2300–
+2330, 2026.
+[2] Z. Bi, Q. Zhang, G. Zhao, J. Cao, X. Luo, Y. Zhang, J. Xu, R. Geng,
+Y. Li, A. F. Luo, and J. Ma, “GenHOI: Contact-aware humanoid-
+object interaction by imitating generated videos without task-specific
+training,” arXiv preprint arXiv:2606.12995, 2026.
+[3] C. Zheng, K. Chen, Z. Bi, Y. Li, L. Pan, J. Zhou, H. Li, and
+J. Ma, “Embracing bulky objects with humanoid robots: Whole-body
+manipulation with reinforcement learning,” in 2026 IEEE International
+Conference on Robotics and Automation (ICRA), 2026, pp. 6089–
+6096.
+[4] J. Wang, R. Dai, W. Wang, L. Rossini, F. Ruscelli, and N. Tsagarakis,
+“HYPERmotion: Learning hybrid behavior planning for autonomous
+loco-manipulation,” in Proceedings of the Conference on Robot Learn-
+ing, ser. Proceedings of Machine Learning Research, vol. 270, 2025,
+pp. 1643–1674.
+[5] T. Nguyen, W. Yuan, S. Zhao, Y. Wang, and D. Seita, “HOTICE:
+Whole-body humanoid object transportation in cluttered environ-
+ments,” arXiv preprint arXiv:2609.25363, 2026.
+[6] Z. Bi, Y. Zhang, K. Chen, G. Zhao, Y. Li, and J. Ma, “ALORE:
+Autonomous large-object rearrangement with a legged manipulator,”
+arXiv preprint arXiv:2602.04214, 2026.
+[7] K. Otani, K. Bouyarmane, and S. Ivaldi, “Generating assistive hu-
+manoid motions for co-manipulation tasks with a multi-robot quadratic
+program controller,” in 2018 IEEE International Conference on
+Robotics and Automation (ICRA).
+IEEE, 2018, pp. 3107–3113.
+[8] D. J. Agravante, A. Cherubini, A. Sherikov, P.-B. Wieber, and
+A. Kheddar, “Human-humanoid collaborative carrying,” IEEE Trans-
+actions on Robotics, vol. 35, no. 4, pp. 833–846, 2019.
+[9] Y. Zhang, Y. Yuan, P. Gurunath, I. Gupta, S. Omidshafiei, A.-A. Agha-
+Mohammadi, M. Vazquez-Chanlatte, L. Pedersen, T. He, and G. Shi,
+“FALCON: Learning force-adaptive humanoid loco-manipulation,” in
+Proceedings of the 8th Annual Learning for Dynamics and Control
+Conference (L4DC), 2026, pp. 265–281.
+[10] H. Zhang, Y. Tseng, D. Zhao, and H. E. Tseng, “IO-WBC: Interaction-
+orientated whole-body control for compliant object transport,” in 2026
+IEEE/RSJ International Conference on Intelligent Robots and Systems
+(IROS), 2026.
+[11] E. Yang and C. Mavrogiannis, “Implicit communication in human-
+robot collaborative transport,” in 2025 20th ACM/IEEE International
+Conference on Human-Robot Interaction (HRI).
+IEEE, 2025, pp.
+23–33.
+[12] D.
+Sirintuna,
+A.
+Giammarino,
+and
+A.
+Ajoudani,
+“An
+object
+deformation-agnostic framework for human-robot collaborative trans-
+portation,” IEEE Transactions on Automation Science and Engineer-
+ing, vol. 21, no. 2, pp. 1986–1999, 2024.
+[13] Z. Cao, T. An, C. Li, S. Coros, and M. Hutter, “PAINT: Partner-
+agnostic intent-aware cooperative transport with legged robots,” IEEE
+Robotics and Automation Letters, vol. 11, no. 11, pp. 12 312–12 319,
+2026.
+[14] G. C. R. Bethala, H. Huang, N. Pudasaini, A. M. Ali, S. Yuan,
+C. Wen, A. Tzes, and Y. Fang, “H2-COMPACT: Human-humanoid
+co-manipulation via adaptive contact trajectory policies,” in 2025
+IEEE-RAS 24th International Conference on Humanoid Robots (Hu-
+manoids).
+IEEE, 2025, pp. 1004–1011.
+[15] J. Dao, H. Duan, and A. Fern, “Sim-to-real learning for humanoid
+box loco-manipulation,” in 2024 IEEE International Conference on
+Robotics and Automation (ICRA).
+IEEE, 2024, pp. 16 930–16 936.
+[16] G. B. Margolis, M. Wang, N. Fey, and P. Agrawal, “SoftMimic:
+Learning compliant whole-body control from examples,” in 2026 IEEE
+International Conference on Robotics and Automation (ICRA). IEEE,
+2026, pp. 18 751–18 758.
+[17] K. Bouyarmane, K. Chappellet, J. Vaillant, and A. Kheddar, “Quadratic
+programming for multirobot and task-space force control,” IEEE
+Transactions on Robotics, vol. 35, no. 1, pp. 64–77, 2019.
+[18] Q. Rouxel, S. Ivaldi, and J.-B. Mouret, “Multi-contact whole-body
+force control for position-controlled robots,” IEEE Robotics and
+Automation Letters, vol. 9, no. 6, pp. 5639–5646, 2024.
+[19] M. Risiglione, V. Barasuol, D. G. Caldwell, and C. Semini, “A
+whole-body controller based on a simplified template for rendering
+impedances in quadruped manipulators,” in 2022 IEEE/RSJ Interna-
+tional Conference on Intelligent Robots and Systems (IROS).
+IEEE,
+2022, pp. 9620–9627.
+[20] T. Portela, G. B. Margolis, Y. Ji, and P. Agrawal, “Learning force con-
+trol for legged manipulation,” in 2024 IEEE International Conference
+on Robotics and Automation (ICRA). IEEE, 2024, pp. 15 366–15 372.
+[21] P. Zhi, P. Li, J. Yin, B. Jia, and S. Huang, “Learning a unified
+policy for position and force control in legged loco-manipulation,” in
+Proceedings of the 9th Conference on Robot Learning (CoRL), 2025,
+pp. 652–669.
+[22] B. Xu, H. Weng, Q. Lu, Y. Gao, and H. Xu, “FACET: Force-
+adaptive control via impedance reference tracking for legged robots,”
+in Proceedings of the 9th Conference on Robot Learning (CoRL),
+2025, pp. 705–720.
+[23] Q. Lu, Y. Feng, B. Shi, M. Piseno, Z. Bao, and C. K. Liu, “Gentle-
+Humanoid: Learning upper-body compliance for contact-rich human
+and object interaction,” arXiv preprint arXiv:2511.04679, 2025.
+[24] Y. Liu, Z. Gu, W. Zhu, and M. Hayashibe, “LAC: Linear and
+angular compliance for humanoid whole-body control,” arXiv preprint
+arXiv:2608.25405, 2026.
+[25] S. Chen, Z.-A. Cao, Z. Luo, F. Castañeda, C. Li, T. Wang, Y. Yuan,
+L. J. Fan, C. K. Liu, and Y. Zhu, “CHIP: Adaptive compliance for
+humanoid control through hindsight perturbation,” in Conference on
+Robot Learning (CoRL), 2026, accepted for publication.
+[26] T.-D. Do, C. T. Trinh, T. D. Phuong, C. Le, T. Ly, V. A. Ngo, and A. T.
+Le, “CompliantWBC: Whole-body compliance for heavy humanoids
+via force latent estimation and residual impedance targets,” arXiv
+preprint arXiv:2609.33310, 2026.
+[27] J. Lanini, H. Razavi, J. Urain, and A. Ijspeert, “Human intention
+detection as a multiclass classification problem: Application in phys-
+ical human–robot interaction while walking,” IEEE Robotics and
+Automation Letters, vol. 3, no. 4, pp. 4171–4178, 2018.
+[28] R. J. Ansari and Y. Karayiannidis, “Task-based role adaptation for
+human-robot cooperative object handling,” IEEE Robotics and Au-
+tomation Letters, vol. 6, no. 2, pp. 3592–3598, 2021.
+[29] H. Zhang, Y. Li, R. Geng, Y. Tseng, Y. Niu, D. Zhao, and H. E. Tseng,
+“Cognition to control – multi-agent learning for human-humanoid
+collaborative transport,” arXiv preprint arXiv:2603.03768v2, 2026.
+[30] Y. Du, Y. Li, B. Jia, Y. Lin, P. Zhou, W. Liang, Y. Yang, and S. Huang,
+“COLA: Learning human-humanoid coordination for collaborative
+object carrying,” in 2026 IEEE International Conference on Robotics
+and Automation (ICRA).
+IEEE, 2026, pp. 18 578–18 585.

@@ -1,0 +1,832 @@
+{
+  "mode": "standard",
+  "generated_at": "2026-12-07T17:15:58.307076+00:00",
+  "stats": {
+    "mode": "standard",
+    "tag_count": 1,
+    "deep_divecandidates": 34,
+    "deep_cap": 6,
+    "deep_selected": 6,
+    "quick_candidates": 61,
+    "quick_skim_target": 11,
+    "quick_selected": 11
+  },
+  "deep_dive": [
+    {
+      "id": "2612.01901v1",
+      "source": "arxiv",
+      "title": "CueBridge-WAM: Learning to Follow Human Demonstrations from Robot-Derived Task Contexts",
+      "abstract": "This paper investigates whether diverse task contexts derived from robot executions can support human-demonstration-conditioned control without additional human--robot paired supervision. To this end, we introduce CueBridge-WAM, a world--action model trained on six robot-derived context types. A reusable pipeline builds RoboCue from existing robot executions, offering potentially lower-cost context supervision. The model encodes these contexts into a shared task-context memory that conditions both video prediction and action generation. We further propose Response-Anchored Context Transfer (RACT) to coordinate learning by evaluating source-guided virtual updates under another context type while anchoring context-masked action responses. On RoboTwin, human-video conditioning achieves 56.0% success on tasks held out from post-training and 90.0% on seen tasks, without inference-time parameter updates. Aggregated across evaluated context types, unseen-task success reaches 58.3%, compared with 42.3% for language-conditioned OpenWAM-Alpha. Ablations support the effectiveness of RACT. Further analysis shows that replacing default task instructions with image-based contexts, while retaining robot-demonstration supervision, improves human-demonstration transfer. Paired real-robot trials show lower goal-pair inconsistency and a modest increase in rollout success with anchoring.",
+      "authors": [
+        "Zeyu Guo",
+        "Cong Wan",
+        "Zhihui Cai",
+        "Jingzhou You",
+        "Songlin Dong",
+        "Zhiheng Ma",
+        "Xinyuan Chang",
+        "Tianle Shi",
+        "Lin Peng",
+        "Zeyang Zhao",
+        "Ming Yu",
+        "Jizhou Han",
+        "Qiang Wang",
+        "Chenfei Xu",
+        "Yihong Gong"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-12-01T14:25:12+00:00",
+      "link": "https://arxiv.org/pdf/2612.01901v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "learning to follow human demonstrations via robot-derived task contexts",
+      "llm_evidence_cn": "利用机器人衍生任务上下文学习跟随人类示范",
+      "llm_evidence": "利用机器人衍生任务上下文学习跟随人类示范",
+      "canonical_evidence": "利用机器人衍生任务上下文学习跟随人类示范",
+      "llm_tldr_en": "CueBridge-WAM learns human-demonstration-conditioned control without extra paired supervision by training a world-action model on six robot-derived context types, sharing a task-context memory across video prediction and action generation.",
+      "llm_tldr_cn": "该文针对人类示范条件控制往往依赖昂贵的人机配对监督这一问题，提出CueBridge-WAM世界-动作模型。方法上从机器人执行中构建六类任务上下文，并编码进共享任务上下文记忆，同时用响应锚定上下文迁移协调学习。实验表明可在无额外配对监督下实现示范条件控制，为低成本机器人学习提供了新路径。",
+      "llm_tldr": "该文针对人类示范条件控制往往依赖昂贵的人机配对监督这一问题，提出CueBridge-WAM世界-动作模型。方法上从机器人执行中构建六类任务上下文，并编码进共享任务上下文记忆，同时用响应锚定上下文迁移协调学习。实验表明可在无额外配对监督下实现示范条件控制，为低成本机器人学习提供了新路径。",
+      "llm_title_zh": "CueBridge-WAM：从机器人衍生任务上下文学习跟随人类示范",
+      "llm_motivation_cn": "人类示范条件控制通常需要额外的人机配对监督，成本较高。",
+      "llm_method_cn": "构建六类机器人衍生上下文，训练共享任务上下文记忆的世界-动作模型，并提出响应锚定上下文迁移。",
+      "llm_result_cn": "无需额外配对监督即可实现人类示范条件下的控制。",
+      "llm_conclusion_cn": "展示了用低成本机器人上下文支撑示范学习的可行性。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How do robots learn from human demonstrations?",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.02557v1",
+      "source": "arxiv",
+      "title": "Neso: Unlocking Robot-Use Capability in LLMs Efficiently via Reinforcement Learning",
+      "abstract": "We introduce Neso, a family of open-weight robot-use agent (RUA) with 4B and 27B variants for closed-loop robot manipulation. Both models issue end-effector commands directly from task instructions, visual observa- tions, and robot state. We train Neso-27B through simulated interaction on LIBERO-Spatial tasks, without expert demonstrations or external action policies. To facilitate efficient reinforcement learning (RL) for Neso-27B, we devise Neso-RL that uses a tree-structured curriculum to accelerate exploration on full tasks, verifiable task progress to address sparse rewards, and staged context annealing to reduce the cost of long rollouts. We further distill the successful RL rollouts of Neso-27B into Neso-4B and refine it with RL to enable local deployment of RUA. On LIBERO-Spatial, post-training raises the success rate of Neso-27B from 0.2% to 70.6%, and the 4B model even reaches 71.6%. In addition, Neso-27B shows strong robustness to various task perturbations, obtaining 67.8% and 68.2% success rates on the Spatial subsets of LIBERO-Plus and LIBERO-PRO, respectively. More surprisingly, although trained only on a single-arm Franka in simulation, it achieves 60.0% zero-shot success rate on the general-pickup task of RoboDojo (dual-arm ARX-X5 in simulation) and succeeds in 12 of 40 trials on four unseen real-robot tasks (OpenARM). This study provides an efficient approach for robot-use agent training, showing promising potential for scaling and generalizing to demanding real-world tasks",
+      "authors": [
+        "Kehan Li",
+        "Kun Xiang",
+        "Zesen Cheng",
+        "Pengchong Qiao",
+        "Minghao Zhu",
+        "Bohan Hou",
+        "Xin Li",
+        "Minghua Zeng",
+        "Siteng Huang",
+        "Yaxi Zhao",
+        "Xu Wang",
+        "Siheng Li",
+        "Chengju Liu",
+        "Jianfei Yang",
+        "Deli Zhao",
+        "Mingxiu Chen"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-12-01T18:32:32+00:00",
+      "link": "https://arxiv.org/pdf/2612.02557v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "reinforcement learning for closed-loop robot manipulation control",
+      "llm_evidence_cn": "用强化学习实现闭环机器人操作控制",
+      "llm_evidence": "用强化学习实现闭环机器人操作控制",
+      "canonical_evidence": "用强化学习实现闭环机器人操作控制",
+      "llm_tldr_en": "Neso trains open-weight robot-use LLM agents via reinforcement learning with a tree-structured curriculum and verifiable progress, enabling efficient closed-loop manipulation without expert demonstrations.",
+      "llm_tldr_cn": "针对大模型在闭环机器人操作中难以高效训练的问题，本文提出Neso系列机器人使用智能体，通过模拟交互直接由指令、视觉观测和机器人状态生成末端执行器命令。作者设计了树状课程、可验证任务进度和分阶段上下文退火等强化学习机制以加速探索并缓解稀疏奖励。实验在LIBERO-Spatial任务上验证了方法的有效性，并将成功轨迹蒸馏到更小模型，展示了无需专家演示即可获得机器人操作能力。",
+      "llm_tldr": "针对大模型在闭环机器人操作中难以高效训练的问题，本文提出Neso系列机器人使用智能体，通过模拟交互直接由指令、视觉观测和机器人状态生成末端执行器命令。作者设计了树状课程、可验证任务进度和分阶段上下文退火等强化学习机制以加速探索并缓解稀疏奖励。实验在LIBERO-Spatial任务上验证了方法的有效性，并将成功轨迹蒸馏到更小模型，展示了无需专家演示即可获得机器人操作能力。",
+      "llm_title_zh": "Neso：通过强化学习高效解锁大模型机器人使用能力",
+      "llm_motivation_cn": "现有大模型在闭环机器人操作中的训练依赖专家演示且效率低下，需要更高效的强化学习方案。",
+      "llm_method_cn": "提出Neso机器人使用智能体，结合树状课程、可验证任务进度和分阶段上下文退火等强化学习机制。",
+      "llm_result_cn": "在LIBERO-Spatial任务上实现高效闭环操作，并将成功轨迹蒸馏到4B小模型。",
+      "llm_conclusion_cn": "表明无需专家演示即可借助强化学习高效赋予大模型机器人操作能力。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How can reinforcement learning be applied to robotic control tasks?",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.05478v1",
+      "source": "arxiv",
+      "title": "FSC-PPO: Multi-Agent Reinforcement Learning on ORCA Feasible Velocity Sets for Safe Navigation",
+      "abstract": "In multi-agent systems such as warehouse mobile robots, drone swarms, and autonomous vehicle fleets, agents must avoid collisions and reach their goals cooperatively using only local sensing. However, existing safe reinforcement learning methods either rely on heuristic reward shaping, expected cost constraints, or learned barrier functions whose safety is difficult to verify rigorously, or apply post-hoc projection to policy outputs, introducing gradient aliasing and entropy regularization distortion. To address these limitations, we propose Feasible-Set-Coordinate Proximal Policy Optimization (FSC-PPO). Each agent constructs its feasible velocity set online, uses a gauge map to establish a bijection between a fixed latent sampling space and the interior of the feasible velocity set, and invokes a fallback mechanism when the set is degenerate or empty. This enables the policy to sample and train directly within the feasible velocity set, so that safety is governed structurally by the set construction. Theoretical analysis establishes problem equivalence before and after the mapping, derives online-checkable safety criteria, and bounds the suboptimality gap of the restricted policy class. Experiments demonstrate that FSC-PPO achieves high safety alongside superior sample efficiency and task completion, and generalizes zero-shot to substantially larger teams.",
+      "authors": [
+        "Jialin Ying",
+        "Guohua Wu",
+        "Yihuan Liao"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.MA"
+      ],
+      "published": "2026-12-03T11:04:27+00:00",
+      "link": "https://arxiv.org/pdf/2612.05478v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "multi-agent reinforcement learning for safe cooperative navigation",
+      "llm_evidence_cn": "面向安全协同导航的多智能体强化学习",
+      "llm_evidence": "面向安全协同导航的多智能体强化学习",
+      "canonical_evidence": "面向安全协同导航的多智能体强化学习",
+      "llm_tldr_en": "FSC-PPO is a multi-agent reinforcement learning method that builds ORCA feasible velocity sets online and uses a gauge map for safe cooperative navigation without heuristic rewards or post-hoc projection.",
+      "llm_tldr_cn": "针对仓库机器人、无人机集群等多智能体系统在仅用局部感知下协同避碰的问题，本文提出FSC-PPO多智能体强化学习方法。该方法在线构建ORCA可行速度集，并利用规范映射在固定潜样本空间与可行集间建立双射，避免启发式奖励塑形与事后投影带来的梯度混叠。方法提升了安全导航的可验证性与训练稳定性，为多机器人协同提供了理论更严谨的强化学习框架。",
+      "llm_tldr": "针对仓库机器人、无人机集群等多智能体系统在仅用局部感知下协同避碰的问题，本文提出FSC-PPO多智能体强化学习方法。该方法在线构建ORCA可行速度集，并利用规范映射在固定潜样本空间与可行集间建立双射，避免启发式奖励塑形与事后投影带来的梯度混叠。方法提升了安全导航的可验证性与训练稳定性，为多机器人协同提供了理论更严谨的强化学习框架。",
+      "llm_title_zh": "FSC-PPO：基于ORCA可行速度集的多智能体安全导航强化学习",
+      "llm_motivation_cn": "现有多智能体安全强化学习依赖启发式奖励或事后投影，安全性与训练稳定性难以保证。",
+      "llm_method_cn": "提出FSC-PPO，在线构建ORCA可行速度集并用规范映射在潜空间与可行集间建立双射。",
+      "llm_result_cn": "避免梯度混叠与熵正则失真，实现仅用局部感知的安全协同导航。",
+      "llm_conclusion_cn": "为多机器人协同提供了更可验证、更稳定的强化学习框架。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "multi-agent systems and coordination in robotics",
+      "matched_requirement_id": "req-4",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.05756v1",
+      "source": "arxiv",
+      "title": "DexTacHIL-RL: Task-Constrained Human Intervention for Visuo-Tactile Dexterous Reinforcement Learning",
+      "abstract": "Human-in-the-loop (HIL) reinforcement learning is promising for robotic manipulation, but applying it to dexterous hands remains difficult due to high-dimensional hand control and limited contact-state observability. We propose DexTacHIL-RL, a real-world visuo-tactile HIL-RL framework that represents task-relevant dexterity as progress along a task-specific path of semantic 16-DoF hand configurations. The path is constructed from a small set of key hand states collected through hand-over-hand teaching, allowing both the human operator and the policy to control dexterous motion through a shared one-dimensional progress coordinate. Fingertip tactile sensing provides direct contact information to complement vision and improve learning reliability in contact-rich tasks. Across four real-world contact-rich tasks, DexTacHIL-RL outperforms offline and interactive imitation-learning baselines. Tactile feedback increases average success from 43% to 90% and reduces training time by 26% versus vision only. A controlled user study further shows higher task completion and improved usability, targeting, and fine adjustment with lower physical workload than direct dexterous teleoperation.",
+      "authors": [
+        "Ruiqiang Wang",
+        "Fucai Zhu",
+        "Yanhou Lai",
+        "Koichi Hashimoto"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-12-03T14:08:19+00:00",
+      "link": "https://arxiv.org/pdf/2612.05756v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "human-in-the-loop RL for dexterous robotic manipulation with tactile sensing",
+      "llm_evidence_cn": "面向灵巧操作的视触觉人在回路强化学习",
+      "llm_evidence": "面向灵巧操作的视触觉人在回路强化学习",
+      "canonical_evidence": "面向灵巧操作的视触觉人在回路强化学习",
+      "llm_tldr_en": "Proposes a visuo-tactile human-in-the-loop RL framework that encodes dexterous manipulation as progress along a path of 16-DoF hand configurations taught hand-over-hand, easing high-dimensional control.",
+      "llm_tldr_cn": "灵巧手强化学习受限于高维手部控制与接触状态难以观测，人在回路方法难以直接应用。本文提出DexTacHIL-RL框架，用少量手把手示教的关键手部状态构建语义16自由度构型路径，让人与策略共享一维进度坐标控制灵巧运动，并融合指尖触觉与视觉。实验表明该框架能在真实世界有效提升灵巧操作学习效果，为高维接触丰富任务提供了可用的交互式学习范式。",
+      "llm_tldr": "灵巧手强化学习受限于高维手部控制与接触状态难以观测，人在回路方法难以直接应用。本文提出DexTacHIL-RL框架，用少量手把手示教的关键手部状态构建语义16自由度构型路径，让人与策略共享一维进度坐标控制灵巧运动，并融合指尖触觉与视觉。实验表明该框架能在真实世界有效提升灵巧操作学习效果，为高维接触丰富任务提供了可用的交互式学习范式。",
+      "llm_title_zh": "DexTacHIL-RL：面向视触觉灵巧强化学习的任务约束人类干预",
+      "llm_motivation_cn": "灵巧手强化学习面临高维控制与接触状态观测不足，人在回路方法难以落地。",
+      "llm_method_cn": "构建语义16自由度手部构型路径，以共享一维进度坐标统一人类干预与策略控制，并融合指尖触觉与视觉。",
+      "llm_result_cn": "在真实世界灵巧操作任务上验证框架可有效利用人类干预与触觉信息提升学习效果。",
+      "llm_conclusion_cn": "该工作为高维接触丰富的灵巧操作提供了一种任务约束的人在回路强化学习方案。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How can reinforcement learning be applied to robotic control tasks?",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.05844v1",
+      "source": "arxiv",
+      "title": "Efficient Online Robotic Reinforcement Learning with Explicit Manifold Alignment",
+      "abstract": "Online reinforcement learning (RL) enables robots to continuously improve through real-world interaction, yet achieving high success rates in contact-rich manipulation remains challenging due to sparse binary rewards. Conventional reward-shaping methods rely on hand-designed goal-proximity heuristics and seldom differentiate informative near-success failures from uninformative divergent trials, leading to inefficient exploration and potential reward hacking. By contrast, we propose Reinforcement Learning with Explicit Manifold Alignment (REMA) to refine credit assignment by penalizing uninformative deviations while preserving informative trials. Specifically, given a small set of successful demonstrations, we formulate that trajectory informativeness can be quantified based on the deviation from the manifold of successful behaviors, where exploring off-manifold state space introduces task-irrelevant noise into value estimates. We first construct a reference manifold via spectral compression of successful trajectories, where low-frequency components encode task-relevant motion patterns and serve as a proxy for informativeness. During online learning, the informativeness of failed trajectories is assessed via normalized spectral distance to the manifold, with distant trajectories receiving penalties to suppress their influence on value learning. Experiments show that REMA outperforms the evaluated baselines on the studied simulation and real-world tasks. In human-in-the-loop real-robot RL, it lowers intervention from 60.8% to 29.9% and improves autonomous success from 62.5% to 80.6%. Project website: https://wkguo.github.io/REMA/.",
+      "authors": [
+        "Wenkai Guo",
+        "Peizhi Tang",
+        "Yukun Bai",
+        "Ziming Yan",
+        "Haoyuan Deng",
+        "Guanxing Lu",
+        "Shijie Li",
+        "Ziwei Wang"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-12-03T14:50:10+00:00",
+      "link": "https://arxiv.org/pdf/2612.05844v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "Online reinforcement learning with manifold alignment for contact-rich robotic manipulation",
+      "llm_evidence_cn": "面向接触密集操作、带流形对齐的在线强化学习",
+      "llm_evidence": "面向接触密集操作、带流形对齐的在线强化学习",
+      "canonical_evidence": "面向接触密集操作、带流形对齐的在线强化学习",
+      "llm_tldr_en": "Online RL for contact-rich manipulation suffers from sparse rewards and poor credit assignment. REMA refines credit assignment via explicit manifold alignment, penalizing uninformative deviations while preserving informative near-success trials given few demonstrations.",
+      "llm_tldr_cn": "在线强化学习可让机器人在真实交互中持续改进，但稀疏二值奖励使接触密集操作难以获得高成功率。传统奖励塑形依赖手工目标接近度，难以区分有价值的近成功失败与无效偏离。REMA提出显式流形对齐，在少量成功示范下惩罚无效偏离并保留有价值试验以改进信用分配。方法提升了探索效率并缓解奖励黑客问题。",
+      "llm_tldr": "在线强化学习可让机器人在真实交互中持续改进，但稀疏二值奖励使接触密集操作难以获得高成功率。传统奖励塑形依赖手工目标接近度，难以区分有价值的近成功失败与无效偏离。REMA提出显式流形对齐，在少量成功示范下惩罚无效偏离并保留有价值试验以改进信用分配。方法提升了探索效率并缓解奖励黑客问题。",
+      "llm_title_zh": "基于显式流形对齐的高效在线机器人强化学习",
+      "llm_motivation_cn": "稀疏奖励下接触密集操作的在线强化学习探索效率低且易出现奖励黑客。",
+      "llm_method_cn": "提出REMA，用显式流形对齐在少量成功示范下惩罚无效偏离、保留有效试验以改进信用分配。",
+      "llm_result_cn": "通过区分有价值的近成功失败与无效偏离，提升探索效率并缓解奖励塑形问题。",
+      "llm_conclusion_cn": "显式流形对齐可改善在线机器人强化学习的信用分配与学习效率。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How can reinforcement learning be applied to robotic control tasks?",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch"
+    },
+    {
+      "id": "2612.06043v1",
+      "source": "arxiv",
+      "title": "DemoPrior: Learning a One-Shot Demo-to-Action Policy for Unseen Robot Tasks",
+      "abstract": "We propose DemoPrior, a one-shot video-to-action approach that learns a vision-language-action (VLA) policy to imitate unseen manipulation tasks from a single demonstration video. Existing approaches either learn adaptation mechanisms whose generalization remains tied to the tasks and variations covered during training, or use a test-time demonstration mainly as a weak conditioning signal or trajectory initialization. We instead learn a transferable demo-to-action policy that generalizes to unseen tasks from a single demonstration. Our key insight is that a demonstration provides two complementary forms of task information: semantic structure specifying what entities and interactions matter, and task-relative spatial structure specifying how the behavior should unfold in space. DemoPrior extracts these semantic and spatial cues from the video, transfers them to the current scene, and maps them into an action-space prior. A flow-based VLA is trained to refine this prior using closed-loop observations, learning to imitate the demonstrated behavior rather than generating actions from scratch for an unseen task. At test time, a single demonstration can therefore guide an unseen manipulation task without any task-specific policy update. Across our unseen-task evaluations, DemoPrior substantially improves demonstration-based task execution. In real-world experiments, DemoPrior achieves at least 40% average success on unseen tasks using demonstration videos from real robots, humans, AI generation, and simulation.",
+      "authors": [
+        "Minghao Liu",
+        "Xueyi Zhang",
+        "Hrishika Bista",
+        "Kai Wang",
+        "Tianyi Wang",
+        "Jielong Cheng",
+        "Lei Li",
+        "Xun Zhao"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-12-03T16:43:12+00:00",
+      "link": "https://arxiv.org/pdf/2612.06043v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 9.0,
+      "llm_evidence_en": "imitating unseen manipulation tasks from a single demonstration video",
+      "llm_evidence_cn": "从单条示范视频模仿未见操作任务",
+      "llm_evidence": "从单条示范视频模仿未见操作任务",
+      "canonical_evidence": "从单条示范视频模仿未见操作任务",
+      "llm_tldr_en": "DemoPrior learns a transferable one-shot demo-to-action VLA policy that exploits semantic and task-relative spatial structure from a single video to imitate unseen manipulation tasks.",
+      "llm_tldr_cn": "让机器人从单条示范视频模仿新任务是难点，现有方法要么泛化受限于训练任务，要么仅把测试示范当作弱条件或轨迹初始化。作者提出DemoPrior，学习可迁移的示范到动作视觉-语言-动作策略，利用示范中的语义结构与任务相对空间结构两类信息。实验表明该策略能对未见任务实现单次示范泛化，推动了少样本机器人模仿学习。",
+      "llm_tldr": "让机器人从单条示范视频模仿新任务是难点，现有方法要么泛化受限于训练任务，要么仅把测试示范当作弱条件或轨迹初始化。作者提出DemoPrior，学习可迁移的示范到动作视觉-语言-动作策略，利用示范中的语义结构与任务相对空间结构两类信息。实验表明该策略能对未见任务实现单次示范泛化，推动了少样本机器人模仿学习。",
+      "llm_title_zh": "DemoPrior：为未见机器人任务学习单次示范到动作的策略",
+      "llm_motivation_cn": "现有示范方法泛化受限于训练任务，或仅把测试示范当作弱条件与轨迹初始化。",
+      "llm_method_cn": "提出DemoPrior，学习可迁移的单次示范到动作VLA策略，利用语义结构与任务相对空间结构。",
+      "llm_result_cn": "在未见操作任务上实现基于单条示范视频的泛化模仿。",
+      "llm_conclusion_cn": "为少样本机器人模仿学习提供了新的示范利用范式。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How do robots learn from human demonstrations?",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch"
+    }
+  ],
+  "quick_skim": [
+    {
+      "id": "2611.38651v1",
+      "source": "arxiv",
+      "title": "ExecHMR: Transition-Aware Recovery of Robot-Executable Human Motion with Bidirectional Alignment",
+      "abstract": "Human motion recovery (HMR) from monocular video enables humanoid robot imitation, yet existing methods prioritize pose accuracy without explicitly modeling the transition dynamics required for reliable robot execution. Recent post-hoc fine-tuning with simulation-based tracking feedback treats recovery fidelity and executability as separate objectives, although human motion and robot action describe the same underlying aligned movement. We introduce ExecHMR, which jointly models human motion recovery and robot action prediction in a single training stage through inter-frame transition reasoning. ExecHMR uses a shared temporal Transformer with human reconstruction and temporal action branches, learning inter-frame transition dynamics for reliable execution from controller commands recorded in closed-loop simulation. To unify the two branches around this shared movement, bidirectional kinematic alignment matches label-relative residuals in a common kinematic space and alternates teacher roles, enabling mutual guidance while preserving single-pass inference. On test videos from 3DPW, EMDB and RICH, ExecHMR achieves 86.0% execution success, compared with 79.7% for GENMO and 76.3% for FlowHMR, leading all six baselines with the largest gains on fast motions. It also achieves the lowest camera-space errors on 3DPW and EMDB-1 among compared methods, and we demonstrate deployment on a physical humanoid.",
+      "authors": [
+        "Jamie",
+        "Leo Fung",
+        "Jack Yu",
+        "Zhao Wang"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.AI"
+      ],
+      "published": "2026-11-28T08:46:38+00:00",
+      "link": "https://arxiv.org/pdf/2611.38651v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "recovering human motion from video for humanoid robot imitation",
+      "llm_evidence_cn": "从视频恢复人体动作供人形机器人模仿",
+      "llm_evidence": "从视频恢复人体动作供人形机器人模仿",
+      "canonical_evidence": "从视频恢复人体动作供人形机器人模仿",
+      "llm_tldr_en": "ExecHMR jointly models human motion recovery and robot action prediction with a shared temporal Transformer and inter-frame transition reasoning, making recovered motion executable by humanoids.",
+      "llm_tldr_cn": "单目视频人体动作恢复可用于人形机器人模仿，但现有方法只追求姿态精度，未显式建模可靠执行所需的过渡动力学。作者提出ExecHMR，用共享时序Transformer联合建模人体运动恢复与机器人动作预测，通过帧间过渡推理实现双向对齐，并在单一训练阶段完成。该工作把恢复保真度与可执行性统一起来，提升了人形机器人从人类示范中学习的可靠性。",
+      "llm_tldr": "单目视频人体动作恢复可用于人形机器人模仿，但现有方法只追求姿态精度，未显式建模可靠执行所需的过渡动力学。作者提出ExecHMR，用共享时序Transformer联合建模人体运动恢复与机器人动作预测，通过帧间过渡推理实现双向对齐，并在单一训练阶段完成。该工作把恢复保真度与可执行性统一起来，提升了人形机器人从人类示范中学习的可靠性。",
+      "llm_title_zh": "ExecHMR：双向对齐的机器人可执行人体动作过渡感知恢复",
+      "llm_motivation_cn": "单目人体动作恢复多追求姿态精度，未显式建模可靠机器人执行所需的过渡动力学。",
+      "llm_method_cn": "提出ExecHMR，用共享时序Transformer与帧间过渡推理，单阶段联合建模人体运动恢复与机器人动作预测。",
+      "llm_result_cn": "实现恢复保真度与可执行性的双向对齐，提升人形机器人模仿的可靠性。",
+      "llm_conclusion_cn": "说明恢复与执行应作为同一对齐运动的联合目标来建模。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How do robots learn from human demonstrations?",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2611.38804v1",
+      "source": "arxiv",
+      "title": "ProgressFlip: Learning Frame-Level Relative Progress for Long-Horizon Tasks from Human Interventions",
+      "abstract": "Post-training of robot foundation models increasingly relies on mixed-quality interaction data, which interleaves autonomous rollouts, failure-prone behaviors, and manual recoveries within single trajectories. Exploiting such data requires fine-grained credit assignment, yet accurately evaluating real failure states remains challenging, especially for long-horizon tasks where failures can emerge at any subtask stage. We observe a key phenomenon in human intervention data where task progress degrades as the policy enters a failure and resumes advancement once human recovery begins. Building on this insight, we present ProgressFlip, a progress reward modeling framework that quantifies relative progress through signed temporal offsets between observation pairs. Trained on both expert demonstrations and human intervention data, \\method provides scalable, frame-level supervision on real physical failures and recoveries without manual annotation. We further introduce Quality-Difficulty Weighted Behavior Cloning (QDW-BC) to resolve stage-level budget imbalance by weighting policy updates with both frame progress and stage difficulty. Across four RoboDojo simulation tasks and two multi-stage real-world tasks, our method improves the average success rate by 11.6% over the state-of-the-art baseline. Specifically, it achieves 90.0% success on table clearing and 76.7% on whiskey sour making, compared with 6.7% and 0% for vanilla BC. Project page: https://progressflip.github.io/",
+      "authors": [
+        "Qiuyi Gu",
+        "Zhipeng Hu",
+        "Jinyang Xiao",
+        "Feng Gao",
+        "Shu'ang Yu",
+        "Zhihao Liu",
+        "Wenhao Tang",
+        "Pengcheng Xia",
+        "Yuanfan Xu",
+        "Xiaodan Liang",
+        "Jincheng Yu",
+        "Yu Wang",
+        "Chao Yu",
+        "Xinlei Chen"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-28T13:02:34+00:00",
+      "link": "https://arxiv.org/pdf/2611.38804v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "Learning relative progress reward from human intervention data for robot policies",
+      "llm_evidence_cn": "利用人类干预数据学习机器人策略的相对进度奖励",
+      "llm_evidence": "利用人类干预数据学习机器人策略的相对进度奖励",
+      "canonical_evidence": "利用人类干预数据学习机器人策略的相对进度奖励",
+      "llm_tldr_en": "Robot foundation model post-training uses mixed-quality human intervention data but lacks fine-grained credit assignment. ProgressFlip models frame-level relative progress via signed temporal signals, improving long-horizon task learning.",
+      "llm_tldr_cn": "机器人基础模型后训练依赖混合质量的人类干预数据，但长程任务中难以进行细粒度信用分配并准确评估失败状态。作者观察到任务进度在策略失败时下降、人类接管后恢复，据此提出ProgressFlip框架，用时序符号信号量化帧级相对进度作为奖励。该方法提升了对失败状态的识别与长程任务学习效果，为利用人类干预数据训练机器人提供了新的奖励建模思路。",
+      "llm_tldr": "机器人基础模型后训练依赖混合质量的人类干预数据，但长程任务中难以进行细粒度信用分配并准确评估失败状态。作者观察到任务进度在策略失败时下降、人类接管后恢复，据此提出ProgressFlip框架，用时序符号信号量化帧级相对进度作为奖励。该方法提升了对失败状态的识别与长程任务学习效果，为利用人类干预数据训练机器人提供了新的奖励建模思路。",
+      "llm_title_zh": "ProgressFlip：从人类干预中学习长程任务的帧级相对进度",
+      "llm_motivation_cn": "混合质量的人类干预数据需要细粒度信用分配，但长程任务中失败状态难以准确评估。",
+      "llm_method_cn": "基于任务进度随失败下降、随人工恢复上升的现象，用时序符号信号建模帧级相对进度奖励。",
+      "llm_result_cn": "该方法能更准确地识别失败状态并改善长程任务下的策略学习。",
+      "llm_conclusion_cn": "为利用人类干预数据训练机器人基础模型提供了有效的进度奖励建模框架。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How do robots learn from human demonstrations?",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2611.40112v2",
+      "source": "arxiv",
+      "title": "Learning to Probe LLM-Generated Controllers Online with Conformally Regularized Data Sampling",
+      "abstract": "Large language models (LLMs) are increasingly deployed in robot control, but syntactically valid outputs could produce closed-loop behavior inconsistent with task objectives. We study a performance predictor that sample-efficiently learns to detect such control-relevant hallucinations in LLM-generated model predictive control. Since closed-loop performance evaluations require costly simulation or hardware rollouts, we introduce conformal entropy-regularized excitation sampling (CERES), which selectively samples evaluations to enhance the predictor accuracy. CERES favors evaluations that expand the sampled feature space and have low prediction nonconformity scores among K-nearest previously evaluated prompts. As new evaluations are observed, least-squares adaptation updates the predictor online, with dynamically tuned adaptive conformal inference calibrating prediction uncertainty to maintain the target coverage. We establish (i)~regret bounds for the prediction and calibration under such adaptation, (ii)~coverage and entropy bounds validating the K-nearest approximation of local uncertainty, and (iii)~finite-sample bounds on the informativeness of CERES-selected evaluations. CERES extends to parallel evaluation across heterogeneous robots through robot-specific prompt constraints. Experiments on nonlinear control tasks and four robotic platforms demonstrate (i)--(iii) empirically, with CERES outperforming baselines while requiring fewer closed-loop evaluations. In multi-robot settings, CERES achieves a 9\\% MSE reduction and a 60\\% relative $R^2$ increase within 11 and 9 online adaptations, respectively.",
+      "authors": [
+        "Sihang Wei",
+        "Melkior Ornik",
+        "Hiroyasu Tsukamoto"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.AI"
+      ],
+      "published": "2026-11-29T22:16:19+00:00",
+      "link": "https://arxiv.org/pdf/2611.40112v2",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "LLM-generated controllers for robot control with sample-efficient performance prediction",
+      "llm_evidence_cn": "面向机器人控制的LLM控制器性能预测与采样",
+      "llm_evidence": "面向机器人控制的LLM控制器性能预测与采样",
+      "canonical_evidence": "面向机器人控制的LLM控制器性能预测与采样",
+      "llm_tldr_en": "LLMs are used to generate robot controllers, but valid syntax can hide bad closed-loop behavior. CERES learns a performance predictor by selectively sampling costly rollouts, detecting control-relevant hallucinations more sample-efficiently.",
+      "llm_tldr_cn": "大语言模型被用于生成机器人控制器，但语法正确的输出可能产生与任务目标不符的闭环行为。作者提出一致性熵正则化激励采样（CERES），通过有选择地采样昂贵的仿真或硬件评测来高效训练性能预测器，从而识别控制相关的幻觉输出。实验表明该方法在有限评测预算下提升了预测准确性，为LLM驱动的机器人控制提供了一种可靠的在线筛选机制。",
+      "llm_tldr": "大语言模型被用于生成机器人控制器，但语法正确的输出可能产生与任务目标不符的闭环行为。作者提出一致性熵正则化激励采样（CERES），通过有选择地采样昂贵的仿真或硬件评测来高效训练性能预测器，从而识别控制相关的幻觉输出。实验表明该方法在有限评测预算下提升了预测准确性，为LLM驱动的机器人控制提供了一种可靠的在线筛选机制。",
+      "llm_title_zh": "基于一致性正则化数据采样在线探测LLM生成控制器",
+      "llm_motivation_cn": "LLM生成的控制器语法合法但闭环行为可能与任务目标不一致，而闭环评测代价高昂。",
+      "llm_method_cn": "提出CERES采样策略，优先选择能扩展特征空间且预测非一致性低的提示进行评测以训练性能预测器。",
+      "llm_result_cn": "该方法在有限评测预算下更高效地学习预测器并检测控制相关幻觉。",
+      "llm_conclusion_cn": "为LLM生成机器人控制器的在线可靠性筛选提供了样本高效的解决方案。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How can reinforcement learning be applied to robotic control tasks?",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.39356v1",
+      "source": "arxiv",
+      "title": "Intent-Aware Whole-Body Coordination for Human-Humanoid Collaborative Transport",
+      "abstract": "Human-humanoid collaborative transport combines human guidance with robotic load support to alleviate the physical demands of object transport. However, human partners convey motion intent through interaction forces, which also increase their physical burden and make reliable intent inference with reduced guiding force challenging. Furthermore, the robot must translate the inferred intent into coordinated whole-body motion to achieve object translation and tilting while maintaining balance under varying payloads. To address these limitations, we propose a hierarchical learning framework for human-humanoid collaborative transport. First, we train a privileged teacher with auxiliary intent supervision using a velocity-dependent virtual-impedance model of human guidance. The teacher is then distilled via dataset aggregation into a recurrent student that generates task-level commands from proprioceptive histories alone. Second, to execute these inferred commands, we develop an object-centric whole-body controller that incorporates object-consistent kinematic guidance and load-dependent posture guidance into policy training, enabling grasp-consistent object tilting and balanced whole-body motion across varying payloads. Experimental results demonstrate improved motion tracking and task success across varying payloads, substantially reduced human guiding force during sustained transport, and versatile collaborative transport combining planar motion and object tilting in real-world tasks such as narrow-doorway traversal and container dumping. Our project page is available at: https://intent-aware-transport.github.io.",
+      "authors": [
+        "Zhiyuan Song",
+        "Dezhi Qin",
+        "Zhihai Bi",
+        "Jinglan Xu",
+        "Kai Chen",
+        "Hang Zhao",
+        "Jun Ma"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-29T05:25:26+00:00",
+      "link": "https://arxiv.org/pdf/2611.39356v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "human-humanoid collaboration with intent inference from interaction forces",
+      "llm_evidence_cn": "基于交互力意图推断的人-人形机器人协作",
+      "llm_evidence": "基于交互力意图推断的人-人形机器人协作",
+      "canonical_evidence": "基于交互力意图推断的人-人形机器人协作",
+      "llm_tldr_en": "The paper proposes a hierarchical learning framework for human-humanoid collaborative transport that infers human motion intent from interaction forces and translates it into coordinated whole-body motion under varying payloads.",
+      "llm_tldr_cn": "针对人-人形机器人协同搬运中人类通过交互力传达意图却加重负担、机器人需在变载荷下保持平衡并协同运动的问题，本文提出分层学习框架。该方法先用速度相关虚拟阻抗与意图监督训练特权教师，再将推断意图转化为全身协调运动。框架在减小引导力的同时实现物体平移与倾斜，为人机协作搬运中的意图推断与全身协调提供了有效方案。",
+      "llm_tldr": "针对人-人形机器人协同搬运中人类通过交互力传达意图却加重负担、机器人需在变载荷下保持平衡并协同运动的问题，本文提出分层学习框架。该方法先用速度相关虚拟阻抗与意图监督训练特权教师，再将推断意图转化为全身协调运动。框架在减小引导力的同时实现物体平移与倾斜，为人机协作搬运中的意图推断与全身协调提供了有效方案。",
+      "llm_title_zh": "面向人-人形机器人协同搬运的意图感知全身协调",
+      "llm_motivation_cn": "人机协同搬运中人类靠交互力传达意图却加重负担，机器人需在变载荷下协调全身并保持平衡。",
+      "llm_method_cn": "提出分层学习框架，用速度相关虚拟阻抗与意图监督训练特权教师并转化为全身协调运动。",
+      "llm_result_cn": "在减小引导力的同时实现物体平移与倾斜并维持平衡。",
+      "llm_conclusion_cn": "为人机协作搬运中的意图推断与全身协调提供了有效方案。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "What are the challenges in human robot interaction?",
+      "matched_requirement_id": "req-7",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2611.38930v1",
+      "source": "arxiv",
+      "title": "BioAgent-World: Interactive Digital Twins for Scalable Robot Skill Learning",
+      "abstract": "Collecting high-quality demonstrations on real robots is costly, motivating the use of simulation to scale up robot skill learning. However, visually accurate reconstructions can still misrepresent the physical interactions and state transitions required for real-world execution. To bridge this gap, we present BioAgent-World, a framework that constructs interactive digital twins from real observations for scalable robot skill learning. Rather than relying solely on visual appearance, our framework infers geometric, mechanical, and functional scene properties and verifies them through physical measurements and interaction tests. When observations are ambiguous, it actively refines the scene by selecting new viewpoints that most efficiently reduce task-execution uncertainty. Guided by these validated twins, a skill agent generates demonstrations under constrained randomization, while persistent object-state memory ensures multi-step consistency and feeds real-world execution discrepancies back into model refinement. Across 11 laboratory skills, three policy backbones, and 1,320 real-world skill trials, policies trained only on our synthetic data retain 87.39--92.22\\% of the macro-averaged success rate of real-data policies under matched training-data budgets. Furthermore, BioAgent-World uses eight NVIDIA RTX 4090 GPUs for rendering and data collection, generating 2,200 accepted trajectories in 7.54 hours, compared to 36.8 hours for real collection. These results establish interaction-validated digital twins as a practical, scalable data engine for real-world robot manipulation in laboratory environments.",
+      "authors": [
+        "Gaojing Zhang",
+        "Changwen Chen",
+        "Zichen Luo",
+        "Yuhan Wang",
+        "Jialiang Li",
+        "Wenzhao Lian"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-28T15:56:16+00:00",
+      "link": "https://arxiv.org/pdf/2611.38930v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "interactive digital twins inferring scene geometry and physical properties",
+      "llm_evidence_cn": "推断场景几何与物理属性的交互式数字孪生",
+      "llm_evidence": "推断场景几何与物理属性的交互式数字孪生",
+      "canonical_evidence": "推断场景几何与物理属性的交互式数字孪生",
+      "llm_tldr_en": "BioAgent-World builds interactive digital twins from real observations, inferring geometric, mechanical and functional scene properties and actively selecting viewpoints for scalable robot skill learning.",
+      "llm_tldr_cn": "针对仅靠视觉重建的仿真难以准确反映物理交互与状态转移、且真实演示采集成本高的问题，本文提出BioAgent-World框架。该方法从真实观测构建交互式数字孪生，推断场景的几何、力学与功能属性，并通过物理测量与交互测试进行验证。当观测存在歧义时，系统主动选择能最有效降低不确定性的新视角，为可扩展的机器人技能学习提供更贴近物理现实的仿真环境。",
+      "llm_tldr": "针对仅靠视觉重建的仿真难以准确反映物理交互与状态转移、且真实演示采集成本高的问题，本文提出BioAgent-World框架。该方法从真实观测构建交互式数字孪生，推断场景的几何、力学与功能属性，并通过物理测量与交互测试进行验证。当观测存在歧义时，系统主动选择能最有效降低不确定性的新视角，为可扩展的机器人技能学习提供更贴近物理现实的仿真环境。",
+      "llm_title_zh": "BioAgent-World：面向可扩展机器人技能学习的交互式数字孪生",
+      "llm_motivation_cn": "视觉准确的仿真重建仍可能歪曲真实物理交互，而真实机器人演示采集成本高昂。",
+      "llm_method_cn": "从真实观测构建交互式数字孪生，推断几何、力学与功能属性并主动选择视角验证。",
+      "llm_result_cn": "通过物理测量与交互测试验证场景属性，主动选视角降低观测歧义。",
+      "llm_conclusion_cn": "为可扩展机器人技能学习提供了更贴近物理现实的仿真环境。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "computer vision techniques for robot perception and scene understanding",
+      "matched_requirement_id": "req-1",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2611.40931v1",
+      "source": "arxiv",
+      "title": "RoboGrade: Measuring Robotic Execution Quality Beyond Binary Success",
+      "abstract": "Evaluating robotic manipulation solely through binary task success overlooks substantial differences in execution quality. Executions with identical outcomes may differ in intermediate progress, harmful events, retry attempts, and recoverability. These distinctions are particularly important as vision language models (VLMs) and learned reward models are increasingly used to evaluate robotic behavior and guide policy improvement. However, existing datasets employ heterogeneous outcome definitions, and it remains unclear whether current evaluation methods adequately capture execution quality beyond task completion. We introduce RoboGrade, a unified framework and benchmark for multidimensional evaluation of robot execution, comprising approximately 2,300 manipulation episodes from 23 sources spanning 15 robotic embodiments and 729 task groups. We establish a task-grounded annotation protocol covering task completion, progress, harmful events and their severity, retries, and recoverability. Building on these dimensions, we propose the Robotic Execution Quality Score (REQS), a standardized 0--5 measure of overall execution quality. We validate REQS against independent human pairwise preferences, achieving 80\\% agreement, close to human-to-human consistency as well as validate the downstream utility of REQS for training data selection, especially on small scales. Using this framework, we systematically benchmark open-weight and proprietary VLMs on their ability to assess execution quality from visual evidence. Our results reveal that, despite strong performance in task success recognition, current VLMs struggle to reliably assess broader execution quality dimensions. These findings highlight the gap between recognizing task outcomes and evaluating the quality of robotic behavior. We publicly release the benchmark, annotations, scoring and evaluation framework.",
+      "authors": [
+        "Zaruhi Navasardyan",
+        "Tatul Danielyan",
+        "Mark Hamazaspyan",
+        "Hrant Davtyan"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.AI"
+      ],
+      "published": "2026-11-30T11:15:51+00:00",
+      "link": "https://arxiv.org/pdf/2611.40931v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "multidimensional evaluation of robot execution quality with VLMs",
+      "llm_evidence_cn": "用视觉语言模型多维度评估机器人执行质量",
+      "llm_evidence": "用视觉语言模型多维度评估机器人执行质量",
+      "canonical_evidence": "用视觉语言模型多维度评估机器人执行质量",
+      "llm_tldr_en": "RoboGrade introduces a unified framework and benchmark for multidimensional evaluation of robotic manipulation execution quality beyond binary success, supporting VLM and learned reward model assessment.",
+      "llm_tldr_cn": "针对仅用二元任务成功率评估机器人操作会忽略执行质量差异的问题，本文提出RoboGrade统一框架与基准，对执行过程进行多维度评价。该框架涵盖中间进展、有害事件、重试次数和可恢复性等维度，并面向视觉语言模型与学习型奖励模型的应用场景。基准包含约2300条数据，揭示了现有评估方法的不足，为机器人行为评估与策略改进提供了更细粒度的衡量工具。",
+      "llm_tldr": "针对仅用二元任务成功率评估机器人操作会忽略执行质量差异的问题，本文提出RoboGrade统一框架与基准，对执行过程进行多维度评价。该框架涵盖中间进展、有害事件、重试次数和可恢复性等维度，并面向视觉语言模型与学习型奖励模型的应用场景。基准包含约2300条数据，揭示了现有评估方法的不足，为机器人行为评估与策略改进提供了更细粒度的衡量工具。",
+      "llm_title_zh": "RoboGrade：超越二元成功率衡量机器人执行质量",
+      "llm_motivation_cn": "仅凭二元成功率评估机器人操作会忽略执行质量的重要差异，现有评估方法难以充分刻画。",
+      "llm_method_cn": "构建RoboGrade统一框架与基准，从中间进展、有害事件、重试与可恢复性等维度评估执行。",
+      "llm_result_cn": "整合约2300条数据，揭示现有评估方法在刻画执行质量方面的不足。",
+      "llm_conclusion_cn": "为机器人行为评估与策略改进提供更细粒度、可复用的衡量工具。",
+      "llm_tags": [
+        "query:robotics-ai:composite"
+      ],
+      "matched_query_tag": "query:robotics-ai:composite",
+      "matched_query_text": "Papers central to 机器人与人工智能, especially work that connects or combines: computer vision techniques for robot perception and scene understanding; deep learning architectures for robotics applications; object detection and recognition for robotic vision systems; multi-agent systems and coordination in robotics; How can reinforcement learning be applied to robotic control tasks?; How do robots learn from human demonstrations?; What are the challenges in human robot interaction?.",
+      "matched_requirement_id": "req-composite-robotics-ai",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.39453v1",
+      "source": "arxiv",
+      "title": "Demo2Skill: Equipping Robo-Use Agents with Dexterous Skills through Demonstration and Simulation",
+      "abstract": "Robo-use agents can accumulate reusable skills, but learning dexterous manipulation from scratch is costly. Egocentric human videos offer interaction priors whose transfer requires interactive scene reconstruction and cross-embodiment motion adaptation. We present Demo2Skill, a Real-to-sim-to-real framework that converts demonstrations into executable trajectories and callable skills. Agentic code-based Real2Sim grounds a parameterized scene in video, then refines its geometry and dynamics through multi-view comparison and MuJoCo tests, retaining verified modeling procedures. Agent-driven dexterous trajectory synthesis organizes operations, transfers hand motion to the robot, and refines contact through simulation while preserving task goals. Dexterous skill acquisition adapts verified programs across varied object geometries and uses successful rollouts for vision-language-action policy training. Experiments show improved reconstruction and task execution, direct physical robot transfer, policy transfer from simulation, and skill reuse by a robo-use agent.",
+      "authors": [
+        "Zijian Xiao",
+        "Jinkun Hao",
+        "Yibin Liu",
+        "Zipeng Ye",
+        "Zilin Zhou",
+        "Zihan Gao",
+        "Yuchen Xie",
+        "Ran Yi"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-29T08:36:56+00:00",
+      "link": "https://arxiv.org/pdf/2611.39453v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "converts human demonstrations into executable robot skills via real-to-sim-to-real",
+      "llm_evidence_cn": "通过真实到仿真再到真实将人类示范转化为可执行机器人技能",
+      "llm_evidence": "通过真实到仿真再到真实将人类示范转化为可执行机器人技能",
+      "canonical_evidence": "通过真实到仿真再到真实将人类示范转化为可执行机器人技能",
+      "llm_tldr_en": "Learning dexterous manipulation from scratch is costly; Demo2Skill uses a real-to-sim-to-real framework to convert egocentric human demonstrations into executable trajectories and callable robot skills.",
+      "llm_tldr_cn": "从零学习灵巧操作代价高昂，而第一人称人类视频提供的交互先验难以直接迁移到机器人。作者提出Demo2Skill真实-仿真-真实框架，用智能体代码化重建场景并合成灵巧轨迹，将人手运动迁移到机器人并通过仿真精修接触。实验验证了示范可转化为可调用的机器人技能。该工作降低了机器人灵巧技能获取的成本。",
+      "llm_tldr": "从零学习灵巧操作代价高昂，而第一人称人类视频提供的交互先验难以直接迁移到机器人。作者提出Demo2Skill真实-仿真-真实框架，用智能体代码化重建场景并合成灵巧轨迹，将人手运动迁移到机器人并通过仿真精修接触。实验验证了示范可转化为可调用的机器人技能。该工作降低了机器人灵巧技能获取的成本。",
+      "llm_title_zh": "Demo2Skill：通过示范与仿真为机器人使用智能体赋予灵巧技能",
+      "llm_motivation_cn": "从零学习灵巧操作代价高，人类视频先验向机器人的迁移存在困难。",
+      "llm_method_cn": "提出Demo2Skill真实-仿真-真实框架，用智能体重建场景并合成、迁移灵巧操作轨迹。",
+      "llm_result_cn": "实验表明人类示范可被转化为机器人可执行的轨迹与可调用技能。",
+      "llm_conclusion_cn": "该框架为低成本获取灵巧操作技能提供了可行路径。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How do robots learn from human demonstrations?",
+      "matched_requirement_id": "req-6",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2611.39097v1",
+      "source": "arxiv",
+      "title": "RoboStep: Robot Rewards Benefit from Tracking Task Progress Step by Step",
+      "abstract": "Progress reward models aim to infer task progress from visual observations, especially when privileged task states are less accessible in the real world than in simulation. Yet progress is inherently task-specific and history-dependent, making a globally normalized score difficult to calibrate. Scalable supervision therefore often relies on frame positions in successful demonstrations, implicitly coupling progress with elapsed time and providing weak supervision for stagnation, regression, and recovery. In this work, we present RoboStep, a framework for constructing online robot rewards that explicitly tracks task progress step by step, using pretrained VLM semantics for step completion verification rather than global progress calibration. We use a Frame-VLM to decompose tasks and generate step-local dense reward functions, while a Gate-VLM decides when the reward advances to the next step and switches the active reward function. Across extensive simulated manipulation experiments, we systematically compare these two roles of VLMs under matched policy-learning settings. Combined with recent pipelines that reconstruct real-world scenes in simulation, RoboStep further enables policies trained with structured rewards in simulation to transfer back to corresponding real scenes. Overall, we show that robot learning benefits from tracking task progress step by step: for online reward, VLMs are better used as step-completion verifiers than as global scalar progress predictors.",
+      "authors": [
+        "Shujie Zhang",
+        "Jingkun Yi",
+        "Zirui Zhou",
+        "Xudong Xu",
+        "Kailin Li",
+        "Xing Shen",
+        "Xiaokang Yang",
+        "Yong Liu",
+        "Jiangning Zhang"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-28T21:05:45+00:00",
+      "link": "https://arxiv.org/pdf/2611.39097v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "constructing online robot rewards for policy learning",
+      "llm_evidence_cn": "为策略学习构建在线机器人奖励",
+      "llm_evidence": "为策略学习构建在线机器人奖励",
+      "canonical_evidence": "为策略学习构建在线机器人奖励",
+      "llm_tldr_en": "RoboStep builds online robot rewards by using pretrained VLM semantics to verify step completion, avoiding globally normalized progress scores that couple progress with elapsed time.",
+      "llm_tldr_cn": "从视觉观测推断任务进度对机器人奖励建模十分关键，但进度依赖任务与历史，全局归一化分数难以校准，现有监督常把进度与时间耦合。作者提出RoboStep，利用预训练视觉语言模型的语义逐步验证子步骤完成情况，构建在线机器人奖励。该框架为停滞、回退与恢复等情形提供更细粒度且可靠的监督，提升了奖励信号在机器人学习中的可用性。",
+      "llm_tldr": "从视觉观测推断任务进度对机器人奖励建模十分关键，但进度依赖任务与历史，全局归一化分数难以校准，现有监督常把进度与时间耦合。作者提出RoboStep，利用预训练视觉语言模型的语义逐步验证子步骤完成情况，构建在线机器人奖励。该框架为停滞、回退与恢复等情形提供更细粒度且可靠的监督，提升了奖励信号在机器人学习中的可用性。",
+      "llm_title_zh": "RoboStep：机器人奖励受益于逐步跟踪任务进度",
+      "llm_motivation_cn": "视觉进度奖励依赖任务与历史，全局归一化分数难以校准，且常与时间进度耦合。",
+      "llm_method_cn": "提出RoboStep，用预训练视觉语言模型逐步验证子步骤完成，构建在线机器人奖励。",
+      "llm_result_cn": "为停滞、回退与恢复等情形提供更细粒度且可靠的进度监督。",
+      "llm_conclusion_cn": "逐步进度跟踪优于全局进度校准的奖励构建方式。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How can reinforcement learning be applied to robotic control tasks?",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    },
+    {
+      "id": "2612.02290v1",
+      "source": "arxiv",
+      "title": "GigaEvo-Robotics: From Failed Rollouts to Reusable Skills for Long-Horizon Tasks in Simulation and on Real Robots",
+      "abstract": "Developing reliable robot controllers for long-horizon manipulation requires iterative debugging, task-specific adaptation, and the reuse of previously acquired capabilities. We introduce GigaEvo-Robotics, an agentic evolutionary framework for the automated development, refinement, and reuse of robot controllers. The framework combines coding agents, rollout-driven program refinement, and quality-diversity search to evolve executable closed-loop controllers operating on RGB or RGB-D observations and proprioception. Evaluating each offspring and its parent on identical task configurations yields paired rollouts that reveal improvements and regressions and guide evolutionary selection. Experience accumulated during search is distilled into a persistent library of executable skills, textual insights, and complete planners, allowing subsequent searches to build upon previously developed solutions. We conduct an extensive evaluation of GigaEvo-Robotics on long-horizon mobile manipulation, with evolved planners achieving a mean task-level Q-score of 0.689 across the 14 reported BEHAVIOR-1K tasks and perform manipulation tasks in previously unseen RoboCasa365 kitchens without further adaptation. We also evaluate real-to-sim-to-real transfer across different robot embodiments and test the controllers on memory-intensive tabletop tasks, where they achieve 98.36% success across 90 MIKASA-Robo-VLA tasks and 99.63% on RoboMME Original. Project website: https://gigaevo-robotics.github.io",
+      "authors": [
+        "Egor Cherepanov",
+        "Nikita Kachaev",
+        "Aleksandr Ermakov",
+        "Aleksei Staroverov",
+        "Anatoly Onishchenko",
+        "Damir Shodiev",
+        "Artem Pshenitsyn",
+        "Andrei Spiridonov",
+        "Konstantin Soshin",
+        "Alexander Krapukhin",
+        "Viktoriia Zinkovich",
+        "Victoria Smirnova",
+        "Vlad Shakhuro",
+        "Dmitry Yudin",
+        "Aleksandr I. Panov",
+        "Alexey K. Kovalev",
+        "Tatiana Zemskova"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO",
+        "cs.AI",
+        "cs.LG"
+      ],
+      "published": "2026-12-01T17:38:20+00:00",
+      "link": "https://arxiv.org/pdf/2612.02290v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 6.0,
+      "llm_evidence_en": "automated evolution of closed-loop robot controllers from rollouts",
+      "llm_evidence_cn": "从rollout自动演化闭环机器人控制器",
+      "llm_evidence": "从rollout自动演化闭环机器人控制器",
+      "canonical_evidence": "从rollout自动演化闭环机器人控制器",
+      "llm_tldr_en": "GigaEvo-Robotics combines coding agents, rollout-driven refinement and quality-diversity search to automatically evolve and reuse closed-loop robot controllers for long-horizon manipulation.",
+      "llm_tldr_cn": "长时程操作控制器的开发需要反复调试与任务适配，现有流程依赖人工且难以复用已有能力。作者提出GigaEvo-Robotics，结合编码智能体、基于rollout的程序精化与质量多样性搜索，自动演化基于RGB或RGB-D观测与本体感知的闭环控制器。成对rollout对比揭示改进与退化并引导选择，使技能得以在仿真与真机上复用，展示了自动开发机器人控制器的可行路径。",
+      "llm_tldr": "长时程操作控制器的开发需要反复调试与任务适配，现有流程依赖人工且难以复用已有能力。作者提出GigaEvo-Robotics，结合编码智能体、基于rollout的程序精化与质量多样性搜索，自动演化基于RGB或RGB-D观测与本体感知的闭环控制器。成对rollout对比揭示改进与退化并引导选择，使技能得以在仿真与真机上复用，展示了自动开发机器人控制器的可行路径。",
+      "llm_title_zh": "GigaEvo-Robotics：从失败rollout到可复用技能的长时程任务框架",
+      "llm_motivation_cn": "长时程操作控制器开发需反复调试与适配，人工成本高且已有能力难以复用。",
+      "llm_method_cn": "提出GigaEvo-Robotics，结合编码智能体、rollout驱动的程序精化与质量多样性搜索自动演化闭环控制器。",
+      "llm_result_cn": "成对rollout揭示改进与退化并引导选择，实现技能在仿真与真机上的复用。",
+      "llm_conclusion_cn": "展示了智能体式进化框架自动开发机器人控制器的可行性。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "How can reinforcement learning be applied to robotic control tasks?",
+      "matched_requirement_id": "req-5",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "6"
+    },
+    {
+      "id": "2611.39475v1",
+      "source": "arxiv",
+      "title": "LoGo: Look-to-Go via Task-Aware Active Perception for End-to-End Legged Mobility",
+      "abstract": "Humans actively seek out task-relevant visual information, directing their gaze toward regions that can inform subsequent actions. In contrast, robotic locomotion often relies on fixed or predefined perceptual strategies, limiting its ability to anticipate terrain changes and explore alternative paths during movement. To address this limitation, we introduce LoGo (Look-to-Go), a bio-inspired, end-to-end reinforcement learning framework that jointly learns task-aware active visual perception, goal-directed navigation, and whole-body locomotion within a single policy. By reasoning over its complementary spatial memory, body state, and immediate surrounding, our framework allows the robot to learn anticipatory visual behaviors that emerge from task-driven learning. This allows the robot to direct its gaze to proactively inspect potential routes, navigate around obstacles, and even adapt its motion to fit through narrow passages, without explicit viewpoint supervision or observation-specific rewards. Our results suggest such task-driven coupled perception and locomotion strategy may provide a foundation for more autonomous and adaptive embodied intelligence.",
+      "authors": [
+        "Dapeng Jia",
+        "LI Peizhuo",
+        "Hongyi Li",
+        "Yujie Chen",
+        "Zhiheng Zou",
+        "Weilin Xia",
+        "Bida Ma",
+        "Zhiyou Yu",
+        "Zhilin Xiong",
+        "Fangzhou Xu",
+        "Qiwei Li",
+        "Yueqi Zhang",
+        "Zhihan Zhu",
+        "Ling Xiao",
+        "Yifeng Zhang",
+        "Mingfeng Fan",
+        "Annan Tang",
+        "Armin Lederer",
+        "Guillaume Sartoretti"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-29T09:15:24+00:00",
+      "link": "https://arxiv.org/pdf/2611.39475v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 8.0,
+      "llm_evidence_en": "end-to-end RL jointly learning active visual perception and locomotion",
+      "llm_evidence_cn": "联合学习主动视觉感知与运动的端到端强化学习",
+      "llm_evidence": "联合学习主动视觉感知与运动的端到端强化学习",
+      "canonical_evidence": "联合学习主动视觉感知与运动的端到端强化学习",
+      "llm_tldr_en": "Introduces LoGo, a bio-inspired end-to-end RL framework that jointly learns task-aware active visual perception, goal-directed navigation and whole-body locomotion in a single policy for legged robots.",
+      "llm_tldr_cn": "机器人运动多依赖固定或预设的感知策略，难以预判地形变化并探索替代路径。本文提出受生物启发的LoGo端到端强化学习框架，在单一策略中联合学习任务感知的主动视觉、目标导航与全身运动，并融合空间记忆、本体状态与周边环境进行推理。实验表明机器人能自发形成前瞻性视觉行为，提升了足式移动的感知与运动协同能力。",
+      "llm_tldr": "机器人运动多依赖固定或预设的感知策略，难以预判地形变化并探索替代路径。本文提出受生物启发的LoGo端到端强化学习框架，在单一策略中联合学习任务感知的主动视觉、目标导航与全身运动，并融合空间记忆、本体状态与周边环境进行推理。实验表明机器人能自发形成前瞻性视觉行为，提升了足式移动的感知与运动协同能力。",
+      "llm_title_zh": "LoGo：面向端到端足式移动的任务感知主动感知注视",
+      "llm_motivation_cn": "足式机器人运动依赖固定感知策略，难以主动获取任务相关视觉信息以预判地形。",
+      "llm_method_cn": "提出LoGo端到端强化学习框架，在单一策略中联合学习主动视觉感知、目标导航与全身运动。",
+      "llm_result_cn": "机器人自发涌现出前瞻性注视行为，主动视觉与运动协同提升了移动表现。",
+      "llm_conclusion_cn": "该工作展示了主动感知与运动联合学习对足式机器人自主移动的价值。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "computer vision techniques for robot perception and scene understanding",
+      "matched_requirement_id": "req-1",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "8plus"
+    },
+    {
+      "id": "2611.39249v1",
+      "source": "arxiv",
+      "title": "Unlocking Hidden Skills of Generalist Robot Policies by Steering Them in the Right Direction",
+      "abstract": "Generalist robot policies learn manipulation skills across many scenes, but can repeatedly produce the wrong motion when a task requires reaching a different object or destination. Often the policy can produce the needed motion but does not choose it. Steering adjusts a policy toward a desired outcome at test time, interactively or autonomously, but earlier methods act on the initial noise of the policy's sampler and struggle to change the action distribution sufficiently. We show that a correct action that is unlikely in the policy's distribution is reached from the noise only by a rare sample, while a small push at every denoising step reaches it directly. We introduce Contrastive Direction Steering (CDS), an unsupervised method that learns reusable steering directions in the flow matching space from existing training data, without labels or weight updates. Each direction is an offset to the policy's action representations that changes its predictions consistently across scenes. At inference, a target position from a person or a vision-language model determines which directions are applied. Across vision-language-action policies and world action models, CDS achieves 3.7 to 7.8 times the base-policy success rate on held-out LIBERO tasks, improves task success by 25% relative on RoboLab-120, and raises the score on a real Franka arm from 32% to 79%.",
+      "authors": [
+        "Ahmet Berke Gokmen",
+        "Atakan Topcu",
+        "Fiona Ryan",
+        "Yutong Bai",
+        "Sergey Levine",
+        "Trevor Darrell"
+      ],
+      "primary_category": "cs.RO",
+      "categories": [
+        "cs.RO"
+      ],
+      "published": "2026-11-29T02:26:49+00:00",
+      "link": "https://arxiv.org/pdf/2611.39249v1",
+      "tags": [
+        "keyword:robotics-ai",
+        "query:robotics-ai"
+      ],
+      "llm_score": 7.0,
+      "llm_evidence_en": "steering generalist robot policies to select correct manipulation motion",
+      "llm_evidence_cn": "引导通用机器人策略选择正确的操作方法",
+      "llm_evidence": "引导通用机器人策略选择正确的操作方法",
+      "canonical_evidence": "引导通用机器人策略选择正确的操作方法",
+      "llm_tldr_en": "The paper shows generalist robot policies often can produce but fail to select the right motion, and introduces Contrastive Direction Steering, an unsupervised test-time method that pushes the action distribution at every denoising step to unlock hidden skills.",
+      "llm_tldr_cn": "该文针对通用机器人策略在需要到达不同目标时反复产生错误动作、虽具备能力却未选中正确运动的问题。方法提出对比方向引导CDS，在每个去噪步骤对动作分布施加小推动，而非仅作用于初始噪声。结果能更有效地引导策略到达期望动作，释放了通用策略中隐含的操作技能。",
+      "llm_tldr": "该文针对通用机器人策略在需要到达不同目标时反复产生错误动作、虽具备能力却未选中正确运动的问题。方法提出对比方向引导CDS，在每个去噪步骤对动作分布施加小推动，而非仅作用于初始噪声。结果能更有效地引导策略到达期望动作，释放了通用策略中隐含的操作技能。",
+      "llm_title_zh": "通过正确方向引导释放通用机器人策略的隐藏技能",
+      "llm_motivation_cn": "通用机器人策略常能产生所需动作却未选中正确运动。",
+      "llm_method_cn": "提出对比方向引导CDS，在每步去噪中微调动作分布。",
+      "llm_result_cn": "更有效地将策略导向期望动作，释放隐藏技能。",
+      "llm_conclusion_cn": "为测试时调控通用操作策略提供了无监督方法。",
+      "llm_tags": [
+        "query:robotics-ai"
+      ],
+      "matched_query_tag": "query:robotics-ai",
+      "matched_query_text": "deep learning architectures for robotics applications",
+      "matched_requirement_id": "req-2",
+      "selection_source": "fresh_fetch",
+      "quick_tier": "7"
+    }
+  ]
+}

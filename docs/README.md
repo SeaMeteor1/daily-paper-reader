@@ -4,24 +4,24 @@
     <a class="dpr-home-notice-tutorial" href="#/tutorial/README">使用教程 <span aria-hidden="true">›</span></a>
   </div>
   <div class="dpr-home-notice-entry">
-    <time class="dpr-home-notice-date" datetime="2026-10-05">10.05</time>
+    <time class="dpr-home-notice-date" datetime="2026-11-25">11.25</time>
     <div>
-      <strong class="dpr-home-notice-entry-title">medRxiv 自动更新已恢复</strong>
-      <span class="dpr-home-notice-entry-summary">修复超长摘要导致的向量生成失败，维护任务现会限制单条 embedding 文本长度并分片写入。受影响范围已重新同步，公开读取、关键词检索与语义检索均已验证。</span>
+      <strong class="dpr-home-notice-entry-title">侧边栏新增后台任务实时进度显示</strong>
+      <span class="dpr-home-notice-entry-summary">触发专题研究、每日论文或会议检索后，侧边栏底部将通过公共 Supabase 实时显示当前步骤与逐篇生成进度（如 18/50），刷新页面、跨设备或游客模式均可查看，完成后支持一键刷新列表；无任务时自动隐藏。</span>
     </div>
   </div>
   <div class="dpr-home-notice-entry">
-    <time class="dpr-home-notice-date" datetime="2026-09-16">09.16</time>
+    <time class="dpr-home-notice-date" datetime="2026-11-25">11.25</time>
     <div>
-      <strong class="dpr-home-notice-entry-title">日报跨日重复推荐已修复</strong>
-      <span class="dpr-home-notice-entry-summary">历史推荐现按原始召回标签与 arXiv 论文标识去重，暂停词条不再参与评分；同一专题次日不会重复推荐相同论文。已有历史页面保留，不自动删除。</span>
+      <strong class="dpr-home-notice-entry-title">90天/365天专题回溯与大礼包重构为标准流水线</strong>
+      <span class="dpr-home-notice-entry-summary">全面复用标准召回、逐条重排、精排与并发文档生成，补齐论文图表提取；默认精选最多 50 篇（≥8分精读、6–8分速读）一次全部生成完，不再出现英文空壳页，并移除巨型状态 JSON 与侧栏双轨索引（旧历史大礼包仍兼容可读）。</span>
     </div>
   </div>
   <div class="dpr-home-notice-entry">
-    <time class="dpr-home-notice-date" datetime="2026-09-09">09.09</time>
+    <time class="dpr-home-notice-date" datetime="2026-11-25">11.25</time>
     <div>
-      <strong class="dpr-home-notice-entry-title">90天/365天 arXiv 专题回溯</strong>
-      <span class="dpr-home-notice-entry-summary">支持分片召回、断点评审与分页查看，核心论文与待复核结果分开展示。DeepSeek 费用按实际用量计算，不下载全量 PDF。</span>
+      <strong class="dpr-home-notice-entry-title">阅读页、侧边栏与后台管理界面视觉升级</strong>
+      <span class="dpr-home-notice-entry-summary">阅读页与侧边栏切换为极简炭黑×浅雾蓝护眼配色，日历升级为圆角卡片并补齐完整暗色模式；后台三页签统一布局、新增全宽「新增研究方向」入口，并优化反馈弹窗交互与次日一次性轻提醒。</span>
     </div>
   </div>
   <div class="dpr-home-site-stats" data-dpr-site-stats hidden aria-live="polite">
@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-11-15 ~ 2026-11-24</span>
+      <span class="dpr-home-dashboard-kicker">2026-11-28 ~ 2026-12-07</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 21 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 17 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>10</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>6</dd></div>
     <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>11</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-11-24 18:17:48 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-07 17:18:42 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,9 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>2026-11-15至11-24共筛出21篇机器人学习论文，精读10篇、速读11篇，重点聚焦安全强化学习与可解释持续分层导航。最值得看的是两篇9.0分精读：概率安全强化学习在类人与空中机器人上的理论与部署，以及模糊可解释持续分层强化学习用于机器人导航。普通读者可先读这两篇精读，再浏览EgoSwarm等8.0分速读，把握群体智能与多稳运动基元方向。</p>
+<p>今日盘点17篇机器人学习新作，精读6篇、速读11篇，重点聚焦“人类示范到机器人技能”的高效迁移。</p>
+<p>最值得看两个9.0分方向：CueBridge-WAM用机器人任务上下文理解人类示范，Neso用强化学习低成本解锁大模型“机器人使用”能力。</p>
+<p>普通读者可先读这两篇精读，再结合Demo2Skill与ExecHMR，理解示范、仿真与动作恢复如何串成完整技能链路。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -78,12 +80,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">10 篇</strong>
+    <strong class="dpr-home-dashboard-count">6 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Towards Probabilistically Safe Reinforcement Learning: Theory and Deployment on Humanoid and Aerial Robots">Towards Probabilistically Safe Reinforcement Learning: Theory and Deployment on Humanoid and Aerial Robots</span></li><li><span class="dpr-home-dashboard-paper-title" title="Fuzzy Explainable Continual Hierarchical Reinforcement Learning for Robotic Navigation">Fuzzy Explainable Continual Hierarchical Reinforcement Learning for Robotic Navigation</span></li><li><span class="dpr-home-dashboard-paper-title" title="Vision-Language Grounded Semantic Navigation for Autonomous Mobile Robots">Vision-Language Grounded Semantic Navigation for Autonomous Mobile Robots</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="CueBridge-WAM: Learning to Follow Human Demonstrations from Robot-Derived Task Contexts">CueBridge-WAM: Learning to Follow Human Demonstrations from Robot-Derived Task Contexts</span></li><li><span class="dpr-home-dashboard-paper-title" title="Neso: Unlocking Robot-Use Capability in LLMs Efficiently via Reinforcement Learning">Neso: Unlocking Robot-Use Capability in LLMs Efficiently via Reinforcement Learning</span></li><li><span class="dpr-home-dashboard-paper-title" title="FSC-PPO: Multi-Agent Reinforcement Learning on ORCA Feasible Velocity Sets for Safe Navigation">FSC-PPO: Multi-Agent Reinforcement Learning on ORCA Feasible Velocity Sets for Safe Navigation</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robotics-ai <strong>10</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robotics-ai <strong>6</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -94,7 +96,7 @@
     <strong class="dpr-home-dashboard-count">11 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="EgoSwarm: Learning Decentralized Robot Swarm Intelligence from Human Swarm Demonstrations">EgoSwarm: Learning Decentralized Robot Swarm Intelligence from Human Swarm Demonstrations</span></li><li><span class="dpr-home-dashboard-paper-title" title="Multi-CONDOR: Learning Multistable Motion Primitives from Demonstration">Multi-CONDOR: Learning Multistable Motion Primitives from Demonstration</span></li><li><span class="dpr-home-dashboard-paper-title" title="Cooperative Mobile Manipulation using Learned Dynamical Systems">Cooperative Mobile Manipulation using Learned Dynamical Systems</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="ExecHMR: Transition-Aware Recovery of Robot-Executable Human Motion with Bidirectional Alignment">ExecHMR: Transition-Aware Recovery of Robot-Executable Human Motion with Bidirectional Alignment</span></li><li><span class="dpr-home-dashboard-paper-title" title="Intent-Aware Whole-Body Coordination for Human-Humanoid Collaborative Transport">Intent-Aware Whole-Body Coordination for Human-Humanoid Collaborative Transport</span></li><li><span class="dpr-home-dashboard-paper-title" title="Demo2Skill: Equipping Robo-Use Agents with Dexterous Skills through Demonstration and Simulation">Demo2Skill: Equipping Robo-Use Agents with Dexterous Skills through Demonstration and Simulation</span></li></ul>
   </div>
   <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robotics-ai <strong>11</strong></span></div>
 </section>

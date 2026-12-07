@@ -1,0 +1,1294 @@
+BioAgent-World: Interactive Digital Twins for Scalable Robot Skill Learning
+Gaojing Zhang1,2, Changwen Chen1, Zichen Luo1, Yuhan Wang1, Jialiang Li1, Wenzhao Lian1,†
+1Shanghai Jiao Tong University
+2University of Sussex
+†Corresponding author
+Figure 1. Overview of BioAgent-World. Skill requirements guide the reconstruction and interaction validation of real scenes. The resulting
+digital twins support demonstration generation and policy learning, while persistent object and state memory supports manipulation and
+navigation across workstations.
+Abstract
+Collecting high-quality demonstrations on real robots is
+costly, motivating the use of simulation to scale up robot
+skill learning. However, visually accurate reconstructions
+can still misrepresent the physical interactions and state tran-
+sitions required for real-world execution. To bridge this gap,
+we present BioAgent-World, a framework that constructs
+interactive digital twins from real observations for scalable
+robot skill learning. Rather than relying solely on visual
+appearance, our framework infers geometric, mechanical,
+and functional scene properties and verifies them through
+physical measurements and interaction tests. When observa-
+tions are ambiguous, it actively refines the scene by selecting
+new viewpoints that most efficiently reduce task-execution
+uncertainty. Guided by these validated twins, a skill agent
+generates demonstrations under constrained randomization,
+while persistent object-state memory ensures multi-step con-
+sistency and feeds real-world execution discrepancies back
+into model refinement. Across 11 laboratory skills, three
+policy backbones, and 1,320 real-world skill trials, policies
+trained only on our synthetic data retain 87.39–92.22% of
+the macro-averaged success rate of real-data policies un-
+der matched training-data budgets. Furthermore, BioAgent-
+World uses eight NVIDIA RTX 4090 GPUs for rendering
+and data collection, generating 2,200 accepted trajectories
+in 7.54 hours, compared to 36.8 hours for real collection.
+These results establish interaction-validated digital twins
+as a practical, scalable data engine for real-world robot
+manipulation in laboratory environments. Project page:
+https://suiuko.github.io/BioAgent worldweb/.
+1
+arXiv:2611.38930v1  [cs.RO]  28 Nov 2026
+
+
+1. Introduction
+Visuomotor policies learn manipulation behaviors from
+observation–action data [1, 4], but collecting demonstra-
+tions on real robots remains costly. Laboratory workflows
+severely compound this burden: they involve contact-rich,
+multi-stage procedures that require frequent manual resets
+whenever a failure occurs. For example, retrieving a tube,
+opening its cap, and aspirating liquid each depend on the ex-
+act contact geometry, physical constraints on object motion,
+and functional states caused by preceding actions. Simula-
+tion offers a promising way to scale training data without
+repeated manual operation. MimicGen [15] adapts a small
+set of human demonstrations to new task instances, whereas
+RoboTwin 2.0 [3] generates expert programs with simulation
+feedback and applies domain randomization. However, the
+real-world utility of synthetic data hinges on whether simu-
+lated physical interactions faithfully transfer to real robots.
+To ground simulation in reality, recent real-to-sim meth-
+ods reconstruct physical environments directly for policy
+learning. RialTo [22] refines policies in digital twins of
+real scenes, while automated digital-cousin generation [6]
+creates related scenes with similar geometric and semantic
+affordances. For precise laboratory manipulation, visual fi-
+delity alone is insufficient: reconstructed objects must also
+preserve the geometry and functional states required for in-
+teraction. For example, a tube rack may appear correct while
+its collision geometry prevents tube insertion. Similarly, a
+tube may appear uncapped while the simulator still treats it
+as closed, preventing subsequent aspiration. Such hidden
+discrepancies may alter physical interactions, including con-
+tact behavior and relative motion between connected parts,
+as well as state transitions. Closing this gap requires link-
+ing reconstruction to measurable skill conditions, preserving
+functional-state consistency across actions, and identifying
+unresolved scene properties that warrant further real-world
+observation.
+To address these challenges, we present BioAgent-World,
+a framework in which task requirements guide the construc-
+tion and validation of interactive digital twins for scalable
+robot skill learning. Specifically, BioAgent-World makes
+three contributions:
+• We construct interactive laboratory scenes and simulation
+assets with visual and collision geometry, physical proper-
+ties, and joints that define relative motion between parts.
+The assets also track functional states, including cap status,
+container contents, and liquid volume, so that successive
+skills can account for changes caused by earlier actions.
+• We develop a pipeline for scene generation, refinement,
+and validation guided by skill requirements. When can-
+didate scene models disagree on whether a skill can be
+executed, the pipeline selects additional real-world obser-
+vations by their expected reduction in decision error per
+unit cost. The resulting evidence guides local corrections,
+followed by interaction tests to validate the refined assets.
+• We adapt an agent system for long-horizon laboratory pro-
+tocols to the reconstructed simulation environment for
+task planning and coordinated skill execution. Experi-
+ments demonstrate that the environment supports the exe-
+cution of interdependent laboratory skills and that the skill
+sequences orchestrated in simulation can be transferred
+directly to the real robot.
+2. Related work
+2.1. Interactive real-to-sim reconstruction
+Recent real-to-sim pipelines advance robot learning along
+two primary directions: scene-level digital twinning and
+the generation of simulation assets with parts connected by
+joints. At the scene level, methods like RialTo [22] and
+Digital Cousins [6] reconstruct real environments or their
+geometric variants to enable policy refinement in simulation.
+At the asset level, recent frameworks incorporate visual-
+geometric checks [8], physical simulation feedback [2], and
+executable behavior contracts [21] to model objects with
+movable parts and laboratory instruments.
+However, adapting these reconstructions to laboratory
+workflows requires validating skill-specific contacts and state
+transitions—a step often omitted in prior work, which either
+lacks ground-truth physical parameter validation [8] or stops
+short of real-hardware contact testing [21]. To bridge this
+gap, BioAgent-World explicitly links skill preconditions
+to underlying scene properties and real-world observations.
+When simulated executions diverge from physical evidence,
+these discrepancies trigger targeted measurements and local
+refinements, yielding formal validation records that bound
+downstream data generation.
+2.2. Robot training data generation
+Scaling robot training datasets typically relies on either
+replaying segmented human demonstrations in novel con-
+texts [11, 15] or synthesizing tasks via domain randomiza-
+tion and simulation feedback [3, 17].
+Although these approaches are effective for general ma-
+nipulation, generating valid data in reconstructed laborato-
+ries requires faithful representations of the contact interfaces
+and functional states involved in real-world tasks. BioAgent-
+World enforces this fidelity throughout data collection. Be-
+fore execution, it restricts sampling to validated regions
+through precondition checks and admissible randomization.
+During and after rollout, it maintains functional-state con-
+sistency across skills and filters out trajectories that contain
+physical artifacts or observation–action timing mismatches.
+2.3. Task-driven simulation refinement
+Active exploration and simulation adaptation use real-world
+feedback to improve sim-to-real transfer. Liang et al. [14]
+2
+
+
+learn exploration policies that identify task-relevant aspects
+of how the physical system responds to actions. These
+policies are optimized for downstream task performance.
+ASID [16] uses Fisher information to guide exploration and
+refines simulator properties from real interaction data. Adapt-
+Sim [19] updates simulation parameter distributions from
+task-policy feedback to improve performance in the target
+environment.
+Rather than identifying global parameters or optimiz-
+ing end-to-end policies, BioAgent-World focuses on resolv-
+ing uncertainty over whether a reconstructed scene satis-
+fies specific skill preconditions.
+Using a fixed diagnos-
+tic controller, the system first detects where observation-
+compatible scene hypotheses disagree on condition satisfac-
+tion. It then actively selects real-world measurements that
+maximally reduce the risk of misjudging skill usability per
+unit cost. Finally, this newly acquired evidence updates the
+scene hypotheses, guides local parameter corrections, and
+re-establishes valid bounds for data generation.
+3. Method
+BioAgent-World constructs skill-conditioned interactive dig-
+ital twins by converting observed objects into editable assets
+with contact geometry, joints that define relative motion
+between parts, physical properties, and functional states.
+Skill requirements determine which properties must be rep-
+resented and checked. Discrepancies between simulated exe-
+cution and real-world evidence guide targeted observations
+and local refinement. Validated assets support demonstra-
+tion generation, while persistent object and state memory
+supports execution across workstations and feeds real-world
+evidence back into reconstruction.
+Figures 1 and 2 show the system overview and detailed
+workflow, respectively.
+3.1. Problem Formulation and World Representa-
+tion
+We construct an interactive world from environment obser-
+vations D, the robot’s URDF and calibration R, and skill
+specifications K. The resulting world supports laboratory
+workflow simulation and training data generation for sup-
+ported skills, while also providing a foundation for task
+execution in the partially observed real environment. We
+represent the world as
+W =
+ Mobs, Mvis, Ccol, O, S, E
+
+,
+(1)
+where Mobs preserves observed geometry. The visual layer
+Mvis stores renderable appearance and identified comple-
+tions, while the collision layer Ccol stores derived collision
+geometry. Each object in O has a persistent identity and a
+pose with uncertainty. Its record includes geometry, joints
+connecting its parts, and physical parameters, together with
+functional state, affordances, and evidence. The skill registry
+S binds each specification to its target identities, precon-
+ditions, and postconditions. Each entry also specifies an
+executor, a docking pose, an execution profile defining skill-
+specific operating constraints, and a data/model interface
+contract. Event records E store observations and executions
+with timestamps, domains, and versions. They distinguish
+among real measurements, native simulator readbacks, syn-
+thetic test fixtures, and model-maintained estimates of con-
+tents or volume.
+3.2. Skill-conditioned scene construction
+Room and interaction scales.
+The room-level represen-
+tation captures macro-scale structural elements, including
+walls, work surfaces, large equipment, passages, and local-
+ization constraints. Derived from room scans, this spatial
+layout bounds the placement of task-relevant objects and
+establishes the geometric context required for workstation-
+level navigation and manipulation.
+Interactive asset reconstruction.
+Within the recon-
+structed room, we instantiate each task-relevant object as an
+independently editable asset linked to its persistent identity
+in O. While raw observations initialize object geometry
+and poses, documented CAD models and physical measure-
+ments provide fine-grained details required by target skills.
+To support both rendering and physical interaction, each as-
+set maintains decoupled visual and collision representations;
+notably, the collision mesh preserves critical contact surfaces
+and free spaces, such as the cavities and support surfaces of
+a tube rack.
+Beyond static geometry, we configure each asset’s physi-
+cal dynamics and semantic state transitions. Specifically, we
+assign inertial and frictional parameters to rigid bodies and
+define kinematic joints to constrain motion between artic-
+ulated parts. Non-geometric properties, such as cap status,
+container contents, and liquid volume, are tracked explicitly
+as object states. During simulation, the physics engine re-
+solves contacts and joint motion, while the accompanying
+object record updates these functional states. Finally, bind-
+ing these physical and semantic components to registered
+skill targets enables automated verification of whether an
+asset satisfies its required interaction constraints.
+Compiling skill conditions.
+To make the constructed as-
+sets testable against skill requirements, we map precondi-
+tions and postconditions to measurable properties through
+a typed predicate library, including inside, supported,
+grasp accessible, and unlocked before open.
+Each predicate specifies admissible participant types, re-
+quired properties and observations, and verification tools
+that evaluate satisfaction or identify missing evidence.
+We trace these conditions across object parts and spatial
+relations to identify the specific model properties and em-
+pirical evidence required for evaluation. In tube placement,
+3
+
+
+Figure 2. Workflow of BioAgent-World. (A) Real observations and skill specifications define the reconstruction requirements. (B) Scene
+construction models appearance, contact geometry, how objects respond to robot actions, joints that constrain relative motion between
+parts, and functional states. (C) Task-conditioned validation guides evidence acquisition and local refinement. (D) Validated scenes support
+demonstration generation and policy learning. (E) Persistent object and state memory supports manipulation, navigation, and reobservation,
+with execution feedback informing model refinement and memory updates.
+for example, these properties encompass cavity topology,
+relative pose, support height, and grasping clearance. We
+conservatively retain all resulting dependencies, prioritizing
+those that trigger disagreements on skill feasibility across
+candidate models.
+Geometric and temporal conditions.
+For a candidate
+model M of the scene and robot calibration, evaluated over
+an execution trace τ, each evaluable continuous condition j
+has a signed margin gj(M, τ): positive values indicate satis-
+faction, negative values indicate violation, and zero marks
+the constraint boundary. For instance, tube placement re-
+quires sufficient clearance for insertion and enough exposed
+tube length for later retrieval. Assuming a cylindrical rack
+opening and a tube with parallel axes, illustrative margins
+are
+gradial = rhole −rtube −elateral,
+gregrasp = ℓexposed −ℓrequired,
+(2)
+where rhole and rtube are the opening and tube radii, elateral
+is the lateral offset between their axes at insertion, ℓexposed is
+the tube length above the rack after placement and ℓrequired
+is the minimum exposed length for gripper-pad access. Val-
+idation additionally considers cavity structure, object tilt,
+swept-path collisions, and neighboring objects; discrete re-
+quirements, such as cavity existence, are checked separately.
+For execution-dependent conditions, temporal monitors
+following specification-based robot validation [12] check ac-
+tion ordering and persistent states, such as support remaining
+after gripper release. Simulated checks use simulator states,
+while real-world checks use available images, robot signals,
+or device feedback. Conditions without sufficient observa-
+tions remain unresolved and motivate further measurements
+in Sec. 3.3.
+3.3. Interaction-guided refinement and validation
+Observation-compatible reconstructions may predict differ-
+ent outcomes for the same skill. We use these disagreements
+to select targeted real-world evidence and refine the impli-
+cated scene or calibration parameters.
+Observation-compatible hypotheses.
+We maintain a fi-
+nite, weighted set of candidate models approximating
+p
+ z, θscene, ηrobot | D
+
+,
+(3)
+where each candidate M = (z, θscene, ηrobot) comprises a
+structural alternative z, scene parameters θscene, and uncer-
+tain robot calibration parameters ηrobot. The scene parame-
+ters specify registration, how joints constrain relative motion
+4
+
+
+Figure 3. Simulated execution of laboratory skills in BioAgent-World. Representative snapshots show navigation between workstations,
+reagent-tube transport and cap manipulation, six-well plate handling, and liquid aspiration and dispensing with a micropipette within the
+reconstructed digital twins.
+between connected parts, and physical properties. Each
+model is consistent with reliable observations and retains the
+provenance of its measurements, CAD geometry, and prior
+assumptions.
+For each skill test s, comprising a specified skill, initial
+state, and perturbation, we evaluate all candidates with the
+same diagnostic controller and observation interface. Fol-
+lowing counterexample-guided refinement [5], we compare
+condition margins, contract outcomes, and subsequent-skill
+feasibility to locate task-relevant disagreements.
+Skill-usability decision risk.
+Let Ys(M) ∈{0, 1} indi-
+cate whether skill test s satisfies its contract under model
+M. We quantify the risk of accepting or rejecting a skill
+incorrectly as
+R(p) =
+X
+s
+ws min
+d∈{0,1} EM∼p
+
+ℓ
+ d, Ys(M)
+
+,
+(4)
+where p(M) is the current candidate distribution, d is a
+binary usability decision, ws weights task relevance, and ℓ
+penalizes incorrect decisions. Under unit symmetric binary
+loss, the per-test risk is min{P(Ys = 1), 1 −P(Ys = 1)},
+reflecting disagreement about skill usability.
+Selecting informative observations.
+Following expected-
+error-reduction methods [20], we score each admissible ob-
+servation q by its expected reduction in decision risk per unit
+cost:
+V (q) = R(p) −Ey∼p(y|q) [R(pq,y)]
+c(q)
+,
+(5)
+where y is a possible observation result, p(y | q) its predicted
+distribution, pq,y the resulting posterior over models, and
+c(q) > 0 the acquisition, reset, and tool cost. Queries include
+additional views, local depth, dimension measurements, state
+readbacks, and interaction trials.
+We choose the highest-value admissible query within bud-
+get, hardware, and authorized-trial limits, targeting proper-
+ties implicated by the compiled skill conditions [14, 16, 19].
+Geometric screening precedes short native-physics rollouts;
+when full risk evaluation is costly, a candidate-pair approxi-
+mation prioritizes queries that distinguish models with con-
+flicting skill outcomes.
+Updating and scoped validation.
+After obtaining real
+evidence yreal from query q, we update model weights by
+pnew(M) ∝p(yreal | q, M) pold(M),
+(6)
+where the likelihood reflects measurement uncertainty. Ev-
+idence also guides local corrections using robust residual
+fitting for visual registration and search or reweighting for
+physical parameters.
+We revalidate the assets through same-view and held-
+out-view comparisons, measurements, and contact trials,
+checking coordinate consistency, independent parts, valid
+5
+
+
+Figure 4. Real-world execution of laboratory skills. Representative snapshots show the robot navigating between workstations, handling
+six-well plates, transporting reagent tubes, opening and closing tube caps with a capping device, and aspirating and dispensing liquid with a
+micropipette.
+joints, and compiled skill conditions. Validation records
+delimit the tested skills and operating conditions under which
+the reconstructed scene supports demonstration generation
+(Sec. 3.4).
+3.4. Task Planning and Data Collection
+We adapt BioAgent as our task-planning and data-collection
+framework within the reconstructed simulation environment,
+building directly on the interactive assets and validated skill
+preconditions from Sec. 3.3.
+Task planning and supervised execution.
+BioAgent uses
+three subagents for task planning and execution in simulation.
+The Planner receives a task instruction and decomposes it
+into a sequence of registered skills. The Executor follows
+this plan to execute the skills and collect data in the simulator,
+while the Monitor supervises the Executor. Each skill is
+bound to its target objects; preconditions are checked before
+execution and postconditions afterward. Within a multi-skill
+episode, object and functional states carry over between
+skills and are used to check subsequent preconditions.
+Demonstration collection.
+We use a server equipped with
+eight NVIDIA RTX 4090 GPUs for simulation rendering
+and demonstration collection. Collection begins with a valid
+scene reset within the applicable validation record’s scope.
+Each independent reset starts a new episode and invalidates
+the previous episode’s plan tokens and state information
+that can change during execution. Randomization separates
+residual calibrated uncertainty from intended layout changes,
+control or localization perturbations, and boundary recovery
+conditions. During execution in the physical simulator, we
+record three camera streams, robot commands, and events
+with their clocks and interface versions. Trajectories are
+accepted only after passing checks for contract satisfaction,
+physical validity, observation–action timing, and consistency
+among visual, collision, and functional states.
+3.5. Memory-grounded real-world transfer
+Persistent object and state memory.
+While prior scene
+graphs [7, 9] and spatial memory systems [10] focus primar-
+ily on geometric perception and skill reuse, our persistent
+memory additionally tracks dynamic task states, storing ob-
+ject identities, functional states, affordances, observation
+timestamps, and containment or support relations.
+Docking and transport.
+For workstation manipulation,
+we validate docking poses against kinematic reachability,
+joint limits, camera visibility, whole-body and payload colli-
+sion clearance, and exit-path availability. To govern object
+transport, we define a carry profile encoding valid grasps,
+object geometry and mass, orientation bounds, velocity and
+acceleration limits, and the whole-body footprint, while re-
+specting base rolling constraints (including nonholonomic
+fixed-wheel kinematics). Across the entire transport mo-
+tion, we verify the carrying posture and 3D swept volume
+from withdrawal to final placement, enforcing strict tilt and
+angular-velocity limits on open containers.
+6
+
+
+Table 1. Real-world skill execution by policies trained on equal amounts of real data (Real) or BioAgent-World data (BAW), compared
+within each backbone. Each skill is initialized independently before every trial. Skill entries report successes/20, while aggregate entries
+report successes/220 (macro-averaged SR in %). The SR gap is Real minus BAW in percentage points, and performance retention is BAW
+divided by Real, computed from unrounded macro-averaged SRs.
+π0.5
+Diffusion Policy
+LingBot-VA
+Skill
+Real
+BAW
+Real
+BAW
+Real
+BAW
+1. Pick up the six-well plate lid
+19/20
+18/20
+14/20
+12/20
+17/20
+17/20
+2. Pick up the centrifuge tube from the rack
+18/20
+16/20
+13/20
+11/20
+17/20
+15/20
+3. Place the centrifuge tube in the water bath
+15/20
+14/20
+10/20
+8/20
+14/20
+14/20
+4. Retrieve the centrifuge tube from the water bath
+18/20
+17/20
+10/20
+9/20
+16/20
+13/20
+5. Return the centrifuge tube to the rack
+16/20
+16/20
+9/20
+8/20
+17/20
+15/20
+6. Uncap the centrifuge tube
+15/20
+14/20
+9/20
+7/20
+14/20
+12/20
+7. Aspirate liquid from the centrifuge tube
+20/20
+20/20
+16/20
+16/20
+20/20
+19/20
+8. Dispense liquid into the six-well plate
+19/20
+16/20
+9/20
+8/20
+17/20
+16/20
+9. Recap the centrifuge tube
+12/20
+11/20
+6/20
+4/20
+13/20
+10/20
+10. Grasp the plate lid from the table
+19/20
+17/20
+12/20
+11/20
+17/20
+16/20
+11. Place the lid on the six-well plate
+9/20
+7/20
+3/20
+3/20
+10/20
+9/20
+Aggregate success
+180/220
+(81.82)
+166/220
+(75.45)
+111/220
+(50.45)
+97/220
+(44.09)
+172/220
+(78.18)
+156/220
+(70.91)
+SR gap (percentage points)
+6.36
+6.36
+7.27
+Performance retention (%)
+92.22
+87.39
+90.70
+Execution and feedback.
+For each planned task step, we
+use the object and state memory to check object identity,
+functional state, observation freshness, and skill applicability.
+After navigation, the robot stops and acquires a fresh close-
+range observation. Using this observation, we recheck ma-
+nipulation eligibility before invoking the skill agent. Fresh
+post-action evidence determines whether to advance to the
+next step or initiate recovery.
+We register new observations of moved objects and as-
+sociate them with object identities before updating state
+versions and invalidating dependent plans. With execution
+paused or controlled, we revise the derived visual and col-
+lision scene and verify it by readback before replanning
+(Sec. 3.3).
+4. Experiments
+We evaluate BioAgent-World through three research ques-
+tions. RQ1 asks whether data collected in the reconstructed
+environments support real-world skill execution, measured
+by downstream policy performance. RQ2 examines data-
+collection efficiency in terms of trajectory acceptance, to-
+tal production time, throughput, and human involvement.
+RQ3 examines how the reconstructed environments support
+BioAgent in planning and executing long-horizon labora-
+tory protocols. We additionally evaluate the contribution of
+major components through ablation studies, reported in the
+supplementary material (Appendix A).
+4.1. Experimental setup
+We compare two training-data sources across three policy
+backbones: π0.5 [1], Diffusion Policy [4], and LingBot-
+VA [13]. For each backbone, we train policies separately on
+equal amounts of real data or BioAgent-World data while
+holding the architecture and robot task conditions fixed. We
+evaluate the resulting policies on the same 11 laboratory
+skills, covering six-well plate handling, tube placement and
+retrieval at the rack and water bath, tube-cap manipulation,
+and liquid transfer. Each skill is evaluated independently,
+with its initial state restored before every trial. We conduct
+20 real-world trials per skill for each backbone–data-source
+condition, yielding 220 skill trials per condition and 1,320
+across all six conditions. Figure 4 shows representative
+real-world executions involving navigation, container han-
+dling, and pipetting. We run the reconstructed environments
+in NVIDIA Isaac Sim [18] and train our policies on eight
+NVIDIA A100 GPUs. We initialize π0.5 from official pre-
+trained weights, freezing the vision-language backbone and
+fine-tuning the action expert and projection layers. Training
+uses AdamW, a global batch size of 128, 20,000 steps, and
+a 32-step action horizon. Diffusion Policy is trained from
+scratch per task using Adam, batch size 64, and 50,000 steps,
+with a learning rate of 10−4. LingBot-VA fine-tunes a pre-
+trained video-action Transformer with frozen VAE and text
+encoder, using AdamW, batch size 64, 5,000 steps, and a
+learning rate of 10−5 with FSDP.
+We report per-skill success rate (SR) and the macro-
+averaged SR over the 11 skills. With equal trial counts across
+skills, this macro-average equals the pooled success count
+divided by 220. Two additional descriptive metrics sum-
+marize transfer: the SR gap, defined as real-data SR minus
+BioAgent-World SR in percentage points, and performance
+retention, defined as the BioAgent-World macro-averaged
+7
+
+
+SR divided by the real-data macro-averaged SR. RQ2 evalu-
+ates simulation data production on a server equipped with
+eight NVIDIA RTX 4090 GPUs, with throughput computed
+as the number of accepted trajectories divided by total pro-
+duction time.
+4.2. RQ1:
+Can Generated Data Support Real-
+World Skills?
+Table 1 shows that BioAgent-World data support real-world
+skill execution across all three tested backbones.
+The
+generated-data policies achieve macro-averaged SRs of
+75.45%, 44.09%, and 70.91% for π0.5, Diffusion Policy,
+and LingBot-VA, respectively. The corresponding gaps rela-
+tive to real-data policies are 6.36, 6.36, and 7.27 percentage
+points, with performance retention ranging from 87.39% to
+92.22%.
+Transfer gaps vary by skill and backbone. For tube-cap
+opening and closing, generated-data SRs are 5–15 percent-
+age points below those of their real-data counterparts. The
+largest observed per-skill gap is 15 percentage points, oc-
+curring for π0.5 on liquid dispensing and for LingBot-VA
+on tube retrieval from the water bath and tube recapping.
+Final plate-lid replacement remains difficult under both data
+sources: generated-data policies achieve 15–45% SR, com-
+pared with 15–50% for real-data policies. These findings
+motivate targeted refinement of tube interactions, liquid dis-
+pensing, and lid placement.
+4.3. RQ2:
+Does Simulation Reduce Collection
+Cost?
+Matched collection protocol.
+We compare BioAgent-
+World with real teleoperation across the 11 RQ1 skills under
+identical task conditions. Each source provides 2,200 ac-
+cepted trajectories (200 per skill). Total production time
+covers the entire process from preparation to dataset deliv-
+ery, including setup, generation or recording, failed attempts,
+resets, screening, and export. BioAgent-World generates
+trajectories autonomously after an operator resolves errors
+that prevent task completion.
+Table 2. Data-production comparison across 11 skills, with 200
+accepted trajectories per skill and source. BioAgent-World uses
+eight NVIDIA RTX 4090 GPUs. Production time spans preparation
+through dataset delivery.
+Measure
+BioAgent-
+World
+Real
+Teleoperation
+Candidates screened
+2,466
+2,267
+Accepted trajectories
+2,200
+2,200
+Rejected trajectories
+266
+67
+Acceptance rate (%)
+89.2
+97.0
+Total production time (h)
+7.54
+36.8
+Accepted trajectories/h
+291.78
+59.78
+Production efficiency and human involvement.
+Table 2
+shows that BioAgent-World achieves an 89.2% acceptance
+rate, compared with 97.0% for real teleoperation. Process-
+ing 2,200 accepted trajectories took only 7.54 hours using
+eight NVIDIA RTX 4090 GPUs, significantly less than the
+36.8 hours needed for real-world data collection. This corre-
+sponds to a throughput of 291.78 accepted trajectories per
+hour, versus 59.78 for real teleoperation, or 4.88 times the
+real-collection throughput.
+Moreover, BioAgent-World requires only approximately
+3 person-hours in total, whereas two real-world collec-
+tors remain on duty throughout collection, accounting for
+73.6 person-hours. Thus, BioAgent-World improves data-
+production efficiency and throughput while requiring sub-
+stantially less human involvement.
+4.4. RQ3: Can Simulation Support BioAgent in
+Long-Horizon Laboratory Protocols?
+We further evaluate whether BioAgent-World supports long-
+horizon laboratory protocols beyond isolated skills through
+a multi-stage procedure integrating navigation, object trans-
+port, container manipulation, and liquid handling. BioAgent
+decomposes the protocol into registered skills, coordinating
+execution via precondition and postcondition checks while
+maintaining object identities, spatial relations, and functional
+states across steps.
+As illustrated in Figure 3, the simulated agent transports
+reagent tubes across workstations, manipulates a six-well
+plate, operates a tube-capping device, and performs liquid
+aspiration and dispensing with a micropipette. This intercon-
+nected sequence requires tracking intermediate states and
+synchronizing manipulation with navigation, demonstrating
+unified orchestration of interdependent skills in simulation.
+Moreover, the resulting skill sequence transfers directly to
+real-robot execution (Figure 4).
+5. Conclusion
+BioAgent-World integrates skill-conditioned digital-twin val-
+idation, state-consistent data generation, and active refine-
+ment driven by hypothesis disagreements to automate robot
+training in laboratory environments. Across 11 laboratory
+skills and three policy backbones, policies trained on our
+synthetic data retain 87.39–92.22% of the macro-averaged
+success rate achieved by real-world data under matched ar-
+chitectures and training budgets.
+Moreover, BioAgent-World only required a total produc-
+tion duration of 7.54 hours to generate 2,200 valid trajecto-
+ries. In contrast, real-world data collection required a total
+production time of 36.8 hours.
+Despite these gains, the remaining sim-to-real gaps in
+fine-grained tube-cap manipulation and final plate-lid re-
+placement point to the need for more targeted contact refine-
+ment. Future work will also decouple scene construction
+8
+
+
+from active refinement to systematically isolate their individ-
+ual contributions to transfer performance.
+9
+
+
+References
+[1] Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia,
+Danny Driess, Adnan Esmail, Michael Robert Equi, Chelsea
+Finn, Niccolo Fusai, Manuel Y. Galliker, Dibya Ghosh, Lachy
+Groom, Karol Hausman, Brian Ichter, Szymon Jakubczak,
+Tim Jones, Liyiming Ke, Devin LeBlanc, Sergey Levine,
+Adrian Li-Bell, Mohith Mothukuri, Suraj Nair, Karl Pertsch,
+Allen Z. Ren, Lucy Xiaoyang Shi, Laura Smith, Jost Tobias
+Springenberg, Kyle Stachowicz, James Tanner, Quan Vuong,
+Homer Walke, Anna Walling, Haohuan Wang, Lili Yu, and
+Ury Zhilinsky. π0.5: A vision-language-action model with
+open-world generalization. In Proceedings of The 9th Con-
+ference on Robot Learning, pages 17–40. PMLR, 2025. 2,
+7
+[2] Xudong Cai, Ruijie Zhu, Haoliang Shang, Ruining Li, Marc
+Pollefeys, Shangzhe Wu, Andrea Vedaldi, and Chuanxia
+Zheng.
+Towards physically grounded articulated 3D as-
+sets: A multi-agent pipeline and benchmark. arXiv preprint
+arXiv:2610.13947, 2026. 2
+[3] Tianxing Chen, Zanxin Chen, Baijun Chen, Zijian Cai, Yibin
+Liu, Zixuan Li, Qiwei Liang, Xianliang Lin, Yiheng Ge,
+Zhenyu Gu, Weiliang Deng, Yubin Guo, Tian Nian, Xuan-
+bing Xie, Qiangyu Chen, Kailun Su, Tianling Xu, Guodong
+Liu, Mengkang Hu, Huan-Ang Gao, Kaixuan Wang, Zhix-
+uan Liang, Yusen Qin, Xiaokang Yang, Ping Luo, and Yao
+Mu. RoboTwin 2.0: A scalable data generator and bench-
+mark with strong domain randomization for robust bimanual
+robotic manipulation. In Proceedings of the 43rd Interna-
+tional Conference on Machine Learning, pages 13673–13699,
+2026. 2
+[4] Cheng Chi, Siyuan Feng, Yilun Du, Zhenjia Xu, Eric
+Cousineau, Benjamin Burchfiel, and Shuran Song. Diffu-
+sion Policy: Visuomotor policy learning via action diffusion.
+In Proceedings of Robotics: Science and Systems, 2023. 2, 7
+[5] Edmund M. Clarke, Orna Grumberg, Somesh Jha, Yuan Lu,
+and Helmut Veith. Counterexample-guided abstraction re-
+finement. In Computer Aided Verification, pages 154–169.
+Springer, 2000. 5
+[6] Tianyuan Dai, Josiah Wong, Yunfan Jiang, Chen Wang, Cem
+Gokmen, Ruohan Zhang, Jiajun Wu, and Li Fei-Fei. Auto-
+mated creation of digital cousins for robust policy learning. In
+Proceedings of the 8th Conference on Robot Learning, pages
+4912–4943, 2025. 2
+[7] Qiao Gu, Ali Kuwajerwala, Sacha Morin, Krishna Murthy
+Jatavallabhula, Bipasha Sen, Aditya Agarwal, Corban Rivera,
+William Paul, Kirsty Ellis, Rama Chellappa, Chuang Gan,
+Celso Miguel de Melo, Joshua B. Tenenbaum, Antonio Tor-
+ralba, Florian Shkurti, and Liam Paull. ConceptGraphs: Open-
+vocabulary 3D scene graphs for perception and planning. In
+IEEE International Conference on Robotics and Automation,
+pages 5021–5028, 2024. 6
+[8] Zhening Huang, Yueyan Li, Johnathan Chiu, Xiaoyang Lyu,
+Matt Zhou, Yuxin Yao, Joan Lasenby, and Shangzhe Wu.
+LiteReality-Agent: An agentic system for interactable 3D in-
+door scene reconstruction. arXiv preprint arXiv:2610.01863,
+2026. 2
+[9] Nathan Hughes, Yun Chang, and Luca Carlone. Hydra: A
+real-time spatial perception system for 3D scene graph con-
+struction and optimization. In Proceedings of Robotics: Sci-
+ence and Systems, 2022. 6
+[10] Gio Huh, Cayden Gu, Takara E. Truong, C. Karen Liu,
+and Guy Tevet.
+HomeBody: A humanoid that explores,
+remembers, and acts on its own.
+Project website, 2026.
+https://tml.stanford.edu/homebody/. 6
+[11] Zhenyu Jiang, Yuqi Xie, Kevin Lin, Zhenjia Xu, Weikang
+Wan, Ajay Mandlekar, Linxi Fan, and Yuke Zhu. DexMim-
+icGen: Automated data generation for bimanual dexterous
+manipulation via imitation learning. In IEEE International
+Conference on Robotics and Automation, 2025. 2
+[12] Changwen Li, Rongjie Yan, Chih-Hong Cheng, and Jian
+Zhang. Validating generalist robots with situation calculus
+and STL falsification. arXiv preprint arXiv:2601.03038, 2026.
+4
+[13] Lin Li, Qihang Zhang, Yiming Luo, Shuai Yang, Ruilin Wang,
+Fei Han, Mingrui Yu, Zelin Gao, Nan Xue, Xing Zhu, Yujun
+Shen, and Yinghao Xu. Causal world modeling for robot
+control. arXiv preprint arXiv:2601.21998, 2026. 7
+[14] Jacky Liang, Saumya Saxena, and Oliver Kroemer. Learning
+active task-oriented exploration policies for bridging the sim-
+to-real gap. In Proceedings of Robotics: Science and Systems,
+2020. 2, 5
+[15] Ajay Mandlekar, Soroush Nasiriany, Bowen Wen, Iretiayo
+Akinola, Yashraj Narang, Linxi Fan, Yuke Zhu, and Dieter
+Fox. MimicGen: A data generation system for scalable robot
+learning using human demonstrations. In Proceedings of the
+7th Conference on Robot Learning, pages 1820–1864, 2023.
+2
+[16] Marius Memmel, Andrew Wagenmaker, Chuning Zhu,
+Patrick Yin, Dieter Fox, and Abhishek Gupta. ASID: Active
+exploration for system identification in robotic manipulation.
+arXiv preprint arXiv:2404.12308, 2024. 3, 5
+[17] Soroush Nasiriany, Sepehr Nasiriany, Abhiram Maddukuri,
+and Yuke Zhu. RoboCasa365: A large-scale simulation frame-
+work for training and benchmarking generalist robots. In
+International Conference on Learning Representations, 2026.
+2
+[18] NVIDIA. Isaac Sim. Software. https://github.com/
+isaac-sim/IsaacSim. 7
+[19] Allen Z. Ren, Hongkai Dai, Benjamin Burchfiel, and
+Anirudha Majumdar.
+AdaptSim: Task-driven simulation
+adaptation for sim-to-real transfer. In Proceedings of the
+7th Conference on Robot Learning, pages 3434–3452. PMLR,
+2023. 3, 5
+[20] Nicholas Roy and Andrew McCallum. Toward optimal active
+learning through sampling estimation of error reduction. In
+Proceedings of the Eighteenth International Conference on
+Machine Learning, 2001. 5
+[21] Zirui Song, Jiadong Zhang, Jiahao Zhang, Xiaosong Ma,
+Xiaojun Chang, and Xiuying Chen.
+ChemLab-Assets:
+Simulation-ready chemistry laboratory instruments with exe-
+cutable behaviour contracts. Hugging Face dataset, 2026.
+https://huggingface.co/datasets/MBZUAI/
+ChemLab-Assets. 2
+10
+
+
+[22] Marcel Torne Villasevil, Anthony Simeonov, Zechu Li, April
+Chan, Tao Chen, Abhishek Gupta, and Pulkit Agrawal. Rec-
+onciling reality through simulation: A real-to-sim-to-real ap-
+proach for robust manipulation. In Proceedings of Robotics:
+Science and Systems, 2024. 2
+11
+
+
+A. Supplementary Experiments
+We evaluate two components of BioAgent-World. The first
+experiment examines how skill-conditioned trajectory valida-
+tion affects the validity of accepted demonstrations (Secs. 3.2
+and 3.4 of the main paper). The second compares active and
+random observation selection for local scene refinement un-
+der a fixed measurement budget (Sec. 3.3), measuring param-
+eter recovery and checking the resulting placement targets
+against independently evaluated simulated executions.
+A.1. Effect of Skill-Conditioned Trajectory Valida-
+tion
+Evaluation setup.
+We compare basic trajectory checks
+with the same checks augmented by skill-conditioned valida-
+tion, applying both rules to the same 90 recorded simulation
+trajectories. The additional checks evaluate the skill condi-
+tions compiled in Sec. 3.2 and used for trajectory acceptance
+in Sec. 3.4 of the main paper. They assess whether exe-
+cution establishes the required object states and relations,
+including those needed by subsequent skills. We report the
+number of accepted trajectories, the valid and invalid counts
+within each accepted set, and accepted-set validity, defined
+as the fraction of accepted demonstrations found valid by
+independent review.
+Table A1. Trajectory-validation ablation on 90 simulated trajecto-
+ries. Both rules screen the same candidates. Acceptance rate is the
+fraction of candidates accepted; accepted-set validity is the fraction
+of accepted trajectories found valid by independent review.
+Measure
+Basic
+checks
+Basic +
+skill checks
+Candidate trajectories
+90
+90
+Accepted trajectories
+88
+78
+Acceptance rate (%)
+97.8
+86.7
+Valid accepted trajectories
+78
+78
+Invalid accepted trajectories
+10
+0
+Accepted-set validity (%)
+88.6
+100.0
+Results.
+Basic checks accept 88 trajectories: 78 valid
+demonstrations and 10 invalid ones (Table A1). Adding
+skill-conditioned validation excludes the 10 invalid demon-
+strations while retaining all 78 valid ones, raising accepted-
+set validity from 88.6% to 100.0%. The acceptance rate
+drops because invalid demonstrations are removed, while the
+valid count remains unchanged. This result shows improved
+demonstration filtering on the evaluated recordings.
+Why object states matter.
+A complete motion record does
+not necessarily indicate that a skill succeeded. For example,
+a lid-pickup trajectory may be recorded in full even if the
+lid slips during lifting, leaving the grasped-lid state required
+for subsequent placement unsatisfied. By checking these
+outcome states and relations, skill-conditioned validation
+prevents such a trajectory from being accepted as a valid
+demonstration solely because it passes the basic checks.
+A.2. Active Query Selection under a Fixed Mea-
+surement Budget
+We evaluate whether the active query strategy in Sec. 3.3
+improves the measurement efficiency of scene refinement.
+Using a simulated tube-placement task with uncertainty in
+the water bath’s position along the world X axis, we compare
+active and random query selection under matched measure-
+ment budgets, assessing registration accuracy and whether
+the selected placement targets satisfy the skill contract. We
+further examine the effect of a local contact-model correc-
+tion on placement stability through native-physics execution
+and trace how successive queries update the candidate-model
+weights.
+A.2.1. Experimental setup
+Scene hypotheses and execution.
+We specialize the
+candidate-model representation in Sec. 3.3 to uncertainty
+in bath registration. Each model Mi = (zi, θscene,i, ηrobot,i)
+represents a structural hypothesis, scene parameters, and
+robot calibration.
+In this controlled ablation, the can-
+didates differ only in bath translation, (x0, x1, x2)
+=
+(0, −8, +8) mm, with a uniform prior p(0)
+i
+= 1/3. Each
+translation moves the bath and its fixed anchors together.
+The hidden physical scene uses one of these translations,
+ensuring that the candidate set contains the true registration.
+All other model attributes, robot calibration, and initial robot
+and base states are held fixed. A frozen Monte02 joint-drive
+diagnostic controller executes the placement skill in Isaac
+Sim 6.0.0.1, with the GPU PGS solver and a 2 ms simulation
+step on an RTX 4090. For this discrete registration problem,
+the maximum-a-posteriori (MAP) estimate specifies the lo-
+cal bath correction written to a derived USD layer and the
+corresponding placement target.
+Measurements and comparison protocol.
+We instantiate
+the local measurement queries of Sec. 3.3 as simulated range
+observations. The query set comprises 147 rays arranged
+in three fixed 7 × 7 grids over the right opening, left open-
+ing, and housing. Each query returns a scalar range to a
+USD collision surface, with additive Gaussian noise of stan-
+dard deviation σ = 1 mm. Each ray measurement counts
+as one query and costs one unit. We compare active selec-
+tion with uniform random selection among the remaining
+unqueried rays at budgets of one and three measurements.
+Both strategies share the candidate set, prior, observation
+model, Bayesian update, MAP rule, controller, and physical
+evaluation.
+A.2.2. Skill-usability risk and active refinement
+The diagnostic tests evaluate the same skill at three fixed
+placement targets, (g0, g1, g2) = (0, −8, +8) mm.
+The
+opening and tube radii are 16 and 14 mm, respectively, so the
+12
+
+
+radial-clearance margin in Eq. (2) of the main paper becomes
+γik = 2 mm −|xi −gk|,
+i, k ∈{0, 1, 2}.
+(A1)
+Geometric screening checks whether γik ≥0 and precedes
+short native-physics rollouts with the same diagnostic con-
+troller, as described in Sec. 3.3. Let Yik = Ysk(Mi) ∈{0, 1}
+indicate whether target k satisfies the compiled skill contract
+under model Mi. Contract evaluation includes the relevant
+geometric and temporal conditions, such as maintaining sup-
+port after gripper release. For the tested configurations, the
+usability labels form the 3 × 3 identity matrix, consistent
+with the execution results in Table A3.
+Let pi be the current probability of model Mi, and let
+ak(p) = P2
+i=0 piYik be the predicted probability that target
+k satisfies its skill contract. With uniform task weights wk =
+1/3 and unit symmetric binary loss, the decision risk in
+Eq. (4) of the main paper specializes to
+R(p) = 1
+3
+2
+X
+k=0
+min{ak(p), 1 −ak(p)}.
+(A2)
+Let µi(q) denote the range predicted by model Mi for
+query q. For an observed range y, the Gaussian likelihood
+gives the posterior
+y | q, Mi ∼N
+ µi(q), σ2
+,
+(A3)
+pq,y
+i
+=
+pi exp
+
+−(y −µi(q))2/(2σ2)
+
+P2
+j=0 pj exp[−(y −µj(q))2/(2σ2)]
+.
+(A4)
+Following Eq. (5) of the main paper, active selection maxi-
+mizes the expected reduction in decision risk per unit query
+cost:
+q∗= arg max
+q∈Qavail
+R(p) −Ey∼p(y|q)[R(pq,y)]
+c(q)
+,
+c(q) = 1.
+(A5)
+Here, p(y | q) is the predictive observation distribution
+and pq,y is the posterior after observing y.
+Admissible
+queries satisfy the budget and execution constraints spec-
+ified in Sec. 3.3; in this experiment, previously measured
+rays are excluded. When full risk evaluation is costly, the
+candidate-pair approximation prioritizes queries that distin-
+guish models with conflicting skill outcomes. This directs
+measurements toward scene properties that affect the place-
+ment decision.
+After acquiring an observation, we update model weights
+using Eq. (A4), which instantiates Eq. (6) of the main paper
+for the Gaussian range likelihood. The resulting evidence de-
+termines the local registration correction, whose placement
+outcome is checked against the compiled skill conditions.
+A.2.3. Evaluation protocol and results
+We evaluate each strategy on three hidden translations and
+three query seeds (0, 1, and 2), yielding nine decision con-
+figurations per strategy and 18 query sequences in total. The
+one-query result is a checkpoint of the corresponding three-
+query sequence. We measure registration mean absolute er-
+ror (MAE) from the selected X translation, exact candidate
+recovery, and the fraction of selected truth–target configu-
+rations that pass the independent physical checks described
+below. For MAE and passing fraction, we first average over
+the three truths within each seed, then compute the mean
+and sample standard deviation across seeds.
+Table A2. Active and random query selection under matched mea-
+surement budgets. MAE and passing fractions are reported as
+mean ± sample standard deviation across three query seeds, after
+averaging over three truths within each seed. Physical outcomes
+are obtained from the separately executed truth–target matrix (Ta-
+ble A3); each row contains nine decision configurations, which
+reuse these physical outcomes.
+Strategy Queries
+X MAE
+(mm)
+Correct
+model
+Audit-passing
+(%)
+Random
+1
+4.44 ± 1.54
+4/9
+44.4 ± 19.2
+Active
+1
+1.78 ± 1.54
+7/9
+77.8 ± 19.2
+Random
+3
+3.56 ± 3.08
+5/9
+55.6 ± 38.5
+Active
+3
+0.00 ± 0.00
+9/9
+100.0 ± 0.0
+After one measurement, active selection recovers the cor-
+rect candidate in seven of nine configurations, compared
+with four for random selection (Table A2). This increases
+the passing fraction by 33.3 percentage points and reduces
+registration MAE by approximately 60%. With three mea-
+surements, active selection recovers the correct candidate
+in all nine configurations, compared with five for random
+selection, a difference of 44.4 percentage points. One active
+measurement also identifies the correct candidate more often
+than three random measurements (7/9 versus 5/9), showing
+greater measurement efficiency in this controlled setting.
+A.2.4. Physical execution and validation
+Independent success criteria.
+The evaluator checks the
+placement contract using the final 1 s of recorded PhysX
+states and contacts, requiring at least 45 frames. Success re-
+quires nonnegative radial clearance in the true scene, support-
+height error below 2 mm, and maximum drift below 0.6 mm
+at both the tube bottom and a second point 117 mm above
+it. The gripper must be open with no finger-pad contact in at
+least 90% of frames, and the holder must support the tube
+in at least 90% of frames. The evaluator and its thresholds
+remain fixed across methods and contact settings. This vali-
+dation checks both geometric feasibility and the persistent
+support and release conditions required by the skill.
+Contact-model correction.
+The local refinement and
+revalidation procedure also addresses discrepancies in con-
+tact behavior. Initial tests with the correct target succeeded
+for two of the three bath translations. In the +8 mm case, the
+tube remained supported after release but oscillated enough
+to fail the stability check. We reduced the contact offsets of
+13
+
+
+the tube bottom and support surface from 0.30 to 0.03 mm as
+a single-factor intervention, keeping geometry, mass and in-
+ertia, friction, rest offsets, solver settings, time step, and joint
+control fixed. These corrected settings were frozen before
+evaluating the full execution matrix and applied identically
+to both query strategies.
+Simulator readbacks for this diagnostic case showed the
+mean support force remained approximately 0.343 N, and
+the corrected case also passed an additional 5 s observation.
+The correction increased peak transient penetration at first
+impact from approximately 0.015 to 0.214 mm and peak
+support force from 3.02 to 4.90 N, while the final support,
+clearance, and stability checks still passed.
+The physical outcome study thus comprises nine distinct
+truth–target trajectories. Three additional diagnostic runs
+and one extended-observation control bring the total to 13
+native simulation runs. The 18 query sequences yield 36
+checkpoint records across the two budgets, all scored using
+the same nine-cell outcome cache.
+Truth–target execution matrix.
+We execute all nine com-
+binations of physical truth and placement target using the
+same diagnostic controller (Table A3). Placement succeeds
+for all three correct targets and fails for all six incorrect
+targets, which trigger the existing slip-stop condition. The
+candidate-recovery and audit-passing counts in Table A2
+therefore coincide, although candidate identity and physical
+success are assessed independently. Using this same matrix,
+a controller that always selects the nominal target succeeds
+for one of the three truths, while one given the true target
+succeeds for all three.
+Table A3. Native-physics execution results for the nine truth–target
+combinations after applying the common contact correction. Each
+cell records one execution with the fixed diagnostic controller,
+assessed using the compiled skill conditions. Query seeds reuse
+these outcomes to score their selected targets.
+Bath translation
+(mm)
+Target
+0 mm
+Target
+−8 mm
+Target
++8 mm
+0 mm
+Success
+Failure
+Failure
+−8 mm
+Failure
+Success
+Failure
++8 mm
+Failure
+Failure
+Success
+A.2.5. Query-by-query refinement
+Figure A1 illustrates a representative active-query sequence
+reconstructed from the experiment records, with truth M0
+and query seed 1. The first measurement favors the incorrect
+candidate M1, but the second shifts the MAP estimate to
+the true candidate M0. Table A4 details the corresponding
+updates. Query identities, expected and realized risks, and
+final weights were recorded in the trace. For this replay,
+ranges and intermediate weights were reconstructed deter-
+ministically from the archived noiseless range bank using
+the original observation-noise generator.
+Prior
+q1: housing top /20
+q2: right port /09
+q3: left port /24
+Archived query step
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0
+Candidate probability
+MAP M1
+MAP M0
+M0: 0 mm (truth)
+M1: -8 mm
+M2: +8 mm
+Figure A1. Evolution of candidate-model weights in the archived
+simulated-range sequence. The true bath translation is M0 (0 mm).
+From a uniform prior, the first noisy observation favors M1
+(−8 mm); the second recovers M0, and the third completes the
+fixed measurement budget. Weights are ordered as (M0, M1, M2).
+Very small positive values appear as zero at the figure scale.
+Table A4. Archived query sequence for truth M0 and seed 1, with
+a cost of one unit per query. Expected risk is the recorded estimate
+of posterior risk before the selected measurement is observed; real-
+ized risk is computed after that observation. Posterior weights are
+ordered as (M0, M1, M2), and values below 10−12 are shown as
+≃0.
+Step Query
+Range (mm) MAP
+1
+Housing top / 20
+300.3933
+M1
+2
+Right opening / 09
+300.6518
+M0
+3
+Left opening / 24
+488.9260
+M0
+Step Posterior (M0, M1, M2)
+Expected
+risk
+Realized
+risk
+1
+(0.2998, 0.7002, ≃0)
+0.082421 0.199841
+2
+(1.0000, ≃0, ≃0)
+≃0
+≃0
+3
+(1.0000, ≃0, ≃0)
+≃0
+≃0
+Starting from an initial risk of 1/3, the first query yields
+a posterior of approximately (0.299762, 0.700238, 0) and a
+realized risk of 0.199841, above the expected posterior risk
+of 0.082421. The second query resolves the ambiguity in
+favor of M0.
+14

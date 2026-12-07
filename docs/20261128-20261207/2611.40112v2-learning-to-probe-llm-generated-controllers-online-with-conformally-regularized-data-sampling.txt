@@ -1,0 +1,3632 @@
+1
+Learning to Probe LLM-Guided Controllers for Hallucinations via
+Conformally Regularized Prompt Sampling
+Sihang Wei, Melkior Ornik, and Hiroyasu Tsukamoto
+Abstract—Large language models (LLMs), when deployed
+in robot control, can produce syntactically valid yet task-
+objective-inconsistent closed-loop behavior. We study a perfor-
+mance predictor that sample-efficiently learns to detect such
+control-relevant hallucinations in LLM-guided model predictive
+control. Since closed-loop performance evaluations require costly
+simulation or hardware rollouts, we introduce conformal entropy-
+regularized excitation sampling (CERES), which selectively sam-
+ples evaluations to enhance the predictor accuracy under a
+limited evaluation budget. CERES is designed to balance the
+potential information gained from each evaluation against pre-
+diction uncertainty that further learning is unlikely to reduce. As
+new evaluations are observed, least-squares adaptation updates
+the predictor online, with dynamically tuned adaptive conformal
+inference calibrating such uncertainty to maintain the target
+coverage. We establish (i) prediction regret bounds with an
+explicit condition for improvement over the existing worst-case
+bounds, (ii) local prediction coverage and entropy bounds for
+controller performance, and (iii) a characterization of the tradeoff
+between feature exploration and uncertainty aversion under a
+finite evaluation budget. Experiments on nonlinear control tasks
+span four robotic platforms and include parallel evaluation of
+compatible robot-prompt pairs. In the multi-robot experiment,
+CERES achieves a 9% reduction in mean squared prediction
+error and a 60% relative increase in R2 over the offline predictor
+in 9 and 8 batch rounds, respectively. The results are available
+at https://ceres-robotics.netlify.app/.
+Index Terms—Large language models, model predictive con-
+trol, online learning, robot learning.
+I. INTRODUCTION
+L
+ARGE language models (LLMs) have shown growing
+capabilities to connect natural language task specifica-
+tions with robotic decision-making across different levels of
+abstraction [1]–[4]. In safety- and performance-critical robotic
+applications, however, controllers generated with LLMs cannot
+be reliably deployed without subsequent verification.
+Background and Motivation: Establishing such reliability
+for general settings with general performance metrics is indeed
+a grand challenge, but even formal verification of LLM-
+generated parameters used to configure downstream controllers
+remains insufficiently understood. As a representative starting
+point, we consider model predictive control (MPC) as the
+downstream controller, where an LLM parametrically guides
+the MPC objective given a compact description of a robot
+control problem and user-specified performance priorities.
+Prior studies have similarly explored how LLMs can trans-
+late language-driven task specifications into robot control, e.g.,
+All
+authors
+are
+with
+the
+Department
+of
+Aerospace
+Engineering,
+The Grainger College of Engineering, University of Illinois Urbana-
+Champaign,
+Urbana,
+IL,
+61801
+USA.
+{sihangw2, mornik,
+hiroyasu}@illinois.edu.
+(a) Offline predictor training
+Train performance
+predictor
+Learned feature
+map
+Initial output parameters
+Initialize online
+adaptation
+0
+Gram matrix
+and memories
+Initial predictor
+and calibration
+(b) Online predictor learning
+Single prompt or
+compatible batch
+Prompt
+set
+t
+CERES
+sampling
+Feature
+excitation
+Local
+uncertainty
+at(p)=̃gt(p)−λh̃hdir
+t (p)
+Predict before
+evaluation̂
+Yt,̂
+Ct(αt)
+Current predictor
+and DtACI
+LLM-generated
+controller
+Generate weights
+and run MPC
+Y LLM
+t
+Update
+Predictor, Gram matrix, evaluation memory,
+and temporal calibration
+Controller-
+generating LLM
+Pretrained or
+fine-tuned
+MPC weight generation
+Fig. 1: Graphical overview of CERES.
+in MPC reward design [5], reward refinement via reinforce-
+ment learning [6], generation of task success criteria [7],
+formalization of semantic constraints [8], and synthesis of
+verifiable task plans with dynamic affordance reasoning [9],
+just to name a few. Yet even syntactically and semantically
+valid LLM responses here may lead to closed-loop robot
+behavior inconsistent with overarching task objectives, result-
+ing in control-relevant hallucinations. In this work, therefore,
+we aim to detect such hallucinations by learning to predict
+a controller performance score defined over the full course
+of task execution. If learned accurately, the score reflects
+how well observed robot behavior aligns with specified task
+priorities in closed loop without executing each controller.
+Related Work: A central difficulty, particularly in robotics,
+is that sampling performance evaluation data for learning such
+a predictor can be prohibitively expensive. Each evaluation
+may involve repeated LLM inference, MPC problem construc-
+tion and optimization, and closed-loop execution throughout a
+complete rollout in high-fidelity simulations and/or physical
+robot experiments. Exhaustively evaluating a large set of
+candidate controller configurations is therefore impractical.
+Such an evaluation bottleneck is not unique to LLM-guided
+controllers and has motivated sample-efficient approaches to
+control-related parameter tuning. For example, to improve con-
+trol policies with fewer costly evaluations, prior studies have
+used Bayesian optimization to prioritize informative or safety-
+constrained evaluations for tuning controller parameters [10],
+[11]; combined simulated and physical robot evaluations to
+model policy objectives with fewer hardware experiments [12];
+and identified causally relevant configuration options through
+simulation to reduce the optimization search space [13]. Prior
+studies have developed learned predictors of language-model
+performance and robot task success. Schellaert et al. [14] train
+arXiv:2611.40112v2  [cs.RO]  2 Dec 2026
+
+
+2
+assessors to predict a language model’s success on individual
+inputs. Learned value functions estimate the likelihood of
+successful robot skill execution from the current state [15].
+Latent world models have also been combined with vision-
+language evaluators to predict the outcomes of proposed robot
+action plans and assess whether those outcomes satisfy task
+instructions [16]. Our focus is to predict the closed-loop
+performance score of an LLM-generated controller from its
+task prompt before execution, and to improve this predictor
+using a limited number of selectively acquired controller
+evaluations.
+Learning this predictor with limited evaluation budget re-
+quires both online adaptation and informative prompt selec-
+tion. Online convex optimization provides regret bounds for
+cumulative prediction loss [17], while active learning, core-
+set selection, and linear stochastic bandits motivate selecting
+evaluations using prediction uncertainty and feature informa-
+tion [18]–[20]. As the evaluated tasks and predictor evolve,
+prediction error statistics may change over time, motivating
+temporal uncertainty calibration. Conformal inference enables
+uncertainty calibration using nonconformity scores computed
+from finite samples without knowing their distribution [21],
+[22]. To accommodate changing error statistics, adaptive con-
+formal inference (ACI) adjusts the calibration rate under
+continual distribution shifts [23], and dynamically tuned ACI
+(DtACI) further adapts the update gain [24]. Control applica-
+tions include constraint tightening with learned dynamics [25],
+temporal logic control [26], probabilistic safety and stability
+certificates [27], and tracking error bounds via conformal
+contraction [28]. In robotics, conformal methods quantify
+uncertainty in perception [29] and teleoperation [30], learn
+safety warnings from human feedback [31], and guide requests
+for assistance [32] and navigation among pedestrians [33].
+While such uncertainty calibration techniques can account
+for changing prediction errors online, their uncertainty bound
+is shared across candidate task prompts and therefore does
+not capture their local differences. The feature-based explo-
+ration discussed earlier for online learning can favor poorly
+represented prompt features, but does not account for dis-
+crepancies between predicted and realized performance of
+LLM-guided controllers. These discrepancies may arise from
+either systematic prediction bias that further evaluations can
+reduce or performance variability that remains unpredictable
+from the learned features. Directly penalizing their magnitude
+can thus discourage evaluations that would help improve the
+predictor. This motivates combining feature excitation with
+local uncertainty calibrated after compensating for prediction
+bias, enabling more informative evaluations for learning to
+identify control-relevant hallucinations.
+Contributions: This paper introduces conformal entropy-
+regularized excitation sampling (CERES), which selectively
+evaluates task prompts to sample-efficiently predict the closed-
+loop performance of LLM-guided controllers online. After
+each evaluation, the observed performance score updates the
+predictor’s output parameters through online least squares, and
+DtACI adjusts temporal prediction intervals using the online-
+sampled sequence of prediction errors. To determine which
+task prompt to evaluate next, CERES rewards candidates that
+excite poorly represented directions in prompt-feature space
+while simultaneously penalizing uncertainty that remains after
+correcting systematic prediction bias.
+Specifically, for each candidate prompt, an affine model
+fitted to its K nearest previously evaluated prompts bounds
+the local bias between predicted and observed performance
+scores. The absolute errors after bias correction serve as local
+nonconformity scores, whose quantile determines the width of
+a candidate-specific prediction interval. CERES uses the loga-
+rithm of this width to regularize feature excitation, prioritizing
+evaluations that improve the performance predictor without
+treating correctable prediction bias as persistent uncertainty.
+The contributions of this work are summarized as follows:
+(i) We derive an expected static prediction regret bound for
+online adaptation of our predictor to identify an explicit
+condition under which the bound is strictly tighter than
+the existing worst-case bounds.
+(ii) We bound the probability that local conformal inference
+sets contain the true performance score despite imper-
+fect bias correction, neighboring-prompt differences, and
+quantiles computed from limited data, relating their log-
+arithmic size to conditional entropy to justify entropy
+regularization in CERES.
+(iii) We quantify the feature exploration–uncertainty aversion
+tradeoff in CERES, proving that the selected prompt
+retains a guaranteed fraction of maximum feature exci-
+tation with no wider local conformal inference set than
+excitation-only prompt selection.
+(iv) We extend CERES to parallel evaluations across hetero-
+geneous robotic platforms, achieving a 9% reduction in
+held-out mean squared prediction error and a 60% relative
+increase in R2 over the offline predictor in 9 and 8
+batch rounds, respectively, requiring fewer rounds than
+any compared baseline.
+Note that our problem formulation can accommodate
+broader control schemes beyond MPC, such as reinforce-
+ment learning and classical feedback control, provided they
+admit tunable design parameters and performance evaluation.
+The remainder of the paper introduces the technical prob-
+lem formulation with preliminaries on online learning and
+uncertainty quantification (Section II), develops CERES and
+its theoretical guarantees (Section III), and then presents the
+experimental methodology (Section IV), results (Section V),
+and discussion (Section VI). Videos and experimental results
+are also available at https://ceres-robotics.netlify.app/.
+II. PRELIMINARIES AND PROBLEM STATEMENT
+We consider a family I of nonlinear robotic control tasks
+described in natural language. Each task I ∈I specifies a
+discrete-time dynamics map FI, an initial state x0, admissible
+state and input sets XI and UI, a target set XT,I, and a task
+horizon NI ∈N. The system evolves according to
+xk+1 = FI(xk, uk), k = 0, . . . , NI −1,
+(1)
+where xk and uk are the state and control input at step k.
+The target set is defined by XT,I := {x ∈XI : ϕT,I(x) ≤
+0} for a scalar function ϕT,I. The task family accommodates
+
+
+3
+systems with different state and input dimensions. Executing
+a controller on task I produces closed-loop state and input
+trajectories X := (x0, . . . , xNI) and U := (u0, . . . , uNI−1).
+To evaluate the resulting behavior, let j ∈J index a
+finite set of performance attributes, with normalized scores
+Sj(X, U; I) ∈[0, 1] and preference profile ρ := (βj)j∈J with
+βj ≥0 and P
+j∈J βj > 0. The closed-loop performance score
+is defined as
+Y (X, U; I, ρ) :=
+P
+j∈J βjSj(X,U;I)
+P
+j∈J βj
+∈[0, 1].
+(2)
+Higher scores indicate better performance under the specified
+preference profile. Our experiments in Section IV consider
+objective completeness, arrival time, control effort, and control
+smoothness, with their scores defined in Appendix 1.
+A. Closed-Loop Evaluation of LLM-Guided Controllers
+Given a task I and performance preference profile ρ, a
+structured prompt p := p(I, ρ) ∈Sp requests model pre-
+dictive control (MPC) cost weights from a large language
+model (LLM). For a prompt p, let Pθ(·|p) denote the LLM
+response distribution with parameters θ, and let a := Mθ(p)
+denote its decoded response. The validity indicator νLLM(a) ∈
+{0, 1} equals one if a has the required format and yields
+MPC cost weights of the prescribed dimension with finite,
+nonnegative entries, and zero otherwise. For a valid response,
+the MPC parameterized by w produces closed-loop trajectories
+(Xp, U p) on task I. Using the score in Eq. (2), we define the
+controller performance score as
+Y LLM(p) :=
+(
+Y (Xp, U p; I, ρ),
+νLLM(a) = 1,
+0,
+νLLM(a) = 0.
+(3)
+We refer to invalid responses and valid responses yielding poor
+closed-loop performance as control-relevant hallucinations.
+Getting Y LLM(p) requires LLM inference, MPC optimiza-
+tion, and a closed-loop rollout, making each evaluation costly.
+We consider adaptive prompt selection under a finite evalua-
+tion budget, together with online adaptation of a performance
+predictor with a fixed feature representation and an affine
+output layer. When available, previously collected prompt–
+performance pairs (p, Y LLM(p)) may provide an offline-
+trained warm start, although such training is not required.
+1) Online Performance Prediction: Let Φ : Sp →Rdϕ+1
+denote the feature map obtained by augmenting the dϕ-
+dimensional representation with a constant 1 to account for
+the output-layer bias, and let ω ∈Rdϕ+1 contain the output
+weights and bias. The predicted performance is computed
+nominally by bY (p; ω) := Φ(p)⊤ω. During online adaptation,
+Φ remains fixed while only ω is updated.
+At evaluation round t, the performance of the selected
+prompt pt is predicted as bYt := Φ⊤
+t bωt, where Φt := Φ(pt)
+and bωt is the current output-layer parameter estimate. After
+observing the actual performance Y LLM
+t
+:= Y LLM(pt), the
+prediction residual is
+ξt := Y LLM
+t
+−bYt = Y LLM
+t
+−Φ⊤
+t bωt.
+(4)
+To update the output layer online, we use the squared predic-
+tion loss ℓt(ω) := (Y LLM
+t
+−Φ⊤
+t ω)2, for which ℓt(bωt) = ξ2
+t and
+∇ωℓt(bωt) = −2Φtξt. Let Ω⊂Rdϕ+1 be a nonempty, com-
+pact, and convex parameter set, and let ΠΩdenote Euclidean
+projection onto Ω. Starting from the offline-trained parameter
+bω1 = ωoff ∈Ω, projected online gradient descent gives
+bωt+1 = ΠΩ(bωt −ηt∇ωℓt(bωt)) = ΠΩ(bωt + 2ηtΦtξt) ,
+(5)
+where ηt > 0 is the learning rate. To evaluate prediction
+performance, we compare the cumulative loss against the best
+fixed parameter in hindsight, ω⋆∈arg minω∈Ω
+PT
+t=1 ℓt(ω).
+The resulting static prediction regret is
+RegretT := PT
+t=1 [ℓt(bωt) −ℓt(ω⋆)] .
+(6)
+This measures the cumulative prediction loss relative to the
+best fixed parameter on the same evaluation sequence.
+2) Online Performance Calibration: In addition to updat-
+ing the predictor online, the residuals in Eq. (4) can be used
+to calibrate prediction intervals through adaptive conformal
+inference (ACI), with their magnitudes st := |ξt| serving as
+nonconformity scores.
+Let r ∈N be the calibration window length and Wr
+1
+a nonempty initial sequence of at most r nonconformity
+scores. Before round t, the window is Wr
+t := Lastr(Wr
+1 ∥
+(s1, . . . , st−1)), where ∥denotes concatenation and Lastr
+retains the most recent r entries, or all entries if fewer are
+available. For a window W containing n scores, let Qu(W)
+denote the empirical u-quantile, computed by linear interpola-
+tion of the sorted scores at position 1+(n−1)u. The prediction
+interval at calibration rate a ∈[0, 1] is
+bCt(a) := [bYt −qt(a), bYt + qt(a)],
+(7)
+where qt(a) := Q1−a(Wr
+t ). To target miscoverage rate α ∈
+(0, 1), ACI adjusts the calibration rate αt ∈[0, 1] using
+observed coverage. After observing Y LLM
+t
+, define
+βt := sup
+
+a ∈[0, 1] : Y LLM
+t
+∈bCt(a)
+	
+,
+(8)
+with βt = 0 if the set is empty. The pinball loss ℓα(a; β) :=
+α(β −a) −min{0, β −a} yields the projected update
+αt+1 = Π[0,1][αt −γ ∂aℓα(a; βt)|a=αt]
+= Π[0,1][αt + γ (α −1{βt < αt})],
+(9)
+where γ > 0 is the adaptation gain, ∂aℓα denotes a subgradi-
+ent, and Π[0,1] denotes Euclidean projection onto [0, 1] [23].
+To reduce sensitivity to γ, dynamically tuned ACI (DtACI)
+maintains Ne experts with distinct gains {γj}Ne
+j=1 [24]. Each
+follows Eq. (9), with selection weights updated exponentially
+based on pinball losses. At each round, DtACI samples an
+expert according to these weights and deploys its calibration
+rate as αt. Example settings are given in Section IV-D.
+B. CERES Problem Statement
+We formulate our problem of conformally regularized exci-
+tation sampling (CERES) as follows.
+Problem. Consider a budget of T controller evaluations, with
+a finite set of feasible candidate prompts Ct ⊆Sp at each
+round t. Given the initial predictor (Φ, bω1) and any previously
+collected prompt–performance pairs, each prompt pt ∈Ct
+must be selected using only the candidate sets available up to
+round t and observations (pi, Y LLM
+i
+) from preceding rounds
+
+
+4
+TABLE I: Correspondence between the problem objectives, method components, and theoretical results.
+Problem objective
+Method component
+Supporting result and role
+Objective (i): Online performance
+prediction
+Projected online least squares with
+DtACI residual calibration
+Lemma 1 supplies the miscoverage bound used in Theorem 1. The theorem refines the expected
+static prediction regret bound and gives a condition for strict improvement over existing bounds.
+Objective (ii): Local prediction
+uncertainty
+Local affine residual estimation and
+neighborhood quantiles
+Lemmas 2 and 3 bound residual separation and quantile estimation errors. Lemma 4 and
+Proposition 1 use them to establish local coverage and a conditional differential entropy bound.
+Objective (iii): Adaptive prompt
+sampling
+Feature excitation and local
+uncertainty in CERES
+Theorem 2 establishes the excitation uncertainty tradeoff at each round, and bounds the
+maximum excitation remaining after finitely many evaluations.
+i < t, before observing Y LLM
+t
+. Design online prediction,
+uncertainty calibration, and adaptive prompt sampling pro-
+cedures to achieve the following technical objectives:
+(i) Online
+performance
+prediction. Establish a finite-
+horizon bound on the expected static prediction regret
+in Eq. (6) using calibrated residual quantiles and mis-
+coverage, and identify a condition for strict improvement
+over the existing worst-case residual bound .
+(ii) Local prediction uncertainty. Estimate uncertainty for
+candidate prompts using neighboring evaluations in fea-
+ture space. Derive local coverage bounds accounting
+for bias estimation, neighborhood approximation, and
+finite-sample quantile estimation errors, and bound the
+conditional differential entropy of the performance score
+in terms of the local prediction interval width.
+(iii) Adaptive prompt sampling. Select prompts using feature
+excitation and estimated local uncertainty. Quantify their
+tradeoff and the maximum excitation remaining after
+a finite number of evaluations, and assess prediction
+accuracy under the evaluation budget.
+III. ONLINE PREDICTION GUARANTEE AND
+ENTROPY-REGULARIZED SAMPLING
+This section presents the theoretical analysis of CERES. The
+theoretical results are organized as follows.
+• Results on Objective (i): Section III-A uses a DtACI
+coverage bound in Lemma 1 to derive Theorem 1 on the
+expected static prediction regret bound.
+• Results on Objective (ii): Section III-B estimates local
+prediction bias to construct uncertainty statistics from the
+compensated residuals, which yield the local coverage
+bound in Lemma 4 and the conditional differential entropy
+bound in Proposition 1.
+• Results on Objective (iii): Section III-A3 introduces the
+feature excitation criterion, which Section III-C combines
+with local uncertainty in the CERES sampling rule of
+Algorithm 1. Section III-D establishes the excitation–
+uncertainty tradeoff and finite-budget feature coverage
+bound in Theorem 2.
+Table I also summarizes the correspondence between these
+objectives and the supporting theoretical results.
+A. Online Prediction Regret and Feature Excitation
+Let Ht−1 := (Φ, bω1, D0, (Ci)t
+i=1, (pi, Y LLM
+i
+)t−1
+i=1) denote
+the information available before selecting pt. Here, Φ is the
+prompt feature map, bω1 denotes the initial predictor param-
+eters, D0 is the initial dataset of offline-evaluated prompt–
+performance pairs, Ci is the candidate prompt set at round i,
+and (pi, Y LLM
+i
+) denotes the online-evaluated prompt and its
+observed performance score at round i. We define an Ht−1-
+measurable oracle nominal miscoverage rate α⋆
+t ∈[0, 1] for the
+conformal prediction interval, satisfying P(βt < α⋆
+t | Ht−1) =
+α for βt given in (8), with α being the target miscoverage
+rate. The notation here largely follows that of Section II-A.
+Note that the oracle rate α⋆
+t is the nominal miscoverage that
+would achieve the target α at round t. Since this rate may
+change as new observations become available, we measure its
+expected cumulative variation V α
+T over T := {t0, . . . , t1} by
+V α
+T := Pt1
+t=t0+1 E
+
+|α⋆
+t −α⋆
+t−1|
+
+, where t0 and t1 denote the
+first and last round indices..
+Assumption 1 (Prediction and Temporal Calibration). Over
+rounds t = 1, . . . , T, the following conditions hold.
+(i) The parameter set Ω⊂Rdϕ+1 is nonempty, compact,
+and convex, with bω1 ∈Ω. The feature vectors satisfy
+∥Φt∥2 ≤LΦ for some LΦ > 0.
+(ii) The conditional density of βt given Ht−1 is bounded
+below by pβ > 0 on [0, 1]. The DtACI parameters satisfy
+the conditions in [24, Sections 3.1–3.2].
+(iii) For the target miscoverage rate α ∈(0, 1), the condi-
+tional coverage map
+ccov
+t
+(a; Ht−1) = P
+
+Y LLM
+t
+∈bCt(a)
+ Ht−1
+
+is Lcov-Lipschitz in a ∈[0, 1]. The oracle rate satisfies
+ccov
+t
+(α⋆
+t ; Ht−1) = 1 −α. The DtACI expert selection
+is conditionally independent of the current controller
+evaluation given Ht−1.
+1) DtACI Coverage: Under Assumption 1, the DtACI
+tracking bound over consecutive evaluation rounds T
+=
+{t0, . . . , t1} is
+1
+|T |
+P
+t∈T
+pβ
+2 E
+
+(αt −α⋆
+t )2 
+≤BT .
+(10)
+Here, BT denotes the finite-grid bound obtained by combining
+the DtACI aggregation inequality in [24, Lemma 2] with
+the projected-expert regret bound in Appendix 3. The bound
+depends on the interval length and the variation of the oracle
+rate. The following lemma uses this tracking bound to quantify
+deviation from the target coverage probability.
+Lemma 1 (DtACI Coverage Bound). Suppose that Assump-
+tion 1 holds and Eq. (10) applies over T = {t0, . . . , t1}. With
+εT = Lcov
+p
+2BT /pβ, the cumulative miscoverage probability
+
+
+5
+satisfies
+P
+t∈T P
+
+Y LLM
+t
+/∈bCt(αt)
+
+≤|T |(α + εT ).
+(11)
+The proof is given in Appendix 3 and follows from the
+DtACI tracking inequality and the Lipschitz property of the
+conditional coverage map. The cumulative miscoverage bound
+in Eq. (11) is used below to bound the contribution of
+prediction errors outside the calibrated intervals.
+2) Prediction Regret:
+We next derive a calibration-
+dependent prediction regret bound for Objective (i) of the
+problem in Section II-B. The regret in Eq. (6) compares the
+online predictor with the best fixed output-layer parameter
+ω⋆∈Ωover the evaluated prompts. Here, Ωis the convex set
+used in the projected update in Eq. (5). For notational simplic-
+ity in the following, we define RΩ:= supω,ω′∈Ω∥ω −ω′∥2
+and Rω := supω∈Ω∥ω∥2. Under Assumption 1, the projected
+update ensures bωt ∈Ω. Since Y LLM
+t
+∈[0, 1], the prediction
+residual satisfies
+|ξt| =
+Y LLM
+t
+−Φ⊤
+t bωt
+ ≤Mξ := 1 + LΦRω.
+(12)
+Let Et := {Y LLM
+t
+∈bCt(αt)} = {|ξt| ≤qt(αt)} denote the
+coverage event for the interval in Eq. (7), and let Ec
+t denote its
+complement. When the interval contains the observed score,
+the residual is bounded by the calibrated quantile qt(αt);
+otherwise, the worst-case bound Mξ applies. Thus, we get
+ξ2
+t ≤q2
+t (αt)1Et + M 2
+ξ 1Ec
+t .
+(13)
+Define the average squared residual quantile as
+¯q2
+T := 1
+T
+PT
+t=1 E
+
+q2
+t (αt)
+
+.
+Applying Lemma 1 with T = {1, . . . , T} and εT = εT gives
+PT
+t=1 P(Ec
+t ) ≤T(α + εT ). Taking expectations in Eq. (13)
+and summing over the horizon yields
+PT
+t=1 E[ξ2
+t ] ≤T
+
+¯q2
+T + (α + εT )M 2
+ξ
+
+.
+(14)
+The uniform residual bound in Eq. (12) gives PT
+t=1 E[ξ2
+t ] ≤
+TM 2
+ξ . The calibrated estimate in Eq. (14) is strictly smaller
+whenever ¯q2
+T + (α + εT )M 2
+ξ < M 2
+ξ . Under this condition,
+substitution into the projected gradient regret inequality yields
+a strictly tighter regret bound for the same learning rate. The
+following theorem incorporates both residual bounds.
+Theorem 1 (Prediction Regret with Temporal Calibration).
+Suppose that Assumption 1 holds and Lemma 1 applies over
+rounds 1, . . . , T. Define the normalized residual bound
+ϑT := min
+n
+1, ¯q2
+T
+M 2
+ξ + α + εT
+o
+.
+(15)
+The projected update in Eq. (5) with a constant learning rate
+ηt = η > 0 satisfies
+E[RegretT ] ≤R2
+Ω
+2η + 2ηL2
+ΦM 2
+ξ TϑT .
+(16)
+If RΩ> 0, choosing η = RΩ/(2LΦMξ
+√
+T) yields
+E[RegretT ] ≤RΩLΦMξ
+√
+T (1 + ϑT ).
+(17)
+Theorem 1 provides a calibration dependent refinement of
+the prediction regret bound by incorporating residual quantiles
+and the cumulative miscoverage bound. For the learning rate
+choice specified in the theorem, the upper bound in Eq. (17) is
+(1 + ϑT )/2 times the uniform residual bound 2RΩLΦMξ
+√
+T.
+The improvement is strict whenever ϑT
+< 1. The proof
+appears in Appendix 4.
+3) Feature Space Excitation: Objective (iii) of the prob-
+lem in Section II-B motivates sampling prompts that improve
+feature coverage for online output parameter estimation. We
+adopt a standard excitation criterion based on the regularized
+feature Gram matrix [20], which favors feature directions
+weakly represented by previous evaluations.
+At round t, we evaluate the excitation score over the
+candidate prompt set Ct. Let {p0
+i }N0
+i=1 denote the prompts in the
+initial dataset D0, with N0 := |D0|. Using the frozen feature
+map Φ : Sp →Rdϕ+1 introduced in Section II-A1, we define
+the regularized Gram matrix as
+Σt := λV Idϕ+1 + PN0
+i=1 Φ(p0
+i )Φ(p0
+i )⊤+ Pt−1
+s=1 Φ(ps)Φ(ps)⊤,
+(18)
+where Idϕ+1 ∈R(dϕ+1)×(dϕ+1) is the identity matrix and
+λV > 0 ensures that Σt is positive definite. The two sums
+contain the contributions from the initial dataset and the pre-
+ceding online evaluations, respectively. Each new evaluation
+adds Φ(pt)Φ(pt)⊤to form Σt+1. The feature excitation score
+for a candidate p ∈Ct is
+gt(p) := Φ(p)⊤Σ−1
+t Φ(p) = ∥Φ(p)∥2
+Σ−1
+t .
+(19)
+Let ut,ℓand λt,ℓ> 0 denote the orthonormal eigenvec-
+tors and corresponding eigenvalues of Σt. Then gt(p) =
+Pdϕ+1
+ℓ=1
+(u⊤
+t,ℓΦ(p))2
+λt,ℓ
+Feature components along directions with
+smaller eigenvalues receive larger weights, favoring directions
+less represented by previous evaluations. The criterion also
+admits a D-optimal experimental design interpretation. The
+matrix determinant lemma gives log det(Σt + Φ(p)Φ(p)⊤) −
+log det(Σt) = log (1 + gt(p)). Since log(1 + z) is strictly
+increasing for z ≥0, maximizing gt maximizes the increase
+in log det Σt contributed by a single evaluation. Thus, the
+excitation score implements a sequential D-optimal design
+criterion in the learned feature space.
+The issue here is that the excitation score depends only on
+feature vectors and does not incorporate prediction residuals. A
+large residual can arise from systematic prediction bias or from
+variation unexplained by the frozen feature representation.
+Additional evaluations may reduce systematic bias, so directly
+penalizing residual magnitude can discourage informative
+queries. The next subsection estimates local prediction bias
+from neighboring evaluations and constructs an uncertainty
+statistic from the bias-compensated residuals.
+B. Local Conformal Coverage and Entropy Bound
+The temporal prediction interval in Eq. (7) uses the same
+residual quantile qt(αt) for every candidate prompt. Centering
+it at Φ(p)⊤bωt therefore gives prediction width 2qt(αt) for
+every p ∈Ct. To address objective (ii), we estimate local
+prediction uncertainty for each candidate prompt using previ-
+ously evaluated prompts with similar feature representations.
+Let Y LLM
+t
+(p) denote the performance score associated with
+evaluating prompt p at round t.
+Assumption 2 (Sequential Sampling and Conditional Sta-
+tionarity). The candidate prompt sets satisfy Ct ⊆P, where
+
+
+6
+P ⊆Sp is a finite prompt pool with Npool = |P|. The
+pool also contains all prompts in the initialization dataset
+D0. The pool P and feature map Φ are fixed before the
+evaluation sequence used in the local analysis. Each prompt
+is evaluated at most once, and all initialization and preceding
+online observations are retained.
+The index i runs over the initialization evaluations followed
+by the online evaluations. Let Fi−1 denote the information
+available before evaluation i; prompt selection is causal. At
+online round t, i = N0+t and Fi−1 = Ht−1. For each p ∈P,
+Y LLM
+i
+(p) denotes its performance score if evaluated at index
+i. There exists a fixed function mΦ : P →[0, 1] such that
+E
+
+Y LLM
+i
+(p)
+ Fi−1
+
+= mΦ(p),
+p ∈P,
+throughout this evaluation sequence. Moreover, mΦ(p) =
+mΦ(p′) whenever Φ(p) = Φ(p′).
+For each prompt p, its conditional noise-magnitude distribu-
+tion F ε
+p is independent of the evaluation index and preceding
+history. Along the selected sequence, with εi = Y LLM
+i
+−
+mΦ(pi), this gives
+P(|εi| ≤u | Fi−1, pi) = F ε
+pi(u).
+(20)
+Under Assumption 2, mΦ(p) is the conditional mean at
+online round t. The residual of the current predictor bYt(p) =
+Φ(p)⊤bωt can therefore be decomposed as
+Y LLM
+t
+(p) −bYt(p) = mΦ(p) −bYt(p)
+|
+{z
+}
+bt(p)
++ Y LLM
+t
+(p) −mΦ(p)
+|
+{z
+}
+εt(p)
+,
+where bt(p) is the conditional prediction bias and εt(p)
+represents variation unexplained by the frozen feature rep-
+resentation, satisfying E[εt(p) | Ht−1] = 0. Since further
+evaluations may reduce the systematic bias (i.e., the first
+term), we estimate and compensate for it before measuring
+the remaining uncertainty.
+1) Local Prediction Bias Estimation: To estimate the
+bias, we use previously evaluated prompts with similar fea-
+tures. Let Ieval
+t
+index the evaluations available before round t,
+including the initialization data. The local evaluation mem-
+ory stores their feature vectors and performance scores as
+Rt :=
+ Φ(pi), Y LLM
+i
+	
+i∈Ieval
+t
+. For each stored evaluation,
+we compute the signed residual using the current predictor,
+ζi,t := Y LLM
+i
+−Φ(pi)⊤bωt. This allows the local bias estimate
+to reflect the current predictor rather than the predictor at the
+time of evaluation.
+To define similarity, we perform neighbor selection based on
+the normalized feature representation ¯Φ(p) := Φ(p)/∥Φ(p)∥2.
+Let K
+denote the neighborhood size and set Kt
+:=
+min{K, |Ieval
+t
+|}. We select the Kt previously evaluated
+prompts with the largest cosine similarities to candidate p. This
+K-nearest-neighbor (KNN) construction defines the index set
+N Kt
+t
+(p) := TopKt, i∈Ieval
+t
+¯Φ(p)⊤¯Φ(pi)
+	
+,
+(21)
+where TopKt returns the corresponding indices. Distance ties
+are resolved by a prompt ordering fixed before the evaluations
+begin. The feature offset from candidate p to a neighboring
+prompt pi, and the corresponding neighborhood radius are
+di(p) := ¯Φ(pi) −¯Φ(p), i ∈Nt(p),
+ρt(p) := maxi∈Nt(p) ∥di(p)∥2.
+The prediction bias may vary even among neighboring
+prompts. Rather than treating it as constant, we approximate its
+local variation by an affine function of the feature offset di(p).
+Its coefficients are estimated by regularized least squares:
+(bbt(p), bβt(p)) ∈arg minb,β
+P
+i∈Nt(p)
+h
+ζi,t −b −β⊤di(p)
+i2
++ λloc∥β∥2
+2.
+(22)
+Here, b ∈R and β ∈Rdϕ+1 are optimization variables,
+and λloc > 0 is the regularization parameter. The intercept
+bbt(p) estimates the prediction bias at candidate p, while bβt(p)
+estimates its local gradient with respect to the normalized
+feature representation.
+2) Bias-Compensated Prediction Intervals: We now use
+the fitted affine model to remove estimated systematic bias
+from each neighboring residual. The remaining absolute error
+defines the directional residual score:
+udir
+i,t (p) := |ζi,t −bbt(p) −bβt(p)⊤di(p)|.
+(23)
+Subtracting the intercept and directional term compensates
+for estimated bias variation across the neighborhood. Let
+τ ∈(0, 1) denote the nominal local miscoverage rate. The
+empirical (1 −τ)-quantile of the directional scores is
+bqdir
+t (p; τ) := Q1−τ
+ {udir
+i,t (p)}i∈Nt(p)
+
+.
+(24)
+To construct the local interval, we first correct the current
+prediction using the estimated bias:
+bmdir
+t (p) := Π[0,1][bYt(p) + bbt(p)],
+(25)
+where Π[0,1] denotes projection onto the score range [0, 1]. We
+then use the directional residual quantile to form
+bCdir
+t (p; τ) := [ bmdir
+t (p)−bqdir
+t (p; τ), bmdir
+t (p)+bqdir
+t (p; τ)]∩[0, 1].
+(26)
+Thus, the interval center is corrected for estimated bias, while
+its width is determined by the remaining residual variation.
+Let V dir
+t
+(p) := µ( bCdir
+t (p; τ)) denote this width, where µ(·) is
+Lebesgue measure. We define the local uncertainty penalty for
+prompt selection as
+hdir
+t (p) := log V dir
+t
+(p).
+(27)
+Figure 2 illustrates the effect of bias compensation in
+a synthetic example. One region has a smoothly varying
+prediction bias and small random variation, while the other
+has zero bias and larger random variation. In the first region,
+raw residual quantiles are dominated by systematic bias; local
+affine compensation yields a substantially smaller quantile
+than either raw residuals or constant compensation. All three
+estimates remain large in the high variation regions. The
+regional medians over 40 repetitions show the same pattern.
+3) Local Coverage Guarantees: The interval in Eq. (26)
+relies on estimates of both the conditional mean and the
+residual quantile. Its coverage can therefore be affected by
+three sources of error: imperfect local bias estimation, differ-
+ences between neighboring noise distributions, and quantile
+estimation from finitely many evaluations. We next bound
+these errors and their effect on coverage. First, Lemma 2
+relates the bias-compensated directional scores to the residual
+variation that remains under exact bias compensation.
+
+
+7
+−1
+0
+1
+Region coordinate
+0.1
+0.2
+0.3
+0.4
+Residual quantile qt
+0.24
+0.28
+0.32
+Smooth
+bias
+High
+noise
+0.02
+0.06
+(a) Residual quantiles
+Smooth bias /
+low noise
+Zero bias /
+high noise
+(b) Regional medians
+40 repetitions
+Regional median of qt
+Raw residual
+Local constant
+compensation
+Local affine
+compensation
+Fig. 2: Local bias compensation in a synthetic example: residual quantiles
+(left) and regional medians over 40 repetitions (right).
+Lemma 2 (Directional Residual Separation). Suppose that bt,
+expressed in normalized feature coordinates, has an Lb-
+Lipschitz gradient on a convex neighborhood containing ¯Φ(p)
+and {¯Φ(pi) : i ∈Nt(p)}. Suppose that the local regression
+estimates satisfy
+|bbt(p) −bt(p)| + ρt(p)∥bβt(p) −∇¯Φbt(p)∥2 ≤εreg,t(p), (28)
+where ∇¯Φbt(p) denotes the gradient with respect to the nor-
+malized feature coordinates. With εi defined in Assumption 2,
+every i ∈Nt(p) satisfies |udir
+i,t (p) −|εi|| ≤δdir
+t (p), where
+δdir
+t (p) := εreg,t(p) + Lb
+2 ρt(p)2.
+The proof is given in Appendix 5. The bound separates the
+local regression error εreg,t(p) from the second-order error
+caused by variation in the bias across the neighborhood.
+We next bound the error in estimating the candidate’s
+noise quantile from neighboring evaluations. Let F ε
+t,p(u) :=
+P(|εt(p)| ≤u | Ht−1) denote the conditional distribution
+function of the unexplained residual magnitude. Assumption 2
+gives F ε
+t,p = F ε
+p . Its (1 −τ)-quantile is q⋆
+ε,t(p; τ) := inf{u :
+F ε
+t,p(u) ≥1 −τ}. The empirical quantile of the unobserved
+noise magnitudes is qemp
+ε,t (p; τ) := Q1−τ ({|εi| : i ∈Nt(p)}).
+These oracle quantities are used only in the analysis. To control
+the quantile estimation error under Assumption 2, we impose
+the following local regularity condition.
+Assumption 3 (Local Noise Quantile Regularity). There exists
+Lq > 0 such that
+q⋆
+ε,t(p; τ) −q⋆
+ε,t(p′; τ)
+ ≤Lq∥¯Φ(p) −
+¯Φ(p′)∥2 for all p, p′ ∈P. There also exist constants f > 0
+and rq > 0 such that each F ε
+p admits a density f ε
+p in a
+neighborhood of its oracle quantile, with
+f ε
+p(u) ≥f whenever
+u −q⋆
+ε,t(p; τ)
+ ≤rq.
+(29)
+Assumption 2 allows adaptive prompt selection while keep-
+ing each prompt’s noise distribution fixed over the local
+analysis. Assumption 3 limits differences in the noise quan-
+tiles of neighboring prompts and ensures that errors in their
+distribution estimates can be translated into quantile errors.
+These lead to the following lemma.
+Lemma 3 (Finite Sample Neighborhood Quantile Error).
+Suppose that Assumptions 2 and 3 hold. Let δconf ∈(0, 1)
+be a given failure probability. Define the statistical quantile
+error bound for n ≥1 observations by
+εstat(n) := 1
+f
+q
+log(2N3
+pool/δconf)
+2n
++ 1
+n
+
+.
+There exists an event Econf with P(Econf) ≥1−δconf on which
+qemp
+ε,t (p; τ) −q⋆
+ε,t(p; τ)
+ ≤Lqρt(p) + εstat(Kt)
+(30)
+holds simultaneously for every candidate p ∈Ct at every round
+t satisfying Kt ≥1 and εstat(Kt) ≤rq.
+Appendix 6 establishes this bound for adaptively selected
+evaluations. The first term, Lqρt(p), captures differences be-
+tween the candidate’s noise quantile and those of its neighbors.
+The second term, εstat(Kt), captures finite-sample estimation
+error. The condition εstat(Kt) ≤rq keeps the statistical
+perturbation within the region where the density lower bound
+in Eq. (29) applies.
+We now combine these errors to bound coverage. To do so,
+let us additionally assume that the conditional noise cumulative
+distribution function (CDF) does not change too rapidly near
+its oracle quantile, limiting the loss of coverage caused by
+estimation errors.
+Assumption 4 (Local Conditional Distribution Regularity).
+Let ∆dir
+t (p) denote the combined error bound for the estimated
+conditional mean and residual quantile:
+∆dir
+t (p) := εreg,t(p) + δdir
+t (p) + Lqρt(p) + εstat(Kt). (31)
+There exists a constant c > 0 such that, for every candi-
+date p ∈Ct and every v ∈[0, ∆dir
+t (p)], F ε
+t,p
+ q⋆
+ε,t(p; τ)
+
+−
+F ε
+t,p
+ q⋆
+ε,t(p; τ) −v
+
+≤cv.
+This assumption ensures that reducing the oracle noise
+threshold by v decreases the corresponding coverage proba-
+bility by at most cv.
+Lemma 4 (Local KNN Conformal Coverage). Suppose that
+Assumptions 2, 3, and 4 hold, together with the hypotheses of
+Lemma 2. Define εdir
+t (p) := c∆dir
+t (p). On the event Econf from
+Lemma 3, every round satisfying Kt ≥1 and εstat(Kt) ≤rq
+and every candidate p ∈Ct satisfy
+P(Y LLM
+t
+(p) ∈bCdir
+t (p; τ) | Ht−1) ≥1 −τ −εdir
+t (p).
+Appendix 7 establishes this result by combining the direc-
+tional residual error from Lemma 2 and the neighborhood
+quantile error from Lemma 3. The resulting coverage loss
+explicitly accounts for imperfect bias correction, differences
+between neighboring prompts, and finite-sample quantile esti-
+mation.
+4) Conditional Entropy Bound: The coverage result
+above also provides an interpretation of the local interval
+width as an uncertainty measure. We finally use the coverage
+guarantee from Lemma 4 to relate the local interval width
+V dir
+t
+(p) to the conditional differential entropy of Y LLM
+t
+(p).
+This provides an information-theoretic interpretation of the
+interval width as a measure of uncertainty.
+Since the performance score lies in the interval [0, 1], we
+follow the entropy decomposition underlying [34, Proposi-
+tion 3.2]. Specifically, we partition the conditional distribu-
+tion according to whether the performance score belongs to
+bCdir
+t (p; τ) or its complement. Combining this decomposition
+with the coverage guarantee yields the following entropy upper
+bound.
+
+
+8
+Proposition 1 (Local KNN Conformal Entropy Bound). Sup-
+pose that the conditions of Lemma 4 hold. Consider a round t
+satisfying Kt ≥1 and εstat(Kt) ≤rq. Suppose that, for every
+p ∈Ct, the conditional distribution of Y LLM
+t
+(p) given Ht−1
+admits a density with respect to Lebesgue measure on [0, 1],
+and that V dir
+t
+(p) > 0. On the event Econf defined in Lemma 3,
+let ¯ηdir ∈(0, 1/2) satisfy
+¯ηdir ≥supp∈Ct
+
+τ + εdir
+t (p)
+
+.
+(32)
+Then, for every p ∈Ct,
+H
+ Y LLM
+t
+(p) | Ht−1
+
+≤hb(¯ηdir) + (1 −¯ηdir)hdir
+t (p),
+(33)
+where H(·|Ht−1) denotes the differential entropy of the con-
+ditional distribution for the observed history, and hb(u) :=
+−u log u −(1 −u) log(1 −u) is the binary entropy function.
+All logarithms are natural.
+This differential entropy bound applies only to conditionally
+absolutely continuous performance distributions and does not
+cover point masses arising from invalid LLM responses. The
+restriction ¯ηdir < 1/2 ensures that the relaxed entropy bound
+is nondecreasing in the miscoverage probability over [0, ¯ηdir].
+The miscoverage probability can thus be replaced by the bound
+in Eq. (32). Appendix 8 provides the derivation.
+For a fixed ¯ηdir across the candidate prompts at round t, the
+entropy upper bound in Eq. (33) depends on p only through
+hdir
+t (p), defined in Eq. (27). A smaller penalty therefore yields
+a smaller entropy upper bound, providing an information
+theoretic interpretation of the local uncertainty statistic.
+C. Conformal-Regularized Excitation Sampling (CERES)
+The feature excitation score gt(p) in Eq. (19) favors prompts
+that contribute information in weakly represented feature di-
+rections, but does not account for prediction uncertainty. The
+coverage result in Lemma 4 and the entropy bound in Propo-
+sition 1 motivate hdir
+t (p) as a local uncertainty penalty after
+bias compensation. We combine these quantities to address
+the adaptive prompt sampling Objective (iii) of the problem
+formulation in Section II-B.
+1) CERES Acquisition Rule: The two scores generally
+have different numerical scales, so we normalize each over the
+current candidate set Ct. The logarithmic uncertainty penalty
+requires V dir
+t
+(p) > 0, which we assume for every p ∈Ct.
+Let κt(p) denote either gt(p) or hdir
+t (p), and define κmin
+t
+:=
+minp′∈Ct κt(p′) and κmax
+t
+:= maxp′∈Ct κt(p′). When κmax
+t
+>
+κmin
+t
+, the normalized score is
+eκt(p) := κt(p)−κmin
+t
+κmax
+t
+−κmin
+t
+.
+(34)
+If κmax
+t
+= κmin
+t
+, we set eκt(p) = 0 for all p ∈Ct. Since
+the excitation score depends on Σt and local uncertainty
+depends on the current parameter estimate bωt and evaluation
+memory Rt, we define the sampling information state used
+for candidate ranking as St := (bωt, Σt, Rt).
+The CERES acquisition score combines normalized feature
+excitation and local uncertainty:
+at(p; St) := egt(p) −λhehdir
+t (p), λh ≥0,
+(35)
+Local uncertainty and prompt ranking
+Stored evaluations
+Current predictor
+t ={(Φ(pi),Y LLM
+i
+)}̂
+Yt(p)=Φ(p) ⊤̂ωt
+Nearest
+neighbors
+Current
+residuals
+Local
+affine fit
+Compensated
+scores
+t(p)
+di(p)=̄Φ(pi)−̄Φ(p)
+Recompute using
+current estimate
+ζi,t =
+Y LLM
+i
+−Φ(pi) ⊤̂ωt
+Signed prediction
+errorŝ
+bt(p)+̂βt(p) ⊤di(p)
+Regularized
+least squares
+udir
+i,t (p)=|ζi,t −̂bt(p)
+−̂βt(p) ⊤di(p)|
+Empirical quantilê
+qdir
+t =Q1−τ({udir
+i,t })
+Bias-corrected local interval̂
+mdir
+t =Π[0,1][̂Yt(p)+̂bt(p)]̂
+Cdir
+t =[̂mdir
+t −̂qdir
+t ,̂ mdir
+t +̂qdir
+t ]∩[0,1]
+Vdir
+t (p)=μ(̂Cdir
+t (p;τ))
+CERES sampling
+gt(p)=Φ(p) ⊤Σ−1
+t Φ(p)
+h dir
+t (p)= logV dir
+t (p),
+V dir
+t (p)> 0
+at(p)=̃gt(p)−λh̃hdir
+t (p)
+Fig. 3: Local bias compensation and uncertainty estimation for CERES prompt
+ranking.
+and the next prompt is selected according to
+pt ∈arg maxp∈Ct at(p; St).
+(36)
+The choice λh = 0 recovers maximum excitation sampling.
+For λh > 0, the second term penalizes candidates with wider
+local prediction intervals, with λh controlling the tradeoff
+between feature excitation and local uncertainty aversion.
+Figure 3 visually summarizes the local bias compensation,
+prediction interval construction, and their combination with
+feature excitation for prompt selection.
+2) CERES State Updates: After CERES selects a prompt
+pt, the predictor estimates its performance online as bYt =
+Φ(pt)⊤bωt. Before evaluating the prompt, DtACI constructs a
+prediction interval around this estimate. Specifically, it main-
+tains Ne ACI calibration rules with different adaptation gains,
+called experts. Each expert has a calibration rate α(j)
+t
+and a
+selection weight w(j)
+t , collected in At := {(α(j)
+t , w(j)
+t )}Ne
+j=1
+(see Section II-A2). DtACI samples one expert according to
+these weights and uses its rate as αt. This rate determines
+the quantile from the window Wr
+t , which is used to construct
+bCt(αt) before observing the actual performance Y LLM
+t
+.
+After evaluating the prompt, we observe the residual ξt =
+Y LLM
+t
+−bYt, its magnitude st = |ξt|, and the calibration
+feedback βt in Eq. (8). We then update (i) the predictor
+parameters via projected squared-loss descent (Eq. (5)); (ii) the
+Gram matrix Σt by adding Φ(pt)Φ(pt)⊤(Eq. (18)); (iii) the
+residual window Wr
+t with st for temporal calibration (Eq. (7))
+and the evaluation memory Rt with the feature–score pair
+for local bias estimation (Eq. (22)); and (iv) the DtACI
+expert rates and weights in At using βt (Section II-A2). The
+complete online state for prompt selection and adaptation is
+thus Zt := (bωt, Σt, Wr
+t , Rt, At), with the following updates:
+bωt+1 = ΠΩ(bωt + 2ηtΦ(pt)ξt) ,
+Σt+1 = Σt + Φ(pt)Φ(pt)⊤,
+Wr
+t+1 = Lastr (Wr
+t ∥st) ,
+Rt+1 = Rt ∥
+ Φ(pt), Y LLM
+t
+
+,
+At+1 = DtACIUpdate (At, βt; ΘDtACI) .
+(37)
+Here, DtACIUpdate denotes the DtACI expert update for
+parameters ΘDtACI := ({γj}Ne
+j=1, ηexp, σ) with adaptation
+gains γj > 0, weight learning rate ηexp > 0, and weight-
+
+
+9
+TABLE II: Principal notation for online prediction and CERES sampling.
+Symbol
+Meaning
+Φ(p), ¯Φ(p)
+Augmented prompt features and their normalization
+bωt
+Current output-layer parameter estimate
+Y LLM
+t
+, bYt
+Observed and predicted controller performance scores
+ξt, st = |ξt| Prediction residual at evaluation and its magnitude
+ζi,t
+Past observation’s residual under the current predictor
+εi
+Noise relative to the conditional mean
+Σt
+Regularized feature Gram matrix
+Wr
+t
+Residual window used for temporal calibration
+Rt
+Feature and score observations used for local estimation
+At
+DtACI expert rates and aggregation weights
+St
+Information used for prompt ranking: (bωt, Σt, Rt)
+Zt
+Complete online information: (bωt, Σt, Wr
+t , Rt, At)
+Nt(p), Kt
+Local neighbor index set and its size
+gt(p)
+Feature excitation score
+hdir
+t
+(p)
+Logarithm of the local prediction interval width
+at(p; St)
+CERES acquisition score
+sharing parameter σ ∈[0, 1]. The operator ∥appends an entry
+to an indexed collection, and Lastr retains up to the r most
+recent entries. At the next round, the local residual scores
+and prediction intervals are recomputed from Rt+1 using the
+updated parameter estimate bωt+1, so candidate ranking reflects
+the current predictor. Table II summarizes the notation used in
+CERES, while Algorithm 1 presents the complete procedure.
+Algorithm 1 CERES with Adaptive Performance Prediction
+Input: Feature map Φ, offline parameter ωoff, feasible set Ω, prompt sets
+{Ct}T
+t=1, and initial observations D0 with N0 ≥K; sampling parameters
+λV , λh, λloc, K, r, {ηt}T
+t=1, miscoverage rates α, τ, and DtACI parame-
+ters ΘDtACI
+Output: Online evaluation set QT and final information state ZT +1
+Set bω1 ←ωoff and QT ←∅
+For i = 1, . . . , N0, compute Φi ←Φ(pi) and si ←|Y LLM
+i
+−Φ⊤
+i bω1|
+Initialize Σ1 ←λV I + PN0
+i=1 ΦiΦ⊤
+i
+Initialize R1 ←{(Φi, Y LLM
+i
+)}N0
+i=1 and Wr
+1 ←Lastr({si}N0
+i=1)
+Initialize A1 ←
+ (α, 1)
+Ne
+j=1
+for t = 1, . . . , T do
+Set Kt ←min{K, |Rt|} and St ←(bωt, Σt, Rt)
+Recompute ζi,t ←Y LLM
+i
+−Φ⊤
+i bωt for all observations in Rt
+for all p ∈Ct do
+Compute gt(p) and select Nt(p) by Eqs. (19) and (21)
+Fit (bbt(p), bβt(p)) on Nt(p) by Eq. (22)
+Compute the quantile bqdir
+t
+(p; τ) by Eqs. (23) and (24)
+Construct bCdir
+t
+(p; τ) and evaluate hdir
+t
+(p) by Eqs. (26) and (27)
+end for
+Normalize gt and hdir
+t
+and compute at(p; St) by Eqs. (34) and (35)
+Select pt ∈arg maxp∈Ct at(p; St)
+Draw It with P(It = j) ∝w(j)
+t
+and set αt ←α(It)
+t
+Compute bYt ←Φ(pt)⊤bωt and construct bCt(αt) using Eq. (7)
+Evaluate pt and obtain Y LLM
+t
+by Eq. (3)
+Compute ξt ←Y LLM
+t
+−bYt, st ←|ξt|, and βt using Eq. (8)
+Update bωt+1, Σt+1, Wr
+t+1, Rt+1, and At+1 by Eq. (37)
+Append (pt, bYt, αt, bCt(αt), Y LLM
+t
+) to QT
+end for
+return QT and ZT +1
+D. Finite Sampling Budget Analysis of CERES
+We characterize how uncertainty regularization affects the
+feature excitation achieved by CERES, both at each round and
+over a finite evaluation budget. We also compare the estimated
+uncertainty penalty with an oracle reference and examine the
+excitation guarantees of alternative sampling strategies.
+1) Per-Round and Finite-Budget Excitation: Let pC
+t :=
+pt denote the CERES prompt selection in Eq. (36). For
+comparison, let pg
+t ∈arg maxp∈Ct gt(p) denote a maximum-
+excitation prompt, with mt
+:=
+gt(pg
+t ) being the largest
+available excitation score. Both selections use the same online
+state St = (bωt, Σt, Rt) and candidate prompt set Ct. Since
+maximum-excitation sampling corresponds to CERES with
+λh
+= 0, comparing their scores quantifies the effect of
+uncertainty regularization. The following theorem bounds the
+excitation–uncertainty tradeoff at each round and the maxi-
+mum excitation remaining after T evaluations.
+Theorem 2 (Excitation Uncertainty Tradeoff and Feature
+Coverage). Suppose that, at each round t
+=
+1, . . . , T,
+V dir
+t
+(p) > 0 for every p ∈Ct and CERES exactly maximizes
+egt(p) −λhehdir
+t (p) with 0 < λh < 1. The normalized scores
+are defined by Eq. (34). Then the following statements hold.
+(i) Excitation uncertainty tradeoff. Define ∆gt := egt(pg
+t ) −
+egt(pC
+t ) and ∆ht := ehdir
+t (pg
+t ) −ehdir
+t (pC
+t ). Then we get
+0 ≤∆gt ≤λh∆ht ≤λh.
+(38)
+Consequently,
+hdir
+t (pC
+t ) ≤hdir
+t (pg
+t ), gt(pC
+t ) ≥(1 −λh)mt.
+(39)
+(ii) Feature coverage under a finite budget. Suppose that
+∥Φ(p)∥2 ≤LΦ for all p ∈C1. The Gram matrix follows
+the update in Eq. (37), with Σ1 ⪰λV Idϕ+1 and λV > 0.
+If C1 is finite and Ct+1 ⊆Ct \ {pC
+t }, t = 1, . . . , T, with
+CT +1̸ = ∅, then, define G := L2
+Φ/λV , a uniform upper
+bound on excitation. Then
+mT +1 ≤(1+G)(dϕ+1)
+(1−λh)T
+log
+
+1 +
+T G
+dϕ+1
+
+.
+(40)
+Eq. (38) bounds the loss in normalized excitation by λh.
+More specifically, Eq. (39) shows that CERES selects a prompt
+with no greater estimated local uncertainty than the maximum-
+excitation prompt while retaining at least a fraction 1 −λh
+of its excitation. Also, the finite-budget bound in Eq. (40)
+controls mT +1, the largest excitation score remaining after T
+evaluations. For a tolerance ϵg > 0, if the right-hand side is at
+most ϵg, every remaining candidate satisfies gT +1(p) ≤ϵg.
+The factor (1 −λh)−1 quantifies the effect of uncertainty
+regularization on this guarantee. Appendix 9 provides the
+proof.
+2) Estimated vs. Oracle Uncertainty: The preceding
+guarantees use the estimated local uncertainty hdir
+t (p). To
+quantify its deviation from the uncertainty of the true con-
+ditional distribution, we introduce an oracle reference based
+on the conditional mean mΦ(p) and noise quantile q⋆
+ε,t(p; τ):
+C⋆
+ε,t(p; τ) :=
+
+mΦ(p) −q⋆
+ε,t(p; τ), mΦ(p) + q⋆
+ε,t(p; τ)
+
+∩[0, 1].
+Its width and corresponding uncertainty score are
+V ⋆
+ε,t(p) := µ(C⋆
+ε,t(p; τ)), h⋆
+ε,t(p) := log V ⋆
+ε,t(p),
+where the logarithm requires V ⋆
+ε,t(p) > 0. Unlike the estimated
+interval, this reference uses the true conditional mean and
+noise quantile, allowing us to assess the error in the local
+uncertainty score.
+Corollary 1 (Oracle Uncertainty Comparison). Suppose that
+the conditions for the per-round comparison in Theorem 2
+hold, together with the hypotheses of Lemmas 2 and 3.
+
+
+10
+Consider a round satisfying Kt ≥1 and εstat(Kt) ≤rq,
+and suppose also that V ⋆
+ε,t(p) > 0 for every p ∈Ct. We
+define εh,t(p) :=
+2∆dir
+t
+(p)
+min{V dir
+t
+(p),V ⋆
+ε,t(p)}, where ∆dir
+t (p) is given
+in Eq. (31). On the event Econf from Lemma 3,
+hdir
+t (p) −h⋆
+ε,t(p)
+ ≤εh,t(p)
+(41)
+for every p ∈Ct. Moreover,
+h⋆
+ε,t(pC
+t ) ≤h⋆
+ε,t(pg
+t ) + εh,t(pC
+t ) + εh,t(pg
+t ).
+(42)
+The first bound controls the difference between the esti-
+mated and oracle uncertainty scores. The second shows that
+CERES’ preference also holds for the oracle measure, up to
+estimation errors at the two compared prompts. The proof is
+given in Appendix 10.
+3) Comparison with Alternative Sampling Strategies:
+We additionally compare CERES with random sampling (RS),
+K-center diversity sampling (KCDS) based on greedy core-
+set selection [19], and local conformal uncertainty sampling
+(LCUS), using the same online state St and candidate set Ct.
+Theorem 2 already provides the comparison with maximum-
+excitation sampling.
+For RS, pRS
+t
+is sampled uniformly from Ct. Let Nt := |Ct|.
+Conditioned on Σt and Ct, its expected excitation is the aver-
+age excitation over the candidate prompts. Since all excitation
+scores are nonnegative, with one attaining mt, we have
+E
+
+gt(pRS
+t )
+ Σt, Ct
+ :=
+1
+Nt
+P
+p∈Ct gt(p) ≥mt
+Nt .
+This lower bound is approached when one prompt candidate
+has excitation mt, and the others have arbitrarily small ex-
+citation. Thus, the worst-case expected excitation fraction for
+RS decreases as 1/Nt, whereas CERES guarantees a fraction
+1 −λh independently of Nt, as in Eq. (39).
+KCDS instead favors candidates farthest from previous
+evaluations in its feature space. Let Peval
+t−1 be the initialization
+prompts and all prompts evaluated before round t. It selects
+pKCDS
+t
+∈arg maxp∈Ct minp′∈Peval
+t−1
+¯Φ(p) −¯Φ(p′)
+
+2 .
+However, geometric separation need not imply high feature
+excitation. Consider 2n distinct evaluated prompts, n ≥1,
+with feature vectors (1, 0, 1)⊤and (−1, 0, 1)⊤in equal num-
+bers. With λV = 1, these evaluations produce Σt = diag(1 +
+2n, 1, 1 + 2n). Let Ct = {pa, pb}, with Φ(pa) = (0, 0, 1)⊤
+and Φ(pb) = (1, 1, 1)⊤. Their nearest neighbor distances are
+p
+2 −
+√
+2 and
+q
+2 −4/
+√
+6, respectively, so KCDS selects pa.
+The corresponding excitation scores are gt(pa) = 1/(1 + 2n)
+and gt(pb) = 1 + 2/(1 + 2n). KCDS therefore achieves an
+excitation fraction of gt(pa)/gt(pb) = 1/(3 + 2n), which
+approaches zero as n →∞. Hence, KCDS cannot guarantee
+a uniform positive fraction of maximum excitation under the
+present assumptions.
+LCUS selects prompts solely by local conformal uncer-
+tainty. Its original score hloc
+t (p) is the logarithm of the local
+conformal interval width constructed from residual magnitudes
+si = |ξi|, giving pLCUS
+t
+∈arg minp∈Ct hloc
+t (p). Since this
+criterion does not account for feature excitation, and the
+present assumptions impose no relationship between the two
+scores, the excitation selected by LCUS can be arbitrarily
+small relative to mt. Thus, a guarantee analogous to Eq. (39)
+does not follow for LCUS.
+In summary, Theorem 2 guarantees that CERES achieves at
+least a fraction 1 −λh of the maximum available excitation
+at each round. In comparison, RS guarantees a fraction 1/Nt
+in expectation, while the excitation fractions of KCDS and
+LCUS can approach zero under the present assumptions.
+Section IV compares these methods in terms of held-out
+prediction accuracy and the number of closed-loop evaluations
+needed to achieve prescribed accuracy improvements.
+IV. EXPERIMENTAL METHODOLOGY
+This section presents the experimental setup and methodol-
+ogy for evaluating CERES.
+A. Task and Prompt Construction
+The experimental task family instantiates Eq. (1) with
+control-affine polynomial dynamics. For task I ∈I, the
+continuous time model ˙x = fI(x) + GI(x)u is discretized
+by forward Euler, xk+1 = xk + ∆t [fI(xk) + GI(xk)uk],
+where xk
+∈
+Rn, uk
+∈
+Rm, and ∆t is the sampling
+interval. The region of interest and admissible input set are
+XI = {x : ∥x∥∞≤r} and UI = {u : ∥u∥∞≤umax}.
+1) Dynamics Generation: The offline dataset samples
+the system dimensions and coefficients, task parameters,
+and preference profile ρ. The polynomial drift and input
+maps are fI(x) := Pdf
+q=0
+P
+γ∈Mq C(q)
+γ xγ and GI(x) :=
+PdG
+q=0
+P
+γ∈Mq D(q)
+γ xγ, where Mq := {γ ∈Nn : |γ| =
+q}, xγ
+:= Qn
+ℓ=1 xγℓ
+ℓ, C(q)
+γ
+∈Rn, and D(q)
+γ
+∈Rn×m.
+Coefficients of degree q form arrays C(q) ∈RMq×n and
+D(q) ∈RMq×n×m, with Mq =
+ n+q−1
+q
+
+.
+The sampled polynomial coefficients are conditioned to
+avoid numerically divergent task instances. Let A denote the
+linear drift matrix, Ad = I+∆tA, and let Lnl upper bound the
+higher-order Jacobian contribution over Br. The coefficients
+are rescaled, when necessary, to satisfy ∥Ad∥2 + ∆tLnl ≤
+Lmax. This criterion is used only for numerical task condi-
+tioning, not as a global stability certificate. Instances producing
+nonfinite trajectories or leaving Br are discarded.
+For each system, we sample x0 and construct xtar using a
+bounded nominal control sequence of magnitude µ. The target
+is XT,I := {x : ∥x −xtar∥2 ≤ϵgoal}, with level-set function
+ϕT,I(x) := ∥x−xtar∥2−ϵgoal. Trajectories over the evaluation
+horizon NI are scored using Eq. (2) and Appendix 1.
+In our experiments, the polynomial degrees df and dG
+are sampled independently and uniformly from {2, . . . , 6},
+and the MPC prediction horizon H is sampled uniformly
+from {10, . . . , 30}. We use ∆t = 0.1 and sample umax,
+r, and µ uniformly from [0.1, 10], [1, 10], and [0.15, 0.7],
+respectively. The preference weights are sampled indepen-
+dently on a logarithmic scale. The common logarithms of the
+objective completeness and arrival time weights are uniform
+on [−0.3, 0.7], while those of the control effort and control
+smoothness weights are uniform on [−1, 0.5].
+
+
+11
+2) Task Prompt Design: Each task I is represented by a
+compact descriptor χ(I) = [χsys(I), χchar(I)], where
+χsys(I) := [n, m, ∆t, H, NI, umax, r, ϵgoal],
+χchar(I) := [dnorm
+0
+, ρlin, gctrl, ηnl, rreach].
+The characteristic descriptors summarize target distance, lin-
+earized stability, input gain, nonlinear dynamics magnitude,
+and reachability difficulty; Appendix 2 defines them. The
+structured prompt p(I, ρ) = Prompt(χ(I), ρ) ∈Sp combines
+the system instruction, descriptors, initial and target states,
+preference profile, and JSON specification for seven nonneg-
+ative MPC cost weights in the following.
+3) LLM-Guided MPC: The response a = Mθ(p) and
+validity indicator follow Section II-A. A valid response yields
+w(p) := Parsew(a) ∈R7
+≥0. Evaluation uses decoding with at
+most 128 new tokens. The generated cost weight vector is
+w :=
+
+W s
+track, W s
+X , W s
+u, W s
+∆u, W T
+track, W T
+X , W T
+u
+⊤,
+where the first four entries weight target tracking, state con-
+straint violation, control effort, and control smoothness. The
+final three entries weight terminal tracking, terminal state
+constraint violation, and terminal control effort. The required
+response JSON format is provided in Appendix 2. Let xtar
+denote the target state and let uk−1 denote the previously
+applied input. The stage cost parameterized by w is
+ℓs(xk, uk, uk−1; w) := W s
+track∥xk −xtar∥2
+2 + W s
+X ℓX (xk)
++ W s
+u∥uk∥2
+2 + W s
+∆u∥uk −uk−1∥2
+2,
+where ℓX (x) := Pn
+q=1 [max {0, |xq| −r}]2 is a soft penalty
+for leaving the region of interest Br. This penalty is zero for
+x ∈Br and increases quadratically with the magnitude of the
+coordinate-wise constraint violations. The terminal cost is
+ℓT (xH, uH−1; w) := W T
+track∥xH −xtar∥2
+2
++ W T
+X ℓX (xH) + W T
+u ∥uH−1∥2
+2.
+At control step k, the generated weights parameterize the
+following finite-horizon MPC problem, with ¯u−1 = uk−1:
+min
+¯x0:H, ¯u0:H−1
+PH−1
+ℓ=0 ℓs(¯xℓ, ¯uℓ, ¯uℓ−1; w) + ℓT (¯xH, ¯uH−1; w)
+s.t. ¯x0 = xk, ¯uℓ∈U, ℓ= 0, . . . , H −1,
+s.t. ¯xℓ+1 = ¯xℓ+ ∆t [fI(¯xℓ) + GI(¯xℓ)¯uℓ] .
+(43)
+Let {¯x⋆
+0:H, ¯u⋆
+0:H−1} denote a locally optimal solution of
+Eq. (43). Only the first optimized input, uk = ¯u⋆
+0, is applied
+to the system, and the optimization is repeated at the next
+measured state. Over the closed loop evaluation horizon NI,
+this procedure produces Xp = {xk}NI
+k=0 and U p = {uk}NI−1
+k=0 ,
+which are evaluated using Eq. (3).
+4) Offline Cost Weight Search via iLQR-MPC: We
+solve Eq. (43) using standard iLQR [35], [36]. To include
+the input and smoothness term, the state is augmented as
+zk = [x⊤
+k , u⊤
+k−1]⊤∈Rn+m, with dynamics
+zk+1 = eFI(zk, uk) =
+ xk+∆t[fI(xk)+GI(xk)uk]
+uk
+
+.
+Each MPC problem is solved with at most five iLQR itera-
+tions, using a regularized backward pass and line search over
+forward rollouts with inputs projected onto the admissible
+set. For each task and preference pair (Ii, ρi), we construct
+pi := p(Ii, ρi) and sample Nw candidate weight vectors
+Wi := {w(j)
+i }Nw
+j=1 ⊂R7
+≥0. Closed-loop iLQR-MPC eval-
+uation produces (X(j)
+i
+, U (j)
+i
+) = EiLQR(Ii, w(j)
+i ) and score
+Y (j)
+i
+:= Y (X(j)
+i
+, U (j)
+i
+; Ii, ρi). We select w⋆
+i := w(j⋆
+i )
+i
+, where
+j⋆
+i ∈arg max1≤j≤Nw Y (j)
+i
+. Thus w⋆
+i is the best weight within
+the sampled set. For optional fine-tuning, we could construct
+DSFT := {(pi, w⋆
+i , Y ⋆
+i )}NSFT
+i=1 , where w⋆
+i is the training target
+for pi, and Y ⋆
+i = Y (j⋆
+i )
+i
+records its evaluated performance.
+B. Performance Prediction for LLM-Guided Controllers
+Evaluating an LLM-generated MPC weight vector requires
+a complete closed-loop rollout. We therefore train a predictor
+that maps the structured prompt directly to the resulting score
+Y LLM
+i
+defined in Section II-A.
+1) Optional LLM Fine-Tuning: Although CERES does
+not require LLM fine-tuning, we may consider a two-stage
+adaptation of Llama-3.2-1B-Instruct [37]. Supervised fine-
+tuning (SFT) can first learn the mapping from nominally avail-
+able prompts to selected MPC cost weights in the prescribed
+JSON format. Group Relative Policy Optimization (GRPO)
+then refines the SFT-initialized LLM using rewards based on
+the closed-loop performance of newly generated MPC weights.
+For each entry of DSFT, the target response a⋆
+i represents
+the selected MPC weights w⋆
+i as the JSON object {"w" :
+w⋆
+i }. Its token sequence is (a⋆
+i,1, . . . , a⋆
+i,Li), where a⋆
+i,ℓdenotes
+the ℓth token and Li is the number of response tokens. SFT
+minimizes the response token cross entropy by
+LSFT(θ) := −
+1
+NSFT
+PNSFT
+i=1
+1
+Li
+PLi
+ℓ=1 log Pθ
+ a⋆
+i,ℓ| pi, a⋆
+i,<ℓ
+
+,
+where a⋆
+i,<ℓdenotes the preceding target tokens. GRPO then
+optimizes the performance of newly generated weights using
+DGRPO = {(Ii, ρi, pi)}NGRPO
+i=1
+, where Ii is the control task
+instance, ρi specifies the performance priorities, pi is the
+corresponding structured prompt, and NGRPO is the number of
+training instances. For each prompt, it samples a(g)
+i
+∼Pθold(· |
+pi), g = 1, . . . , Ng, where θold contains the generation-policy
+parameters. Responses are assigned validity indicators ν(g)
+i
+and scores Y (g)
+i
+by Eq. (3): valid weights undergo closed-loop
+iLQR-MPC evaluation, and invalid responses receive zero. The
+GRPO reward R(g)
+i
+combines response validity and closed
+loop performance is
+R(g)
+i
+:= rvalidν(g)
+i
+−rinvalid(1 −ν(g)
+i
+) + λY Y (g)
+i
+,
+(44)
+where λY , rvalid, rinvalid ≥0. We otherwise use the standard
+clipped GRPO objective [38], with group-relative advantages
+computed from Eq. (44) and KL regularization toward the
+response distribution of the SFT-initialized LLM.
+2) Performance Predictor for Online Adaptation:
+CERES uses a fixed prompt feature map with an output layer
+that adapts online, as introduced in Section II-A1. For the
+optional predictor initialization used in our experiments, we
+use Dpred := {(pi, Y LLM
+i
+)}Npred
+i=1 , consisting of previously
+evaluated prompt–performance pairs. Figure 4 illustrates the
+evaluation pipeline, including optional LLM refinement and
+predictor initialization.
+
+
+12
+(a) LLM-generated controller evaluation
+Task and
+preferences
+Fine-tuned
+LLM
+Parse and
+validate
+Closed-loop
+MPC
+Performance
+score
+p(I,ρ)
+Generate
+weight JSON
+w∈ℝ7
+≥0
+(X LLM,U LLM)
+Y(X LLM,U LLM;ρ)
+0
+1
+Y LLM ∈[0,1]
+(b) Offline training
+MPC weight
+search
+SFT
+GRPO
+refinement
+Predictor
+data
+Predictor
+training
+Best evaluated
+weights
+{(pi,w ⋆
+i )}
+Supervised
+fine-tuning
+Prescribed
+JSON format
+Closed-loop
+rewards
+Group relative
+updates
+Fixed fine-tuned
+LLM
+Evaluate new
+prompts
+pred
+{(pi,Y LLM
+i
+)}
+DeBERTa
+MLP
+Φ,
+ωoff
+Online initialization uses separate observations 0
+LLM and feature map are frozen during online adaptation.
+Invalid response: YLLM =0
+Fig. 4: Controller evaluation and LLM & predictor training.
+We instantiate the prompt feature map using deberta-
+v3-base with a compact score prediction head. Inputs are
+truncated to 1,024 tokens. For contextual token embeddings
+hi,ℓ∈Rd, masked mean pooling followed by a hidden
+transformation gives
+ei :=
+PLi
+ℓ=1 mi,ℓhi,ℓ
+PLi
+ℓ=1 mi,ℓ
+, φi = GELU(Whei + bh),
+where mi,ℓ∈{0, 1} excludes padding, Wh ∈Rdϕ×d, and
+bh ∈Rdϕ. The encoder and hidden transformation define φi =
+ϕ ¯
+ψ(pi) ∈Rdϕ. With output weights vo ∈Rdϕ and bias bo ∈
+R, we set Φ ¯
+ψ(pi) = [φ⊤
+i , 1]⊤and ω = [v⊤
+o , bo]⊤, yielding
+bY ¯
+ψ,ω(pi) = Φ ¯
+ψ(pi)⊤ω, consistent with Section II-A1.
+For this optional initialization, we could jointly fit the
+encoder and score head using the regularized smooth-L1
+objective
+Lpred( ¯ψ, ω) :=
+1
+Npred
+PNpred
+i=1
+ℓSL1(bY ¯
+ψ,ω(pi), Y LLM
+i
+)
++ λscore∥ω∥2
+2,
+where λscore ≥0 and, for e = bY −Y ,
+ℓSL1(bY , Y ) :=
+(
+e2/(2δSL1),
+|e| < δSL1,
+|e| −δSL1/2,
+|e| ≥δSL1,
+with transition parameter δSL1 > 0. Dropout is applied around
+the hidden transformation during training. The resulting pa-
+rameters ( ¯ψ⋆, ωoff) provide the fixed feature map Φ = Φ ¯
+ψ⋆
+and initial estimate bω1 = ωoff; subsequent CERES adaptation
+updates only the output layer.
+C. Heterogeneous Robot Hardware Evaluation
+The hardware experiments use multiple aerial robots
+(Crazyflies and DJI Tellos) and legged robots (SpiderPi Pro
+and JetHexa), as shown in Fig. 5(b). Figure 5(a) illustrates
+example prompt assignments in schematic feature coordinates.
+Figure 5(c)–(e) show the corresponding feature excitation,
+local uncertainty, and sampling scores used by CERES. A
+Qualisys motion-capture system provides a common external
+pose reference for trajectory tracking and closed-loop score
+evaluation. An external computer performs online prompt
+selection, LLM inference, MPC trajectory planning, and batch
+coordination, while each platform uses its native low-level
+(a) CERES sampling
+Crazyflie 2
+Tello 2
+Spider 1
+Crazyflie 1
+Spider 2
+Tello 1
+Crazyflie 4
+Crazyflie 3
+0
+4
+8
+12
+0
+4
+8
+Feature coordinate 1
+Feature coordinate 2
+CF2
+T2
+S1
+CF1
+S2
+T1
+CF4
+CF3
+Low
+High
+(b) Robot platforms
+Crazyflie / DJI Tello
+SpiderPi Pro / JetHexa
+CF: Crazyflie; T: Tello; S: Spider
+(c) Excitation egb(p)
+(d) Uncertainty ehdir
+b
+(p)
+(e) Sampling ab(p)
+Fig. 5: CERES sampling and robot platforms for multi-robot evaluation.
+stabilization or gait controller. The platform class set is defined
+as K := {Crazyflie, DJI Tello, SpiderPi, JetHexa}.
+For hardware evaluation, let Xhw := (xhw
+k )NI
+k=0 denote
+the task state trajectory reconstructed from Qualisys mea-
+surements, and let U hw := (uhw
+k )NI−1
+k=0
+denote the recorded
+command sequence transmitted to the assigned robot. For
+a valid LLM response, the hardware performance score is
+Y LLM(p) = Y (Xhw, U hw; I, ρ).
+1) Platform-Specific Control Interfaces: The planned tra-
+jectories are executed differently across platforms, depending
+on their onboard control capabilities.
+Crazyflies. Each Crazyflie receives Qualisys pose measure-
+ments through the external computer and uses them as external
+state-estimator updates. The computer supplies position/atti-
+tude references, while the onboard firmware performs state
+estimation, attitude stabilization, and motor control.
+DJI Tellos. The Tello accepts high-level body-frame SDK
+commands rather than the full MPC trajectory. We therefore
+use Qualisys feedback in an external tracking loop that con-
+verts the planned trajectory into body-frame RC commands.
+Legged Robots. SpiderPi Pro and JetHexa receive high-level
+planar locomotion commands computed from the reference
+trajectory and Qualisys feedback. SpiderPi uses its native
+gait interface and JetHexa its ROS interface; their onboard
+controllers perform gait generation and actuator-level control.
+2) Heterogeneous Multi-Robot Evaluation: We extend
+the single query procedure to a heterogeneous multi-robot
+setting in which multiple prompts are evaluated simultane-
+ously. At batch b, Mb is the number of available robots, and
+Mb := {1, . . . , Mb} is their index set. Let K denote the
+set of platform classes. The metadata map χplat(p) ∈K
+specifies the platform class required by prompt p, while
+χrob,b(m) ∈K identifies the platform class of robot m.
+Multiple robots may share a platform class. Robot m can
+evaluate prompt p when χplat(p) = χrob,b(m). For class k,
+let cb,k := |{m ∈Mb : χrob,b(m) = k}| denote the available
+robot capacity. Batch index b replaces t in the online state Zt
+and ranking state St defined in Section III-C.
+3) Compatibility Constrained Batch Selection: At each b,
+prediction residuals are recomputed from Rb using bωb. The
+local uncertainty statistic is then evaluated for each candi-
+date p ∈Cb following Section III-B. The acquisition scores
+
+
+13
+ab(p; Sb) are computed using Eq. (35) and remain fixed
+throughout batch sampling.
+Candidates are processed in decreasing order of ab(p; Sb)
+and accepted whenever their platform class has remaining
+capacity. The selected batch Bb therefore satisfies
+|Bb| ≤Mb, P
+p∈Bb 1{χplat(p) = k} ≤cb,k, k ∈K.
+Selection terminates when all available robots are assigned or
+no compatible candidate remains. Capacity feasibility guar-
+antees a compatible one to one assignment of the selected
+prompts to available robots. We denote the resulting robot
+prompt pairs by Pb := {(mb,j, pb,j)}nb
+j=1, where nb = |Bb| ≤
+Mb and χrob,b(mb,j) = χplat(pb,j)
+4) Parallel Execution and Sequential Calibration: The
+assignments in Pb are executed in parallel. The predictor
+is fixed within the batch, giving bYb,j = Φ(pb,j)⊤bωb. After
+execution, the observations are processed in a predetermined
+order j = 1, . . . , nb, with ξb,j = Y LLM
+b,j
+−bYb,j and sb,j = |ξb,j|.
+Starting from (Ab,1, Wr
+b,1) = (Ab, Wr
+b ), the observations are
+processed in the predetermined order. For observation j, the
+calibration rate αb,j is selected from Ab,j, and the prediction
+interval is constructed using Wr
+b,j and the fixed prediction
+bYb,j. The score Y LLM
+b,j
+is then incorporated to update the
+expert state and residual window using the DtACI procedure
+in Algorithm 1. The final expert state and residual window
+initialize the next batch.
+5) Batch Predictor and Sampling-State Update: After
+processing all nb observations, we update the output parameter
+estimate, feature Gram matrix, and evaluation memory. The
+parameter update is a projected gradient step for the mean
+squared prediction loss over the completed batch. For nb ≥1,
+the updates are
+bωb+1 = ΠΩ
+h
+bωb + 2ηb
+nb
+Pnb
+j=1 Φ(pb,j)ξb,j
+i
+,
+Σb+1 = Σb + Pnb
+j=1 Φ(pb,j)Φ(pb,j)⊤,
+Rb+1 = Rb ∥
+  Φ(pb,j), Y LLM
+b,j
+nb
+j=1 .
+If no feasible candidate is available, the batch round is skipped,
+and the online variables remain unchanged. Initialization,
+scoring, and DtACI follow Algorithm 1, while the multi-robot
+procedure selects compatible prompts for parallel evaluation
+and updates the predictor after each batch.
+D. Evaluation Protocol for Online Sampling Strategies
+Single-query experiments follow Algorithm 1, while het-
+erogeneous multi-robot experiments follow Section IV-C2.
+DtACI uses target miscoverage rate α = 0.2, residual window
+r = 25, and Ne = 7 expert gains logarithmically spaced over
+[10−3, 5 × 10−2], with weight parameters ηexp = 0.01195
+and σ = 10−3. Local uncertainty estimation uses K = 200
+nearest neighbors, a local miscoverage rate τ = 0.3, and a
+regression regularization parameter λloc = 10−3. The feature
+Gram matrix is initialized with λV = 1.
+We then compare CERES with RS, KCDS, and LCUS from
+Remark III-D3, and evaluate CERES for λh ∈{0, 0.1, 0.5},
+where λh = 0 recovers excitation-only sampling. All methods
+share the same initial predictor, initialization dataset, candidate
+prompt pool, online update rules, DtACI settings, and evalua-
+tion budgets. Multi-robot experiments also use identical robot
+availability and compatibility constraints, so only the prompt
+selection rule differs across methods.
+Prediction accuracy is evaluated on the fixed held-out set
+using mean squared error (MSE) and the coefficient of deter-
+mination (R2), with relative improvements measured against
+the initial predictor. Coverage is the fraction of held-out
+scores contained in their corresponding prediction intervals,
+with target coverage 1 −α = 0.8. At each checkpoint, the
+predictor is frozen, and a separate calibration state is initialized
+from the current DtACI state and residual window. Held-
+out observations are processed sequentially, constructing each
+interval before using its corresponding score to update this
+evaluation state. Sample efficiency is measured by the earliest
+budget required to achieve a prescribed MSE reduction or R2
+increase, counting individual controller evaluations for single-
+robot experiments and batches of compatible evaluations for
+multi-robot experiments.
+V. RESULTS AND DISCUSSION
+We assess how effectively CERES improves performance
+prediction under limited controller evaluation budgets. We
+first examine sequential single-robot adaptation, where each
+observation requires one closed-loop evaluation, followed
+by heterogeneous multi-robot experiments involving platform
+compatibility and parallel execution. We also examine how
+uncertainty regularization affects sampling decisions and how
+estimated uncertainty relates to observed prediction errors.
+Table III presents representative task prompts used in the ex-
+periments, including their control objectives and performance
+priorities.
+TABLE III: Illustrative structured task prompt
+Component
+Prompt content
+Instruction
+Generate MPC cost weights for the specified
+target-reaching task and performance priorities.
+Task dimensions
+State dimension n = 3; input dimension m = 1.
+Time parameters
+Time step ∆t = 0.05; MPC horizon H = 10;
+evaluation horizon NI = 40.
+Bounds and target
+Input bound umax = 2; region radius r = 5; target
+tolerance ϵgoal = 0.05.
+Performance
+priorities
+Objective completeness: 2; arrival time: 1.5; control
+effort: 0.5; control smoothness: 0.3.
+Required response
+A single JSON object: {"w":[w1, . . . , w7]}, with
+seven finite nonnegative MPC cost weights.
+The initial predictor shared across all methods achieves a
+held-out MSE of 0.0642 and R2 = 0.1255. In the tables,
+bold entries indicate the lowest MSE, highest R2, or fewest
+evaluations or rounds, including ties at the displayed precision.
+N/R indicates that an improvement target was not reached
+within the reported evaluation budget.
+A. Single Robot Prediction Performance and Efficiency
+For objectives (i) and (iii), we assess held-out prediction
+accuracy and evaluation efficiency, complementing the regret
+analysis in Theorem 1. At least one CERES configuration
+attains the lowest MSE and highest R2 at every budget in
+
+
+14
+Table IV. At 50 evaluations, all three tie at an MSE of 0.0582
+to the displayed precision; λh = 0.1 gives the highest R2
+(0.2070). At 100 evaluations, λh = 0.5 leads both metrics
+(MSE 0.0579, R2 = 0.2111). At 400, λh = 0.1 gives an MSE
+of 0.0578 and R2 = 0.2130, 10.0% lower MSE and 69.7%
+higher R2 than the offline predictor.
+TABLE IV: Single-robot prediction performance at fixed evaluation budgets.
+Cλ denotes CERES with λh = λ.
+Eval.
+Method
+MSE
+R2
+Cov.
+0
+Offline
+0.0642
+0.1255
+–
+50
+RS
+0.0590
+0.1966
+0.7875
+KCDS
+0.0584
+0.2041
+0.7900
+LCUS
+0.0587
+0.1997
+0.7900
+C0
+0.0582
+0.2069
+0.7925
+C0.1
+0.0582
+0.2070
+0.7900
+C0.5
+0.0582
+0.2067
+0.7900
+100
+RS
+0.0595
+0.1893
+0.7950
+KCDS
+0.0580
+0.2092
+0.7875
+LCUS
+0.0586
+0.2015
+0.7975
+C0
+0.0581
+0.2090
+0.7925
+C0.1
+0.0580
+0.2101
+0.7975
+C0.5
+0.0579
+0.2111
+0.8050
+150
+RS
+0.0594
+0.1901
+0.7900
+KCDS
+0.0582
+0.2073
+0.7950
+LCUS
+0.0586
+0.2021
+0.7925
+C0
+0.0579
+0.2105
+0.7950
+C0.1
+0.0579
+0.2115
+0.8025
+C0.5
+0.0579
+0.2109
+0.8075
+Eval.
+Method
+MSE
+R2
+Cov.
+0
+Offline
+0.0642
+0.1255
+–
+200
+RS
+0.0594
+0.1909
+0.8000
+KCDS
+0.0584
+0.2043
+0.7900
+LCUS
+0.0593
+0.1916
+0.7900
+C0
+0.0590
+0.1956
+0.7925
+C0.1
+0.0580
+0.2104
+0.7950
+C0.5
+0.0581
+0.2083
+0.7900
+300
+RS
+0.0593
+0.1921
+0.8000
+KCDS
+0.0582
+0.2077
+0.8000
+LCUS
+0.0592
+0.1933
+0.8000
+C0
+0.0581
+0.2080
+0.7975
+C0.1
+0.0580
+0.2103
+0.8000
+C0.5
+0.0579
+0.2110
+0.7950
+400
+RS
+0.0591
+0.1954
+0.7900
+KCDS
+0.0585
+0.2036
+0.8050
+LCUS
+0.0592
+0.1932
+0.8050
+C0
+0.0580
+0.2093
+0.7975
+C0.1
+0.0578
+0.2130
+0.7925
+C0.5
+0.0581
+0.2085
+0.7975
+Table V(a) presents the number of individual controller
+evaluations required to first attain a prescribed prediction
+improvement. All three CERES configurations reach a 9%
+MSE reduction after 44 evaluations, compared with 51 for
+KCDS and 126 for LCUS. This represents 13.7% fewer
+evaluations than KCDS and 65.1% fewer than LCUS. RS
+does not reach this target within the reported evaluations. A
+60% relative increase in R2 is achieved after 39 evaluations
+by CERES, 43 by KCDS, and 55 by LCUS, while RS again
+does not reach the target. CERES therefore achieves the best
+evaluation efficiency among the compared sampling strategies
+for both prediction improvement targets, requiring the fewest
+closed-loop controller evaluations.
+The identical threshold counts for the three CERES config-
+urations show the substantial contribution of feature excitation
+during initial adaptation. The effect of uncertainty regulariza-
+tion becomes visible at later budgets. At 200 evaluations, for
+example, λh = 0.1 gives an MSE of 0.0580 and R2 = 0.2104,
+whereas excitation only acquisition gives 0.0590 and 0.1956.
+This comparison demonstrates the additional value of local
+residual information when selecting among prompts that con-
+tribute feature excitation.
+TABLE V: Evaluations and rounds required to attain prescribed prediction
+improvements. Cλ denotes CERES with λh = λ.
+(a) Single-robot evaluations
+MSE reduction
+R2 increase
+Method 7% 8%
+9%
+40% 50% 60%
+RS
+32
+41
+N/R
+28
+33
+N/R
+KCDS
+32
+38
+51
+27
+33
+43
+LCUS
+32
+41
+126
+27
+33
+55
+C0
+30
+35
+44
+27
+31
+39
+C0.1
+30
+35
+44
+27
+31
+39
+C0.5
+30
+35
+44
+27
+31
+39
+(b) Multi-robot rounds
+MSE reduction
+R2 increase
+Method 5% 7%
+9%
+50% 60% 65%
+RS
+6
+14
+187
+15
+155
+N/R
+KCDS
+5
+7
+18
+7
+15
+20
+LCUS
+5
+7
+N/R
+7
+13
+N/R
+C0
+5
+7
+11
+7
+9
+14
+C0.1
+5
+7
+10
+7
+9
+17
+C0.5
+5
+6
+9
+7
+8
+10
+B. Heterogeneous Multi-Robot Online Adaptation
+Table VI reports prediction accuracy at selected batch
+rounds, and Fig. 6 shows its evolution over 200 rounds. The
+dashed lines indicate the offline predictor.
+The largest improvements occur early in adaptation. After
+10 rounds, CERES with λh = 0.5 achieves an MSE of 0.0582
+and R2 = 0.2075, compared with (0.0601, 0.1812) for RS,
+(0.0588, 0.1990) for KCDS, and (0.0588, 0.1995) for LCUS.
+Relative to the offline predictor, this corresponds to an MSE
+reduction exceeding 9% and a relative increase in R2 of
+approximately 65.3%. The λh = 0 and 0.1 configurations also
+improve rapidly, reaching MSE values of 0.0585 and 0.0583.
+CERES maintains prediction accuracy near the levels at-
+tained during these early rounds. The λh = 0.1 reaches
+(0.0579, 0.2108) at round 20, while λh
+=
+0.5 attains
+(0.0579, 0.2105) at round 100. At every round in Table VI, one
+CERES configuration achieves the lowest MSE and the highest
+R2. The changing order of the CERES configurations shows
+that the benefit of uncertainty regularization depends on the
+stage of adaptation. Positive regularization provides additional
+gains over excitation-only sampling at several reported rounds
+while preserving its strong initial prediction improvement.
+TABLE VI: Prediction performance during heterogeneous multi-robot adap-
+tation. Cλ denotes CERES with λh = λ.
+Round
+Method
+MSE
+R2
+Cov.
+0
+Offline
+0.0642
+0.1255
+–
+5
+RS
+0.0611
+0.1675
+0.7925
+KCDS
+0.0610
+0.1684
+0.7925
+LCUS
+0.0608
+0.1715
+0.7925
+C0
+0.0609
+0.1700
+0.7950
+C0.1
+0.0610
+0.1695
+0.7950
+C0.5
+0.0607
+0.1725
+0.7950
+10
+RS
+0.0601
+0.1812
+0.8000
+KCDS
+0.0588
+0.1990
+0.7950
+LCUS
+0.0588
+0.1995
+0.7950
+C0
+0.0585
+0.2032
+0.7875
+C0.1
+0.0583
+0.2053
+0.7900
+C0.5
+0.0582
+0.2075
+0.7900
+20
+RS
+0.0597
+0.1864
+0.7925
+KCDS
+0.0580
+0.2092
+0.8025
+LCUS
+0.0586
+0.2016
+0.7950
+C0
+0.0581
+0.2082
+0.7900
+C0.1
+0.0579
+0.2108
+0.8000
+C0.5
+0.0582
+0.2066
+0.7975
+Round
+Method
+MSE
+R2
+Cov.
+0
+Offline
+0.0642
+0.1255
+–
+60
+RS
+0.0595
+0.1895
+0.8025
+KCDS
+0.0584
+0.2045
+0.8000
+LCUS
+0.0589
+0.1976
+0.8025
+C0
+0.0581
+0.2085
+0.7900
+C0.1
+0.0579
+0.2105
+0.7950
+C0.5
+0.0582
+0.2073
+0.8000
+100
+RS
+0.0591
+0.1945
+0.8025
+KCDS
+0.0586
+0.2017
+0.8050
+LCUS
+0.0589
+0.1974
+0.8050
+C0
+0.0581
+0.2090
+0.8025
+C0.1
+0.0585
+0.2031
+0.7950
+C0.5
+0.0579
+0.2105
+0.8075
+200
+RS
+0.0592
+0.1928
+0.8075
+KCDS
+0.0587
+0.2006
+0.8100
+LCUS
+0.0592
+0.1940
+0.8100
+C0
+0.0586
+0.2015
+0.8050
+C0.1
+0.0581
+0.2080
+0.8050
+C0.5
+0.0585
+0.2032
+0.8050
+0
+100
+200
+0.058
+0.060
+0.062
+0.064
+Multi-robot round
+MSE
+0
+100
+200
+0.14
+0.16
+0.18
+0.20
+Multi-robot round
+R2
+RS
+KCDS
+LCUS
+Offline
+CERES, λh =0
+CERES, λh =0.1
+CERES, λh =0.5
+Fig. 6: Prediction accuracy evaluated on held-out set during multi-robot
+adaptation: MSE (left) and R2 (right).
+The threshold comparisons in Table V(b) and Fig. 7 quantify
+the advantage during early adaptation. Each figure marker
+identifies the first round attaining the corresponding improve-
+ment target; targets not reached within the plotted horizon have
+no marker. CERES reaches a 9% MSE reduction in 11, 10,
+and 9 rounds for λh = 0, 0.1, and 0.5, respectively. KCDS
+requires 18 rounds and RS requires 187, while LCUS does
+not attain this threshold within the plotted horizon. CERES
+
+
+15
+with λh = 0.5 therefore reduces the required rounds by 50%
+relative to KCDS and 95.2% relative to RS. The reduction
+from 11 rounds for excitation only acquisition to 9 rounds
+with λh = 0.5 also shows the contribution of uncertainty
+regularization to early prediction improvement.
+A 60% relative increase in R2 is attained in 8 rounds by
+CERES with λh = 0.5, and in 9 rounds by the other two
+CERES configurations. LCUS, KCDS, and RS require 13,
+15, and 155 rounds, respectively, as shown in Fig. 7. CERES
+with λh = 0.5 requires the fewest evaluation rounds among
+the compared strategies for both prediction improvement tar-
+gets. Together with the single robot results, these findings
+demonstrate the evaluation efficiency of CERES under both
+sequential and heterogeneous batch evaluation.
+6
+8
+0
+50
+100
+150
+MSE reduction (%)
+20
+40
+60
+0
+50
+100
+150
+R2 increase (%)
+Multi-robot rounds
+RS
+KCDS
+LCUS
+CERES, λh =0
+CERES, λh =0.1
+CERES, λh =0.5
+Fig. 7: Multi-robot rounds required to attain relative MSE reductions (left)
+and R2 increases (right).
+C. Empirical Coverage on Held-Out Evaluation Set
+Complementing
+the
+temporal
+calibration
+analysis
+in
+Lemma 1, we assess coverage using the sequential held-out
+evaluation procedure in Section IV-D. The coverage values in
+Tables IV and VI remain close to the target 1−α = 0.8. They
+range from 0.7875 to 0.8075 in the single robot experiment
+and from 0.7875 to 0.8100 in the multi-robot experiment,
+giving a maximum deviation of 1.25% points from the tar-
+get. Coverage is comparable across the sampling strategies
+despite their differences in prediction accuracy and threshold
+achievement. CERES consequently combines the prediction
+improvements reported above with empirical coverage close
+to the prescribed rate in both settings.
+D. Excitation Uncertainty Tradeoff in Prompt Sampling
+For objective (iii), we examine the excitation and uncer-
+tainty tradeoff established in Theorem 2. Figure 8 evaluates
+the excitation uncertainty tradeoff for λh between 0 and
+0.75. Excitation loss and uncertainty reduction are measured
+relative to maximum excitation selection using the normalized
+sampling scores. In the left panel, each point represents one
+round, and diamonds mark the medians of the two coordinates.
+The right panel shows the median trends, with error bars
+spanning the 25th–75th percentiles across rounds. Increasing
+λh produces a greater median reduction in estimated local
+uncertainty and a greater median excitation loss. The variation
+across rounds reflects the changing prompt set and online
+estimates used for sampling. Thus, the penalty provides a
+systematic means of adjusting which informative prompts are
+prioritized for evaluation.
+Figure 9 examines the corresponding tradeoff under batch
+selection by comparing CERES and excitation only batches
+0.0
+0.2
+0.4
+0.0
+0.2
+0.4
+0.6
+0.8
+Excitation loss Δg
+t
+Uncertainty reduction Δh
+t
+0.00
+0.25
+0.50
+0.75
+0.0
+0.1
+0.2
+0.3
+0.4
+Regularization λh
+Normalized score change
+λh = 0
+λh = 0.05
+λh = 0.1
+λh = 0.25
+λh = 0.5
+λh = 0.75
+Excitation loss Δg
+Uncertainty reduction Δh
+Fig. 8: Excitation and uncertainty tradeoff: individual rounds (left) and median
+trends (right).
+formed using the same predictor, Gram matrix, candidate
+prompt set, and local uncertainty estimates. The left panel
+compares batch means of the unnormalized scores hdir
+b . The
+diagonal indicates equal means, and diamonds mark the medi-
+ans of the two coordinates across rounds. Both batch sampling
+methods satisfy identical robot capacity constraints and have
+equal cardinality. The CERES batches have mean estimated
+uncertainty at or below that of the excitation-only batches.
+Larger values of λh produce larger reductions, implying the
+penalty changes the sampled prompts even when all quantities
+available for ranking are held fixed.
+For each paired comparison, ∆gb and ∆hb are the dif-
+ferences in mean normalized excitation and uncertainty, re-
+spectively, obtained by subtracting the CERES batch mean
+from the excitation-only batch mean. Both batches use the
+same online state and normalization. The right panel shows
+the sampling margin sb(λh) := λh∆hb −∆gb, with the
+dashed line marking zero. No violations of the nonnegative
+margin condition are reported among the 800 comparisons.
+The observed excitation loss is therefore accompanied by the
+corresponding reduction in estimated uncertainty prescribed
+by the sampling criterion.
+The prediction and sampling results together explain the role
+of uncertainty regularization within CERES. Feature excitation
+promotes evaluation along poorly represented feature direc-
+tions, while the local statistic accounts for residual variation
+after bias compensation. Their combination supports earlier
+prediction improvement and changes prompt sampling in the
+intended direction as the uncertainty weight increases.
+−2.0
+−1.0
+0.0
+−2.0
+−1.5
+−1.0
+−0.5
+0.0
+0.1 0.25 0.5 0.75
+0.0
+0.1
+0.2
+0.3
+Mean estimated h dir
+b
+CERES with λh =0
+Mean estimated h dir
+b
+CERES
+Uncertainty penalty
+λh
+Sampling margin sb(λh)
+Below equality: lower uncertainty
+Inequality violations: 0/800
+sb =0
+λh =0.1
+λh =0.25
+λh =0.5
+λh =0.75
+Equality: hC
+b =hg
+b
+Median
+Fig. 9: Paired batch comparisons of estimated uncertainty (left) and sampling
+margins sb(λh) (right).
+E. Local Uncertainty and Observed Prediction Error
+For objective (ii), we examine whether the local uncertainty
+statistic supported by Lemma 4 and Proposition 1 identifies
+
+
+16
+queried prompts with smaller prediction errors. Figure 10
+orders each method’s evaluated prompts by increasing uncer-
+tainty recorded at sampling time. At each sample fraction, the
+curve reports the mean absolute pre-update prediction residual
+among the prompts with the lowest uncertainty scores. The
+curves therefore evaluate the relationship between uncertainty
+and observed error along the prompt sequences acquired by
+the respective methods. The legend reports the area under each
+curve over sample fractions [0.1, 1], divided by the interval
+length 0.9.
+CERES with λh = 0.5 achieves the lowest area under the
+curve, 0.120, compared with 0.129 for maximum excitation
+sampling, 0.128 for RS, 0.147 for KCDS, and 0.127 for LCUS.
+This corresponds to a 6.98% reduction relative to maximum
+excitation sampling. Its advantage is most pronounced among
+the smallest sample fractions, where the prompts assigned the
+lowest uncertainty exhibit smaller observed prediction errors.
+As the fraction increases, the curves become closer and their
+ordering changes. The integrated comparison favors CERES
+with λh = 0.5 over the plotted range of fractions.
+This result complements the paired sampling comparison.
+Uncertainty regularization favors batches with lower estimated
+local uncertainty, and the resulting uncertainty rankings iden-
+tify subsets with lower observed prediction error. Combined
+with the evaluation counts and held-out set accuracy mea-
+surements, the results support the use of CERES to allocate
+costly controller evaluations while improving the assessment
+of unevaluated prompts.
+0.2
+0.4
+0.6
+0.8
+1.0
+0.08
+0.10
+0.12
+0.14
+Sample retention fraction
+Mean absolute prediction residual
+CERES (λh =0.5) (AURC=0.120)
+CERES (λh =0) (AURC=0.129)
+RS (AURC=0.128)
+KCDS (AURC=0.147)
+LCUS (AURC=0.127)
+Fig. 10: Selective prediction risk on each method’s sampled prompts.
+VI. CONCLUSION
+This work presented CERES for improving the prediction
+of LLM-guided MPC performance under a limited closed-
+loop evaluation budget. CERES integrates online least squares
+adaptation and temporal calibration with prompt sampling that
+balances feature excitation and bias-compensated local uncer-
+tainty. Our analysis identifies conditions for a tighter expected
+static prediction regret bound and establishes local coverage,
+conditional differential entropy, and sequential feature cov-
+erage bounds. Experiments demonstrate earlier achievement
+of prescribed prediction accuracy targets than the compared
+baselines in both single-robot and heterogeneous multi-robot
+settings, with held-out coverage near the nominal level.
+APPENDIX
+1) Performance Score Details: For task I, consider
+trajectories X = (x0, . . . , xNI) and U = (u0, . . . , uNI−1),
+with NI ≥1. The four components of Eq. (2) are objective
+completeness, arrival time, control effort, and control smooth-
+ness and each lies in [0, 1].
+The minimum target violation along the trajectory is de-
+fined as ms(X; I) = min0≤k≤NI ϕT,I(xk), and the objective
+completeness score is Sobj(X, U; I) =
+1
+1+m+(X;I)/DI , where
+m+(X; I) = max{ms(X; I), 0} and DI > 0 has the same
+units as ϕT,I. The score equals one when the target is reached
+and decreases with the smallest positive violation.
+The first target entry index is khit = min{k : ϕT,I(xk) ≤0}
+if the target is reached, and khit = NI otherwise. The arrival
+time score is Stime(X, U; I) = 1−(khit/NI)2, assigning larger
+values to earlier arrival and zero to failures.
+For input dimension m and bound ∥uk∥∞≤um. The
+effort and smoothness scores are eu(U; I) =
+PNI −1
+k=0
+∥uk∥2
+2
+NImu2m
+and
+e∆u(U; I) =
+PNI −1
+k=1
+∥uk−uk−1∥2
+2
+NI(∆uref)2
+with ∆uref = 0.25um. Their
+scores are Seff = 1 −Π[0,1](eu) and Ssmth = 1 −Π[0,1](e∆u).
+The effort denominator corresponds to maximum input mag-
+nitude in every dimension throughout the horizon. Eq. (2)
+combines these components using the preference weights ρ.
+2) Structured Prompt Design: The task descriptors in
+Section IV-A2 are defined below. The output specification fixes
+the parsing interface used throughout controller evaluation.
+Task Characteristic Descriptors. The normalized initial dis-
+tance is dnorm
+0
+= ∥x0 −xtar∥2/r. With processed linear
+drift matrix A and constant input map G0, the linear drift
+descriptor is ϱlin = maxi |λi(I+∆tA)|, and the nominal input
+gain is gctrl = ∥G0∥2. The nonlinear dynamics descriptor is
+ηnl = Pdf
+q=2 ∥C(q)∥Frq−1+umax
+PdG
+q=1 ∥D(q)∥Frq−1, where
+∥· ∥F is the square root of the sum of squared array entries,
+including all three indices of D(q). This quantity describes
+nonlinear magnitude and is not a Lipschitz or Jacobian bound.
+Finally, rreach = ∥x0 −xtar∥2/(NI∆t umaxgctrl) compares
+target displacement with the evaluation time, admissible input
+magnitude, and nominal input gain.
+Output Specification. The prompt combines the system in-
+struction, task descriptor, and preference profile. The response
+must be a single JSON object containing only the key w,
+with seven finite nonnegative weights in the order specified
+in Section IV-A3. Additional keys or text are invalid.
+3) Proof of Lemma 1: For the projected experts in
+Section II-A2, nonexpansiveness of projection onto [0, 1] and
+the unit bound on the pinball-loss subgradients give
+P
+t∈T E
+h
+ℓα(α(j)
+t ; βt) −ℓα(α⋆
+t ; βt)
+i
+≤1+2V α
+T
+2γj
++ γj|T |
+2
+.
+Combining this projected expert bound with the DtACI aggre-
+gation argument and the density based loss comparison in [24,
+Sec. 3.1 and Prop. 5] yields Eq. (10) under the stated gain grid
+and parameter conditions.
+By conditional independence of the DtACI expert sampling,
+the oracle condition, and the Lipschitz coverage map, we
+obtain, for each t ∈T ,
+|P(Y LLM
+t
+∈bCt(αt)) −(1 −α)|
+= |E[ccov
+t
+(αt; Ht−1) −ccov
+t
+(α⋆
+t ; Ht−1)]|
+≤Lcov E[|αt −α⋆
+t |].
+(45)
+By Cauchy-Schwarz inequalities and Eq. (10), summing
+
+
+17
+Eq. (45) gives P
+t∈T |P(Y LLM
+t
+∈
+bCt(αt)) −(1 −α) ≤
+Lcov
+p
+|T | P
+t∈T E[(αt −α⋆
+t )2] ≤|T |Lcov
+q
+2BT
+pβ
+= |T |εT .
+This proves Eq. (11) by taking complements.
+4) Proof of Theorem 1: The standard projected online
+gradient inequality [17, Sec. 3.1], applied with constant learn-
+ing rate η and comparator ω⋆∈Ω, gives
+RegretT ≤R2
+Ω
+2η + η
+2
+PT
+t=1 ∥∇ωℓt(bωt)∥2
+2
+≤R2
+Ω
+2η + 2ηL2
+Φ
+PT
+t=1 ξ2
+t .
+(46)
+where the second inequality uses ∇ωℓt(bωt) = −2Φtξt and
+∥Φt∥2 ≤LΦ. The uniform bound in Eq. (12) and the calibrated
+bound in Eq. (14) together give PT
+t=1 E[ξ2
+t ] ≤TM 2
+ξ ϑT by
+Eq. (15). Taking expectations in Eq. (46) yields Eq. (16). For
+RΩ> 0, setting η = RΩ/(2LΦMξ
+√
+T) gives Eq. (17).
+5) Proof of Lemma 2: For i ∈Nt(p), the decompo-
+sition is ζi,t = bt(pi) + εi, where εi = Y LLM
+i
+−mΦ(pi).
+The Lipschitz gradient assumption gives bt(pi) = bt(p) +
+∇¯Φbt(p)⊤di(p) + ri,t(p), with |ri,t(p)| ≤Lb∥di(p)∥2
+2/2. By
+the reverse triangle inequality and ∥di(p)∥2 ≤ρt(p), we have
+udir
+i,t (p) −|εi|
+ ≤|bt(p)−bbt(p)|+ρt(p)∥∇¯Φbt(p)−bβt(p)∥2+
+Lb
+2 ρt(p)2 ≤εreg,t(p) + Lb
+2 ρt(p)2 = δdir
+t (p), where the last
+inequality uses Eq. (28) and the claimed bound therefore holds
+for all i ∈Nt(p).
+6) Proof of Lemma 3: Under the indexing in Assump-
+tion 2, Rt contains the first N0 + t −1 observations. Settin
+A = log(2N 3
+pool/δconf) and κn =
+p
+A/(2n) gives
+f εstat(n) = κn + 1/n.
+(47)
+The noise stationarity makes qp = q⋆
+ε,t(p; τ) independent of t.
+Distance prefixes and probability bounds. For each p ∈P,
+order the pool by distance from ¯Φ(p), resolving ties by the
+fixed prompt ordering. Let B be a nonempty prefix and
+ρB(p) = maxp′∈B ∥¯Φ(p′) −¯Φ(p)∥2. Each realized neighbor-
+hood consists of the evaluated members of one such prefix.
+Fix n ∈{1, . . . , |B|} satisfying εstat(n) ≤rq, and set
+z± = qp ± [LqρB(p) + εstat(n)]. For every p′ ∈B, quantile
+smoothness gives |qp′ −qp| ≤LqρB(p). Integrating the
+density lower bound within εstat(n) of qp′ and using CDF
+monotonicity yields
+F ε
+p′(z−) ≤1 −τ −f εstat(n),
+F ε
+p′(z+) ≥1 −τ + f εstat(n),
+(48)
+where the density assumption also ensures F ε
+p′(qp′) = 1 −τ.
+Concentration under adaptive selection.
+Define
+χi(B)
+=
+1{pi ∈B}, Nj(B) = Pj
+i=1 χi(B), and
+Sj(z) = Pj
+i=1 χi(B)
+
+1{|εi| ≤z} −F ε
+pi(z)
+
+.
+Conditional on Fi−1 and pi, each increment has mean zero
+by Eq. (20) and range length χi(B). Conditional Hoeffding’s
+lemma, followed by averaging over prompt selection, therefore
+makes Mj(z, λ) = exp{λSj(z) −λ2Nj(B)/8} a nonnegative
+Fj-supermartingale with M0 = 1. When Nj(B) = n and
+Sj(z−) ≥nκn, the choice λ = 4κn gives log Mj(z−, λ) ≥
+2nκ2
+n = A. Ville’s inequality and the analogous choice λ =
+−4κn at z+ imply P
+ ∃j : Nj(B) = n, Sj(z−) ≥nκn
+
+≤
+e−A and P
+ ∃j : Nj(B) = n, Sj(z+) ≤−nκn
+
+≤e−A.
+Quantile inversion and uniform control. At Nj(B) = n, let
+bFj,B and qemp
+j,B
+be the empirical CDF and (1 −τ)-quantile
+of the selected noise magnitudes in B. The rank ⌈n(1 −τ)⌉
+convention gives qemp
+j,B < z−⇒bFj,B(z−) ≥1 −τ −1/n and
+qemp
+j,B > z+ ⇒bFj,B(z+) ≤1 −τ + 1/n. These implications
+also hold for linear interpolation at rank 1 + (n −1)(1 −τ);
+the 1/n allowance covers adjacent order statistics. Since
+Sj(z)/n =
+bFj,B(z) −n−1 Pj
+i=1 χi(B)F ε
+pi(z), Eqs. (47)
+and (48) give qemp
+j,B
+< z−
+=⇒
+Sj(z−) ≥nκn and
+qemp
+j,B
+> z+
+=⇒
+Sj(z+) ≤−nκn. Thus, for each fixed
+(p, B, n), the probability of a quantile outside [z−, z+] at
+any such evaluation index is at most 2e−A. There are at
+most Npool choices each of p, its prefix B, and the positive
+count n, because prompts are evaluated at most once. A
+union bound gives an event Econf of probability at least
+1 −2N 3
+poole−A = 1 −δconf on which all these bounds hold.
+For any admissible round t and p ∈Ct, choose B ending
+at the Kt-th nearest prompt in Rt. Its evaluated members are
+exactly Nt(p), so NN0+t−1(B) = Kt, ρB(p) = ρt(p), and
+qemp
+N0+t−1,B = qemp
+ε,t (p; τ). The bound for (p, B, Kt) establishes
+Eq. (30) simultaneously for all candidates and rounds with
+Kt ≥1 and εstat(Kt) ≤rq.
+7) Proof of Lemma 4: Given p, t satisfying the lemma
+and consider Econf. Lemma 2 bounds each score perturbation
+by δdir
+t (p). The same bound applies to corresponding order
+statistics and their empirical quantiles. Combining it with
+Lemma 3 gives |bqdir
+t (p; τ) −q⋆
+ε,t(p; τ)| ≤δdir
+t (p) + Lqρt(p) +
+εstat(Kt). Projection onto [0, 1] cannot increase the distance to
+mΦ(p) ∈[0, 1]. Thus Eq. (28) and Eq. (25) imply | bmdir
+t (p) −
+mΦ(p)| ≤|bbt(p) −bt(p)| ≤εreg,t(p). Using Eq. (31),
+whenever |εt(p)| ≤q⋆
+ε,t(p; τ)−∆dir
+t (p), the triangle inequality
+gives |Y LLM
+t
+(p) −bmdir
+t (p)| ≤|εt(p)| + εreg,t(p) ≤bqdir
+t (p; τ).
+Since Y LLM
+t
+(p) ∈[0, 1], intersection with [0, 1] preserves this
+inclusion in bCdir
+t (p; τ). Consequently, Assumption 4 yields
+P(Y LLM
+t
+(p)
+∈
+bCdir
+t (p; τ)
+|
+Ht−1)
+≥
+F ε
+t,p(q⋆
+ε,t(p; τ) −
+∆dir
+t (p)) ≥1−τ −c∆dir
+t (p) = 1−τ −εdir
+t (p), where the last
+step uses the oracle quantile and εdir
+t (p) = c∆dir
+t (p).
+8) Proof of Proposition 1: For fixed p, t satisfying the
+proposition, denote Y = Y LLM
+t
+(p), C = bCdir
+t (p; τ), and V =
+V dir
+t
+(p). Let E = 1{Y ∈C} and π = P(E = 1 | Ht−1). On
+Econf, Lemma 4 and Eq. (32) give 1 −π ≤¯ηdir. The bound
+is immediate for H(Y | Ht−1) = −∞. For V = 1, it follows
+from H(Y | Ht−1) ≤0 and hb(¯ηdir) ≥0. Consider finite
+conditional entropy and 0 < V < 1.
+Given Ht−1, the interval is fixed and E is determined
+by Y . Comparison with the uniform density on C gives
+H(Y | Ht−1, E = 1) ≤log V by nonnegativity of Kullback-
+Leibler divergence. The same argument on the complement
+gives H(Y
+| Ht−1, E = 0) ≤log(1 −V ). The entropy
+chain rule therefore yields H(Y | Ht−1) = hb(π) + πH(Y |
+Ht−1, E = 1) + (1 −π)H(Y | Ht−1, E = 0) ≤hb(π) +
+π log V + (1 −π) log(1 −V ) ≤hb(1 −π) + π log V . Zero
+probability events contribute zero, with 0 log 0 = 0. The last
+inequality uses log(1 −V ) ≤0 and symmetry of hb. For
+ψ(u) = hb(u) + (1 −u) log V , ψ′(u) = log((1 −u)/u) −
+log V > 0 on (0, 1/2); continuity at zero extends monotonicity
+to [0, 1/2). Applying 1−π ≤¯ηdir < 1/2 and hdir
+t (p) = log V
+proves Eq. (33).
+
+
+18
+9) Proof of Theorem 2: Optimality in Eq. (36) gives
+∆gt
+≤
+λh∆ht. Since pg
+t
+maximizes excitation and the
+normalized uncertainty scores lie in [0, 1], we obtain 0 ≤
+∆gt ≤λh∆ht ≤λh. Hence ∆ht ≥0, which implies
+hdir
+t (pC
+t ) ≤hdir
+t (pg
+t ), including constant uncertainty scores.
+If the excitation scores are not identical across Ct, then
+egt(pg
+t ) = 1. The normalization and ∆gt ≤λh give gt(pC
+t ) ≥
+(1 −λh)mt + λhgm
+t ≥(1 −λh)mt. If all prompts in Ct have
+the same excitation score, then gt(pC
+t ) = mt, and the bound
+also holds.
+Since Σ−1
+t+1 ⪯Σ−1
+t
+and Ct+1 ⊆Ct, we have mt+1 ≤mt.
+Consequently, (1 −λh)TmT +1 ≤(1 −λh) PT
+t=1 mt ≤
+PT
+t=1 gt(pC
+t ). The assumptions give 0 ≤gt(pC
+t ) ≤G. Using
+x ≤(1 + G) log(1 + x) for x ∈[0, G] and the matrix deter-
+minant lemma yields PT
+t=1 gt(pC
+t ) ≤(1 + G) log det ΣT +1
+det Σ1
+≤
+(1 + G)(dϕ + 1) log(1 + TG/(dϕ + 1)). The final inequal-
+ity follows from the arithmetic geometric mean inequality
+applied to the eigenvalues of Σ−1/2
+1
+ΣT +1Σ−1/2
+1
+. Their sum
+is at most dϕ + 1 + TG, since each evaluation contributes
+Φ(pC
+t )⊤Σ−1
+1 Φ(pC
+t ) ≤G to the trace. Combining the last two
+inequalities proves Eq. (40).
+10) Proof of Corollary 1: For p, t satisfying the corollary,
+Appendix 7 establishes, on Econf, | bmdir
+t (p) −mΦ(p)| ≤
+εreg,t(p) and the quantile error bound |bqdir
+t (p; τ)−q⋆
+ε,t(p; τ)| ≤
+δdir
+t (p) + Lqρt(p) + εstat(Kt). The width of [m −q, m + q] ∩
+[0, 1] is min{1, m + q} −max{0, m −q} for m ∈[0, 1] and
+q ≥0. Since both endpoint operations are 1-Lipschitz, these
+bounds and Eq. (31) imply |V dir
+t
+(p) −V ⋆
+ε,t(p)| ≤2∆dir
+t (p).
+For positive widths x, y, the mean value theorem gives
+| log x −log y| ≤|x −y|/ min{x, y}. Applying this inequality
+to the two widths proves Eq. (41). Applying that estimate at
+pC
+t and pg
+t to the ordering in Eq. (39) gives Eq. (42).
+REFERENCES
+[1] R. Firoozi et al., “Foundation models in robotics: Applications, chal-
+lenges, and the future,” Int. J. Robot. Res., vol. 44, no. 5, pp. 701–739,
+2025.
+[2] X. Yao et al., “Bridging language and action: A survey of language-
+conditioned robot manipulation,” Int. J. Robot. Res., 2026, onlineFirst.
+[3] S. Bai et al., “Embodied robot manipulation in the era of founda-
+tion models: Planning and learning perspectives,” IEEE Trans. Robot.,
+vol. 42, pp. 3924–3943, 2026.
+[4] I. Catalano et al., “3-D scene graphs in robotics: A unified representation
+bridging geometry, semantics, and action,” IEEE Trans. Robot., vol. 42,
+pp. 3904–3923, 2026.
+[5] W. Yu et al., “Language to rewards for robotic skill synthesis,” in CoRL,
+ser. Proc. Mach. Learn. Res., vol. 229, 2023, pp. 374–404.
+[6] Y. J. Ma et al., “Eureka: Human-level reward design via coding large
+language models,” in ICLR, vol. 2024, 2024, pp. 26 516–26 560.
+[7] N. Turcato, M. Iovino, A. Synodinos, A. Dalla Libera, R. Carli, and
+P. Falco, “Towards autonomous reinforcement learning for real-world
+robotic manipulation with large language models,” IEEE Robot. Autom.
+Lett., vol. 10, no. 9, pp. 8850–8857, 2025.
+[8] W. Guo, Z. Kingston, and L. E. Kavraki, “CaStL: Constraints as
+specifications through LLM translation for long-horizon task and motion
+planning,” in IEEE ICRA, 2025, pp. 11 957–11 964.
+[9] Z. Zhou, C. Chen, H. Li, Y. Qiao, and Z. Kan, “From ambiguous
+language to verifiable plans: Integrating formal synthesis and dynamic
+affordance reasoning,” IEEE Trans. Robot., vol. 42, pp. 3429–3448,
+2026.
+[10] A. Marco, P. Hennig, J. Bohg, S. Schaal, and S. Trimpe, “Automatic
+LQR tuning based on Gaussian process global optimization,” in IEEE
+ICRA, 2016, pp. 270–277.
+[11] F. Berkenkamp, A. P. Schoellig, and A. Krause, “Safe controller opti-
+mization for quadrotors with Gaussian processes,” in IEEE ICRA, 2016,
+pp. 491–496.
+[12] S. He, A. von Rohr, D. Baumann, J. Xiang, and S. Trimpe, “Simulation-
+aided policy tuning for black-box robot learning,” IEEE Trans. Robot.,
+vol. 41, pp. 2533–2548, 2025.
+[13] M. A. Hossen, S. Kharade, J. M. O’Kane, B. Schmerl, D. Garlan,
+and P. Jamshidi, “CURE: Simulation-augmented autotuning in robotics,”
+IEEE Trans. Robot., vol. 41, pp. 2825–2842, 2025.
+[14] W. Schellaert, F. Mart´ınez-Plumed, and J. Hern´andez-Orallo, “Analysing
+the predictability of language model performance,” ACM Trans. Intell.
+Syst. Technol., vol. 16, no. 2, pp. 30:1–30:26, 2025.
+[15] B. Ichter et al., “Do as I Can, Not as I Say: Grounding language in
+robotic affordances,” in CoRL, ser. Proc. Mach. Learn. Res., vol. 205,
+2023, pp. 287–318.
+[16] Y. Wu, T. Tian, G. Swamy, and A. Bajcsy, “From foresight to fore-
+thought: VLM-in-the-loop policy steering via latent alignment,” in RSS,
+2025.
+[17] E. Hazan, “Introduction to online convex optimization,” Found. Trends
+Optim., vol. 2, no. 3-4, pp. 157–325, 2016.
+[18] D. A. Cohn, Z. Ghahramani, and M. I. Jordan, “Active learning with
+statistical models,” J. Artif. Intell. Res., vol. 4, pp. 129–145, 1996.
+[19] O. Sener and S. Savarese, “Active learning for convolutional neural
+networks: A core-set approach,” in ICLR, 2018.
+[20] Y. Abbasi-Yadkori, D. P´al, and C. Szepesv´ari, “Improved algorithms for
+linear stochastic bandits,” in NeurIPS, vol. 24, 2011, pp. 2312–2320.
+[21] V. Vovk, A. Gammerman, and G. Shafer, Algorithmic learning in a
+random world.
+Springer, 2005.
+[22] A. N. Angelopoulos and S. Bates, “Conformal prediction: A gentle
+introduction,” Found. Trends Mach. Learn., vol. 16, no. 4, pp. 494–591,
+2023.
+[23] I. Gibbs and E. J. Cand`es, “Adaptive conformal inference under distri-
+bution shift,” in NeurIPS, vol. 34, 2021, pp. 1660–1672.
+[24] I. Gibbs and E. J. Cand`es, “Conformal inference for online prediction
+with arbitrary distribution shifts,” J. Mach. Learn. Res., vol. 25, no. 162,
+pp. 1–36, 2024.
+[25] K. Y. Chee, T. C. Silva, M. A. Hsieh, and G. J. Pappas, “Uncertainty
+quantification and robustification of model-based controllers using con-
+formal prediction,” in L4DC, ser. Proc. Mach. Learn. Res., vol. 242,
+2024, pp. 528–540.
+[26] X. Yu, Y. Zhao, X. Yin, and L. Lindemann, “Signal temporal logic
+control synthesis among uncontrollable dynamic agents with conformal
+prediction,” Automatica, vol. 183, p. 112616, 2026.
+[27] T.-W. Hsu and H. Tsukamoto, “Statistical guarantees in data-driven
+nonlinear control: Conformal robustness for stability and safety,” IEEE
+Control Syst. Lett., vol. 9, pp. 997–1002, 2025.
+[28] S. Wei, M. Ornik, and H. Tsukamoto, “Conformal contraction for robust
+nonlinear control with distribution-free uncertainty quantification,” in
+IEEE CDC, 2025, pp. 3502–3507.
+[29] A. Doula, T. G¨udelh¨ofer, M. M¨uhlh¨auser, and A. S. Guinea, “Confor-
+mal prediction for semantically-aware autonomous perception in urban
+environments,” in CoRL, ser. Proc. Mach. Learn. Res., vol. 270, 2025,
+pp. 2629–2654.
+[30] M. D. Zhao, R. Simmons, H. Admoni, and A. Bajcsy, “Conformalized
+teleoperation: Confidently mapping human inputs to high-dimensional
+robot actions,” in RSS, 2024.
+[31] A. O. Feldman, J. A. Vincent, M. Adang, J. Low, and M. Schwager,
+“Learning robot safety from sparse human feedback using conformal
+prediction,” IEEE Trans. Robot., vol. 42, pp. 2824–2842, 2026.
+[32] A. Z. Ren et al., “Robots that ask for help: Uncertainty alignment for
+large language model planners,” in CoRL, ser. Proc. Mach. Learn. Res.,
+vol. 229, 2023, pp. 661–682.
+[33] J. Yao, X. Zhang, Y. Xia, Z. Wang, A. Roy-Chowdhury, and J. Li,
+“Towards generalizable safety in crowd navigation via conformal uncer-
+tainty handling,” in CoRL, ser. Proc. Mach. Learn. Res., vol. 305, 2025,
+pp. 4206–4225.
+[34] A. H. Correia, F. V. Massoli, C. Louizos, and A. Behboodi, “An
+information theoretic perspective on conformal prediction,” in NeurIPS,
+vol. 37, 2024, pp. 101 000–101 041.
+[35] W. Li and E. Todorov, “Iterative linear quadratic regulator design for
+nonlinear biological movement systems,” in ICINCO, vol. 2, 2004, pp.
+222–229.
+[36] Y. Tassa, T. Erez, and E. Todorov, “Synthesis and stabilization of
+complex behaviors through online trajectory optimization,” in IEEE/RSJ
+IROS, 2012, pp. 4906–4913.
+[37] A. Grattafiori et al., “The Llama 3 herd of models,” arXiv preprint
+arXiv:2407.21783, 2024.
+
+
+19
+[38] Z. Shao et al., “Deepseekmath: Pushing the limits of mathematical
+reasoning in open language models,” arXiv preprint arXiv:2402.03300,
+2024.

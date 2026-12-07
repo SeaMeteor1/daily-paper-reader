@@ -1,0 +1,281 @@
+{
+  "date": "20261128-20261207",
+  "date_label": "2026-11-28 ~ 2026-12-07",
+  "generated_at": "2026-12-07 17:18:42 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.01901v1",
+      "route": "20261128-20261207/2612.01901v1-cuebridge-wam-learning-to-follow-human-demonstrations-from-robot-derived-task-contexts",
+      "title": "CueBridge-WAM: Learning to Follow Human Demonstrations from Robot-Derived Task Contexts",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "利用机器人衍生任务上下文学习跟随人类示范",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2612.02557v1",
+      "route": "20261128-20261207/2612.02557v1-neso-unlocking-robot-use-capability-in-llms-efficiently-via-reinforcement-learning",
+      "title": "Neso: Unlocking Robot-Use Capability in LLMs Efficiently via Reinforcement Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "用强化学习实现闭环机器人操作控制",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2612.05478v1",
+      "route": "20261128-20261207/2612.05478v1-fsc-ppo-multi-agent-reinforcement-learning-on-orca-feasible-velocity-sets-for-safe-navigation",
+      "title": "FSC-PPO: Multi-Agent Reinforcement Learning on ORCA Feasible Velocity Sets for Safe Navigation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向安全协同导航的多智能体强化学习",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2612.05756v1",
+      "route": "20261128-20261207/2612.05756v1-dextachil-rl-task-constrained-human-intervention-for-visuo-tactile-dexterous-reinforcement-learning",
+      "title": "DexTacHIL-RL: Task-Constrained Human Intervention for Visuo-Tactile Dexterous Reinforcement Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向灵巧操作的视触觉人在回路强化学习",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2612.05844v1",
+      "route": "20261128-20261207/2612.05844v1-efficient-online-robotic-reinforcement-learning-with-explicit-manifold-alignment",
+      "title": "Efficient Online Robotic Reinforcement Learning with Explicit Manifold Alignment",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向接触密集操作、带流形对齐的在线强化学习",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2612.06043v1",
+      "route": "20261128-20261207/2612.06043v1-demoprior-learning-a-one-shot-demo-to-action-policy-for-unseen-robot-tasks",
+      "title": "DemoPrior: Learning a One-Shot Demo-to-Action Policy for Unseen Robot Tasks",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "从单条示范视频模仿未见操作任务",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2611.38651v1",
+      "route": "20261128-20261207/2611.38651v1-exechmr-transition-aware-recovery-of-robot-executable-human-motion-with-bidirectional-alignment",
+      "title": "ExecHMR: Transition-Aware Recovery of Robot-Executable Human Motion with Bidirectional Alignment",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "从视频恢复人体动作供人形机器人模仿",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2611.39356v1",
+      "route": "20261128-20261207/2611.39356v1-intent-aware-whole-body-coordination-for-human-humanoid-collaborative-transport",
+      "title": "Intent-Aware Whole-Body Coordination for Human-Humanoid Collaborative Transport",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "基于交互力意图推断的人-人形机器人协作",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2611.39453v1",
+      "route": "20261128-20261207/2611.39453v1-demo2skill-equipping-robo-use-agents-with-dexterous-skills-through-demonstration-and-simulation",
+      "title": "Demo2Skill: Equipping Robo-Use Agents with Dexterous Skills through Demonstration and Simulation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "通过真实到仿真再到真实将人类示范转化为可执行机器人技能",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2611.39475v1",
+      "route": "20261128-20261207/2611.39475v1-logo-look-to-go-via-task-aware-active-perception-for-end-to-end-legged-mobility",
+      "title": "LoGo: Look-to-Go via Task-Aware Active Perception for End-to-End Legged Mobility",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "联合学习主动视觉感知与运动的端到端强化学习",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2611.38804v1",
+      "route": "20261128-20261207/2611.38804v1-progressflip-learning-frame-level-relative-progress-for-long-horizon-tasks-from-human-interventions",
+      "title": "ProgressFlip: Learning Frame-Level Relative Progress for Long-Horizon Tasks from Human Interventions",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "利用人类干预数据学习机器人策略的相对进度奖励",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2611.38930v1",
+      "route": "20261128-20261207/2611.38930v1-bioagent-world-interactive-digital-twins-for-scalable-robot-skill-learning",
+      "title": "BioAgent-World: Interactive Digital Twins for Scalable Robot Skill Learning",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "推断场景几何与物理属性的交互式数字孪生",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2611.39097v1",
+      "route": "20261128-20261207/2611.39097v1-robostep-robot-rewards-benefit-from-tracking-task-progress-step-by-step",
+      "title": "RoboStep: Robot Rewards Benefit from Tracking Task Progress Step by Step",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "为策略学习构建在线机器人奖励",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2611.39249v1",
+      "route": "20261128-20261207/2611.39249v1-unlocking-hidden-skills-of-generalist-robot-policies-by-steering-them-in-the-right-direction",
+      "title": "Unlocking Hidden Skills of Generalist Robot Policies by Steering Them in the Right Direction",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "引导通用机器人策略选择正确的操作方法",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2611.40112v2",
+      "route": "20261128-20261207/2611.40112v2-learning-to-probe-llm-generated-controllers-online-with-conformally-regularized-data-sampling",
+      "title": "Learning to Probe LLM-Generated Controllers Online with Conformally Regularized Data Sampling",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向机器人控制的LLM控制器性能预测与采样",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2611.40931v1",
+      "route": "20261128-20261207/2611.40931v1-robograde-measuring-robotic-execution-quality-beyond-binary-success",
+      "title": "RoboGrade: Measuring Robotic Execution Quality Beyond Binary Success",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "用视觉语言模型多维度评估机器人执行质量",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    },
+    {
+      "paper_id": "2612.02290v1",
+      "route": "20261128-20261207/2612.02290v1-gigaevo-robotics-from-failed-rollouts-to-reusable-skills-for-long-horizon-tasks-in-simulation-and-on-real-robots",
+      "title": "GigaEvo-Robotics: From Failed Rollouts to Reusable Skills for Long-Horizon Tasks in Simulation and on Real Robots",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "从rollout自动演化闭环机器人控制器",
+      "first_seen_at": "2026-12-07 17:18:42 UTC",
+      "updated_at": "2026-12-07 17:18:42 UTC"
+    }
+  ]
+}
