@@ -1,0 +1,590 @@
+Title: Task-conditioned Generative Design of Robotic Hands with Simulation in the Loop
+
+URL Source: https://arxiv.org/pdf/2612.13247v1
+
+Published Time: Fri, 11 Dec 2026 17:31:19 GMT
+
+Number of Pages: 27
+
+Markdown Content:
+# Task-conditioned Generative Design of Robotic Hands with Simulation in the Loop 
+
+Yanyuan Qiao 1* , Valentin Yuryev 1, Kieran Gilday 1,Andrew Wilhelm 1, Yutong Xie 2, Josie Hughes 1
+
+> 1*
+
+School of Engineering, Swiss Federal Institute of Technology Lausanne (EPFL), Lausanne, Switzerland. 
+
+> 2
+
+Division of Computing and Mathematical Sciences, Mohamed bin Zayed University of Artificial Intelligence (MBZUAI), Abu Dhabi, United Arab Emirates. *Corresponding author(s). E-mail(s): yanyuan.qiao@epfl.ch; Contributing authors: valentin.yuryev@epfl.ch; kieran.gilday@epfl.ch; andrew.wilhelm@epfl.ch; Yutong.Xie@mbzuai.ac.ae; josie.hughes@epfl.ch; 
+
+Abstract 
+
+Translating a task description into a robotic manipulator design remains chal-lenging, because it requires both extracting the task’s physical requirements and mapping them to design choices. Here we investigate how multimodal large lan-guage models (MLLMs) can translate task requirements into a hand design, and how pairing this with simulation, which grounds the generative capabilities of the MLLM, can guide the refinement and optimization process. We develop a design method that uses MLLM reasoning to generate varied, task-conditioned hands, which are then refined and optimized using feedback from simulation, where controllers are trained using reinforcement learning. We show that by using not only the reward function from simulation, but also visual and video feedback to provide semantic information about the performance of a manipu-lator and its controllers, we can identify high-performing manipulators within a few iterations (fewer than five), and that this process is robust to poor starting designs. Our design space and methods also allow the hands to be rapidly fab-ricated and deployed in the real world. This work demonstrates how generative AI and multimodal interaction feedback can support the structured design and iterative refinement of robotic manipulators. 
+
+Keywords: robotic hand design, robot morphology, generative AI, multimodal large language models, generative design, simulation-based evaluation 
+
+1arXiv:2612.13247v1 [cs.RO] 8 Dec 2026 1 Introduction 
+
+The design of robotic manipulators is one of the key open challenges in robotics, with significant economic and scientific impact yet to be unlocked. One common approach to achieving dexterous, general-purpose manipulation is to mimic the design of the human hand [1]. However, for many tasks the human hand may not be optimal, and can be overly complex for the problem at hand. Generating a task-specific manipulator could improve task performance whilst also making the design more efficient in parts or cost [2]. To achieve this, we need methods that capture the task requirements and use them to design both the morphology and kinematics of the hand — crucially, accounting not only for the morphology itself, but also for the performance enabled by its controller. At the same time, we want to preserve certain desirable properties of the human hand: compliance and passivity, which introduce robustness to varied environments and objects; and synergistic muscle activation, which reduces the number of actuators required for a complex actuation sequence [3, 4]. The link between manipulation tasks and performance requirements, and its robotic manipulator design has been extensively studied [1]. For example, Teeple et al. showed that anthropomorphic finger arrangements are better suited to lateral in-hand translation, whereas axisymmetric arrangements favour object rotation [5]. Hota and Kumar further demonstrated that, for fully actuated three-fingered hands, wider finger-base spacing provides a larger manipulation workspace for larger objects, while closer spacing is more suitable for smaller objects [6]. These examples illustrate how different task requirements and object properties influence hand morphology. Interactions among structural and geometric design parameters further complicate morphology selection [7]. Thus, a central challenge is to translate high-level task requirements into physical hand morphologies that are appropriate for the intended interaction. To address this challenge, robotic-hand design has traditionally relied on expert knowledge, with modular and parametric platforms supporting manual morphology customization and fabrication [8–10]. To automate this process, simulation-based co-design approaches have enabled the joint optimization of hand morphology and control. For example, Deimel et al. optimized soft-hand morphology and control for grasping, while Pan et al. explored hand morphologies and grasping strategies for different grasp types [11, 12]. Differentiable simulation has also been used to opti-mize robot morphology and control [13], while Task2Morph introduced task-informed morphology initialization using predefined task features [14]. Despite these advances, existing co-design methods still face challenges in interpreting task requirements, which are often expressed by users as high-level instructions rather than explicit design speci-fications. These methods typically rely on predefined task features or reward functions to guide morphology optimization. Even with such guidance, finding a suitable design can still require repeated iterations of simulation and optimization. In contrast, expe-rienced human designers can draw on task understanding and prior design knowledge to propose promising initial morphologies, providing a more informed starting point for subsequent optimization. Automating this kind of task-informed design reasoning remains challenging. 2Generate Variants Structured morphology   
+
+> CAD/URDF parameters Design Update Interaction Feedback
+> “I want a robotic hand for the kitchen task can pick up and hold a tomato.”
+> Variant 1 Variant 2 Variant 3
+> Real-world experiment
+
+a Framework overview b Example: tomato grasping    
+
+> Task input Generated variants Fabrication Simulation evaluation Final refined design
+> Reward Behavioural video
+
+Generative design Grounded in physical realization  
+
+> Task understanding, variant generation, and design refinement Simulation, fabrication, and real-world evaluation
+> Multi-modal Task
+> Text + image
+> MLLM Design Module
+> Design-Space Search and Reasoning
+> MLLM Refinement Module
+> Behaviour diagnosis and morphology update
+> Simulator
+> Controller optimization and task evaluation
+> Fabrication
+> 3D-printed robotic hand
+> Real-world Evaluation
+> Physical task execution Task context
+
+Fig. 1 Overview of the Task2Hand framework. a, Framework for task-conditioned hand gen-eration and refinement. b, Example workflow for tomato grasping. 
+
+Recent advances in foundation models, particularly large language models (LLMs) and multimodal large language models (MLLMs), have opened new possibilities for incorporating high-level task semantics and visual context into robot design. Much of the early progress in this direction focused on translating natural-language specifica-tions into individual CAD components or structured parametric geometries [15–19]. More recent studies have extended language-model-guided design to whole-body robot morphology, where LLMs can generate and evolve modular body structures that are subsequently evaluated with controllers and task-level performance, particularly for locomotion tasks [20–22]. Initial work has also explored using LLMs to generate structured robotic-hand morphologies from natural-language task descriptions [23]. However, a hand morphology that appears suitable based on task semantics alone may not perform as intended during manipulation, as its performance depends on the inter-action between hand morphology, control, and the object. Existing simulation-based co-design methods can use task rewards to evaluate and optimize candidate designs, but reward scores alone provide limited information about the interactions that lead to a particular outcome. This raises the question of whether the multimodal under-standing and reasoning capabilities of MLLMs could be used to analyze manipulation behavior and provide more targeted feedback for hand morphology design beyond conventional reward signals. Such feedback could help identify limitations in a design and suggest possible improvements when needed. A further challenge is to ensure that such open-ended generation and refinement remain connected to robotic designs that can be physically realized. Building on these challenges, we explore how generative AI can contribute to the design of task-specific robotic hands. We propose that combining generative design, which provides promising initial design directions based on task requirements, with morphology-specific control learned through reinforcement learning (RL) can support 3task-specific robotic-hand design. Simulated manipulation then provides both task rewards and videos of the interactions, which can be used by MLLMs to reason about task performance and provide more targeted feedback for hand morphology design than reward scores alone. To demonstrate this, we develop a robotic-hand design framework termed 
+
+Task2Hand , which combines prompt-guided MLLM-based generative design with simulation of parameterized robotic hands (Fig. 1a). The framework comprises two coupled components. The first, generative design, uses MLLMs to generate task-specific hand morphologies and propose design modifications. The second, phys-ical grounding and realization, evaluates candidate morphologies through simulated manipulation and supports their fabrication and real-world evaluation. Feedback from simulated manipulation connects the two components, allowing the generative design module to update hand morphologies based on task performance. Fig. 1b illustrates this process through a representative tomato-grasping example. Building upon the Open Parametric Hand (OPH) platform [10], we establish a hierarchical design space that supports a range of hand configurations, from simple grippers to multi-fingered hands, by varying finger number, arrangement, and geometry (Fig. 2a,b). This param-eterized design supports generated hands to be fabricated through 3D printing, while tendon-driven actuation and 3D-printed ligaments retain passive mechanical proper-ties of the finger joints, providing compliance and adaptability during manipulation (Fig. 2c). Using this framework, we show that zero-shot generative design can produce diverse, task-relevant robotic-hand morphologies, providing promising starting points for a range of manipulation tasks. However, the generated morphologies do not always meet the requirements of manipulation, particularly for tasks involving complex inter-actions or specialized hand configurations. By combining task rewards with videos of simulated hand–object interactions, MLLMs can infer potential morphology-related causes of unsuccessful manipulation, such as insufficient finger length or inappropri-ate contact positions, and propose targeted design modifications. Our experiments show that these feedback-guided modifications can improve manipulation performance within a few design iterations, including in challenging tasks such as in-hand manipula-tion. Furthermore, the structured OPH-based parametric design space, together with CAD validation, helps identify geometrically valid hand designs that satisfy design constraints and supports their physical realization. We demonstrate this by fabricat-ing different robotic-hand morphologies through 3D printing and evaluating them in real-world grasping and manipulation tasks. 
+
+# 2 Results 
+
+In the following studies, we demonstrate how task semantics can systematically shape hand design, and how iterative multimodal feedback from simulation can support rapid design refinement, followed by real-world fabrication and testing. We have constructed a design space from a hierarchical parametric hand design space based on the Open Parametric Hand (OPH) platform [10] (Fig. 2). The repre-sentation is organized across global, per-digit and per-phalanx/joint levels (Fig. 2a), 41F 2F 3F 4F 2F+1T 3F+1T 4F+1T 4F+2T 
+
+# Fig 2: Design Space (Kieran/Yanyuan) 
+
+a b cExample hand configurations in the design space    
+
+> F: regular fingers; T: thumbs CAD URDF 3D-Printed
+
+Design representations Design hierarchy             
+
+> Active Tendon
+> FFF
+> Antagonistic Passive Springs (F) or Tendons
+> Print angle/hand curvature Number of digits
+> nfingers = 4
+> nthumbs = 1
+> nfingers = 2
+> nthumbs = 2
+> Global params Per-digit params Per-phalanx/ joint params
+> Digit type Digit transforms
+> Phalanx lengths Joint diameters Joint widths
+> d1
+> dn_joints
+> d1
+> dn_joints
+> ... ...
+> l1
+> ln_phalanges
+> ...
+> TxTy
+> Tz
+> θ(1)
+> θ(n-1)
+> t= 4dof t= 1dof ... θprint = 45
+
+Fig. 2 Parametric hand design space. a, Hierarchical hand parameterization. b, Example con-figurations spanning diverse hand structures and geometries. c, Conversion to simulation and physical representations. The rolling joint of the OPH hand is approximated as a revolute joint in simulation with an antagonistic spring to open it. In the fabricated hand the opening force is a passive antag-onistic tendon driven by a spring. The active tendon driving the closing of the hand is a tendon attached to a virtual motor in simulation and a servo motor on the fabricated hand. 
+
+allowing variation in digit number and hand curvature, digit type and placement, and local segment geometry. The resulting design space spans diverse hand configurations (Fig. 2b) spanning most typical robotic gripper and manipulation types including a pincher, three finger grabber, through to various hand morphologies. The hands are tendon driven, and maintain rolling joints seen in human hands, and tendons can be either actively driven through routing to motors, or passively connected to springs. This combination of rolling joints and tendons allows for synergistic routings with the capacity for series elastic actuation, enabling a reduced number of actuators to be used. Hands can be directly printed as a single piece, enabling rapid fabrication. The design can be universally represented and converted between a CAD model, functional URDF for simulation and co-design, and a directly 3D printable model (Fig. 2c). 
+
+2.1 Zero-shot hand design generation 
+
+We first consider zero-shot generation of task specific designs, to evaluate both the diversity and task-specificity of our MLLM reasoning process. Our approach uses a staged MLLM reasoning process to translate each task request, specified either as a text or image of the task, into a structured hand morphology (Fig. 3a). The model first interprets the task and scene, then diagnoses the corresponding design requirements. Based on these requirements, it generates a structured hand morphology by specifying the topology, kinematics, geometry and digit placement, which is finally converted into CAD parameters. To evaluate the performance, we selected a number of ’task driven’ and ’morphology constrained’ input prompts, and evaluated the resulting solutions both in terms of specificity and diversity. For each task, the model generated three morphology variants using role-guided prompts based on a shared task interpretation. 5                  
+
+>    
+> 
+>     
+>   
+> Message: Variability with different task and variants with a task
+> Text / Image Input Design Requirement Diagnosis
+> Topology Kinematics
+> CAD Parameters Scene Analysis
+> Geometry
+> Morphology Design
+> Placement
+> Examples of text/image to design → Highlight variability → Grid of promts vs. varients Visualization of design space (UMAP)
+> “a two-finger gripper” “three-jaw gripper” “a hand with a huge palm and five short fingers” “a compact four-finger hand without a thumb” “four regular fingers and two opposing thumbs”
+
+ab   
+
+> Task description and/or scene image Parse user intent, objects, and scene constraints Infer task-driven design requirements Structured parameters Generate N candidate morphologies
+> “pinch and lift the card from the table” “grasp and rotate a Rubik’s cube”
+> “pick up a kettlebell ”
+> “lift the yellow bottle”
+> Prompt Variant 1 Variant 2 Variant 3
+> Task-driven prompts Morphology-constrained prompts
+> Prompt Design
+
+cd “three long, slender fingers and one short, thick thumb”     
+
+> GPT Qwen3-VL Gemma 3
+> “insert a plug into a socket”
+> GPT Qwen3-VL Gemma 3
+
+Fig. 3 Task-conditioned robotic-hand generation with MLLMs. a , Staged generation pipeline. b, Representative task-driven and morphology-constrained designs. c, Morphology-space comparison with topology-matched random controls. d, Cross-model generation using three MLLMs. 
+
+These prompts encouraged different design strategies: a balanced configuration suited to the task, a simpler design to explore whether less complex structures could suffice, and a support-oriented design to explore whether additional contacts could improve object support (Fig. 3b). These variants differed in digit number, opposition pattern, geometry and spatial placement, indicating that the model did not simply reproduce a single hand template. The results also show that changing the task requirements led to corresponding changes in the generated hand morphology. The same interface also allowed users to directly specify structural constraints, including digit counts, thumb-free configurations and designs with two opposing thumbs. These examples (Fig. 3b, right) illustrate both diverse task-conditioned generation and direct user control of hand morphology within a common parametric representation. To assess the diversity of solutions generated zero-shot, we analysed a broader set of 30 tasks (Supplementary Table 1). These tasks involved fine manipulation, force-based enclosure and tool- or handle-interaction. Task-conditioned morphologies exhibited task-family organization, whereas topology-matched random controls did not (Fig. 3c). We visualize the diversity of these designs by plotting the higher dimensional-ity design space as a two-dimensionality projection using [24]. Alongside the zero-shot task-conditioned designs, we also generated random baselines sampled from the same design space. In the original standardized morphology space, the mean within-family distance was 0.49 compared with 0.64 between families for task-conditioned designs (P = 2 × 10 −4, permutation test), whereas both distances were approximately 0.81 for topology-matched random controls ( P = 0 .91). The observed clustering may reflect shared manipulation requirements within each task family, leading to similar morpho-logical characteristics despite variations in individual task objectives. The absence of comparable clustering in topology-matched random controls further suggests that task 6conditioning influences not only digit topology but also how geometric and spatial parameters are configured in response to different manipulation requirements. We next examined the sensitivity of the proposed pipeline to the MLLM model used [25] in the main experiments. In addition to the GPT model we typically use, we evaluated two widely used open-weight MLLMs, Qwen3-VL [26] and Gemma 3 [27], using the same prompts and structured morphology-generation pipeline (Fig. 3d). For the two representative prompts, covering task-driven generation and explicit morphol-ogy constraints, all three models produced designs that reflected the intended task or structural requirements. Although the detailed geometries differed across models, sim-ilar high-level design tendencies were observed. These examples suggest that similar high-level task-to-morphology tendencies can emerge across different MLLMs. These experiments show that task-conditioned generation produces distinct robotic-hand morphologies in response to different task requirements, with variations extending beyond discrete topology to continuous geometry and spatial arrangement. While this zero-shot approach provides a promising starting point for hand design, the generation of different hand configurations for the same task suggests that multiple morphological solutions may be plausible, and generation results alone cannot establish which designs will perform more effectively. Moreover, generation alone does not assess controllability or provide quantitative measures of task performance prior to fabrica-tion. We therefore evaluate the generated morphologies together with their controllers in simulation to assess task performance and guide subsequent design refinement. 
+
+2.2 Feedback-guided morphology refinement 
+
+We next asked whether generated hand morphologies can be functionally evaluated and systematically improved through task execution, and what information interaction feedback provides for subsequent design revision. We therefore evaluated generated morphologies in simulation and used their interaction outcomes to guide iterative morphology refinement. 
+
+Simulation-based refinement process 
+
+To provide functional feedback for refinement, each candidate morphology was instan-tiated as a tendon-driven articulated hand and evaluated in simulation using a task-specific reinforcement-learning controller. This evaluation produced two comple-mentary feedback signals: a task score that quantified overall performance and a rollout video that captured the resulting interaction behaviour. In each refinement iteration, the score was used to compare candidate morphologies, while the rollout was anal-ysed by the MLLM to diagnose how and why the current design succeeded or failed (Fig. 4a). The MLLM used this behavioural analysis to identify potential morphology-related failure modes and propose targeted design updates for the next refinement iteration. A representative refinement iteration is shown in Fig. 4b, grasping of a large tomato. In this task the three initial candidates generated (V1–V3) exhibited distinct simulation performance (i.e. reward function). The three-finger design V1 achieved the highest initial score but still lost the object shortly after lifting. Analysis of the 7Next-generation designs Inputs Stage B Candidate selection Stage C Morphology update 
+
+> Simulator evaluation
+
+a MLLM-based refinement loop 
+
+Stage A Behavioral diagnosis Selection and memory update 
+
+> Design candidates
+
+b Representative feedback-guided refinement round 
+
+> V1 V2 V3
+
+Diagnosis and selection 
+
+> V1
+
+Simulator rollouts   
+
+> V2 V3
+> score 0.47 score 0.37 score 0.39
+> score 0.66 (+0.19) C1 Placement repair score 0.77 (+0.30) score 0.70 (+0.23)
+> Lower and extend the central finger to create an undercut support pocket. Lengthen all three fingers and widen their spacing. Reorient and narrow the outer fingers to resist lateral roll-out.
+> Stage A
+> - Brief lift, then slip - Contacts remain above the equator - Central support with outer squeeze -Failure: insufficient undercut support Stage B
+> - Select V1 as parent - Retain three-finger scaffold and central support - Reject two-finger and added-thumb alternatives -Next tests: placement, scaling, opposition C2 Coordinated scaling C3 Lateral opposition adjustment Stage C
+> Keep the three-finger topology and test three updates: - Placement repair - Coordinated reach and aperture increase - Opposition adjustment 3 fingers 2 fingers 3 fingers + 1 thumb
+
+✓
+
+Task: Grasp, lift, and securely hold a large, bulky fruit. 
+
+✓
+
+Current candidate designs    
+
+> Task, morphology, feedback and history Analyse rollouts and identify failure causes. Compare candidates and select parent Generate distinct performance-aware edits Return task score and rollout videos Retain selected design and refinement history score + rollout feedback selection and history update
+
+Fig. 4 Feedback-guided morphology refinement. a , Overview of the MLLM-based refinement loop. b, Representative refinement iteration from simulation feedback to next-generation morphology updates. Green marks indicate selected designs. 
+
+video indicates that contact was concentrated near the upper part of the object, pro-viding insufficient undercut support. The refinement process therefore retained the three-finger scaffold while exploring targeted changes in digit placement, finger scale and spacing, and lateral opposition. Among the resulting candidates (C1–C3), coor-dinated scaling achieved the highest score, improving performance from 0.47 to 0.77. This example shows that video feedback can inform targeted morphology refinement beyond performance-based candidate selection. 
+
+Refinement across tasks and initializations 
+
+To assess the effectiveness and robustness of feedback-guided refinement, we evaluated it across six simulated tasks and different types of initial morphology. We considered three standard tasks (tomato grasping, button pressing and drawer opening) and three more challenging variants (larger-tomato grasping, recessed-button pressing and in-hand cube manipulation). To contextualize the performance achieved by refinement, we additionally sampled valid random morphologies from the same supported design space and evaluated 50 samples per task generating a controller for each in simula-tion. For each task, we report the refinement trajectories and morphology evolution, together with the baseline performance distribution to contextualize the performance of the refined designs (Figs. 5 and 6). 8MLLM init 
+
+> Initial
+> Bad Init
+> Final
+
+a Tomato Grasping       
+
+> Representative simulation rollout Morphology evolution Baseline distribution Refinement trajectory
+> M1 M2 M3 B1 B2 B3
+> MLLM init
+> Initial
+> Bad Init
+> Final
+
+b Button Pressing       
+
+> Representative simulation rollout Morphology evolution Baseline distribution Refinement trajectory
+> M1 M2 M3 B1 B2 B3
+> MLLM init
+> Initial
+> Bad Init
+> Final
+
+c Drawer Opening          
+
+> Morphology evolution Baseline distribution Refinement trajectory
+> M1 M2 M3 B1 B2 B3
+> Representative simulation rollout
+>             
+
+Fig. 5 Feedback-guided morphology refinement across standard tasks. Results are shown for tomato grasping ( a), button pressing ( b), and drawer opening ( c). Refinement trajectories (left) show per-iteration and best-so-far performance for MLLM (M1–M3) and bad (B1–B3) initializations. Crosses mark early termination after task success and two consecutive iterations without improve-ment. Morphology evolution (middle) shows initial and final designs with representative simulation rollouts. Baseline distributions (right) show the performance of randomly sampled morphologies, with red dashed lines marking the highest scores achieved by MLLM-initialized refinement. 
+
+For the three standard tasks, we examined whether refinement could further improve task-conditioned designs while also recovering from poor initial morpholo-gies (Fig. 5). For each task, three independent refinement runs were initialized from task-conditioned MLLM designs (M1–M3), while three additional runs started from task-mismatched morphologies (bad initializations, B1–B3). Across the nine runs ini-tialized from task-conditioned designs, the mean best-so-far performance increased from 0.65 to 0.73, while the nine runs starting from poorer initializations improved from 0.21 to 0.71. All 18 runs identified a morphology that improved upon its ini-tial design. Despite their different starting configurations, both initialization groups 9a Larger Tomato Grasping  
+
+> Morphology evolution Baseline distribution Refinement trajectory
+
+b Recessed Button Pressing  
+
+> Representative simulation rollout Morphology evolution Baseline distribution Refinement trajectory
+
+c In-hand Cube Rotation           
+
+> Morphology evolution Baseline distribution Refinement trajectory
+>             
+> MLLM init
+> Initial Final
+> M1 M2 M3
+> Initial Final
+> M1 M2 M3
+> Initial Final
+> M1 M2 M3
+> Representative simulation rollout
+> MLLM init
+> Representative simulation rollout
+> MLLM init
+
+Fig. 6 Feedback-guided morphology refinement on challenging tasks. Results are shown for larger tomato grasping ( a), recessed button pressing ( b), and in-hand cube rotation ( c). Refinement trajectories (left) show per-iteration and best-so-far performance for MLLM-initialized morphologies (M1–M3). Morphology evolution (middle) shows initial and final designs with representative simula-tion rollouts. Baseline distributions (right) show the performance of randomly sampled morphologies, with red dashed lines marking the highest scores achieved by MLLM-initialized refinement. 
+
+reached high-performing regions of the corresponding random-baseline distributions. The morphology trajectories also revealed task-dependent design tendencies: tomato grasping favoured multi-digit configurations that supported enclosure, whereas but-ton pressing could be accomplished with much simpler single-digit morphologies. At the same time, different initializations often led to distinct final geometries with comparable task performance, indicating that refinement did not collapse toward a 10 single morphology but identified multiple task-suitable design variants. Overall, refine-ment improved already effective task-conditioned designs while also recovering from unsuitable initial morphologies. We then evaluated refinement under the more demanding geometric and interac-tion constraints of the three challenging tasks (Fig. 6). Starting from task-conditioned MLLM designs, three independent refinement runs were performed for each task. Across the nine runs, the mean best-so-far performance increased from 0.28 to 0.87. The refinement trajectories differed across tasks. For larger tomato grasping, mean performance increased from 0.47 to 0.79 as the designs developed broader and more supportive contact configurations. For recessed button pressing, initially weak designs improved from 0.37 to 0.93 on average, with substantial gains occurring once the refined morphology achieved better access to the recessed target. The in-hand cube task presented the most difficult initialization: all three initial designs failed com-pletely, yet refinement recovered high-performing morphologies with a mean final best-so-far score of 0.89. The resulting designs also exhibited substantial structural changes that enabled stable object interaction and rotation. Across all three tasks, the refined morphologies reached high-performing regions relative to the random base-lines. These results show that feedback-guided refinement can adapt task-conditioned morphologies to substantially more demanding geometric and interaction constraints, including cases in which the initial design is entirely unsuccessful. These results indicate that in robotic-hand design, task-conditioned generation and feedback-guided refinement play a complementary role. The semantics of the task provide a useful starting point, while interactive feedback helps determine whether a particular design is functional and guides efforts to improve it. The fact that different initializations can yield robotic hands with varying forms but similar performance further shows that there can be multiple effective designs for a given task, rather than just one optimal solution. 
+
+Cross-task evaluation and feedback analysis 
+
+Beyond refinement performance, we further examined the task specificity of refined morphologies and the role of interaction feedback in the refinement process. Cross-task evaluation revealed a task-dependent pattern of functional compatibility (Fig. 7a). While refined morphologies generally achieved their strongest performance on their target tasks, some remained effective across different tasks, particularly between standard and recessed-button pressing. In contrast, in-hand cube rota-tion showed little functional overlap with the other tasks, highlighting how task requirements shape the range of behaviours supported by a given morphology. We then examined whether visual feedback itself contributed to the refinement process. Removing rollout-video feedback in a representative larger-tomato grasping run largely suppressed refinement gains, with performance remaining close to the initial level compared with the steady improvement obtained using full visual feedback (Fig. 7b). Task scores indicate whether a candidate performs better or worse, but provide limited information about why the interaction succeeds or fails, suggesting that the semantic information obtained through the analysis of simulation video provides significant evidence for diagnosing failure and guiding subsequent morphology changes. 11 *%&/"33&33&%4"3+0&2'/2-".$&  "3+./46*3*#,8 $/-0,&4&%    "24*", 5.34"#,& 4"3+&7&$54*/.     534"*.&% 6*3*#,8 35$$&33'5,&7&$54*/.    %*"(./34*$2"4*/.",& $$&33 2&"$) 0,"$&-&.4   &4&.4*/. '2*$4*/.  /0/,/(8 $"0"$*48  /215& /2*&.4"4*/.   .$,/352& /00/3*4*/.   .4&2'&2&.$& 2&%5.%".$8   &,&$4&%-/20)/,/(850%"4& *(*4/2*&.4"4*/.    //40/3*4*/.   *(*4,&.(4) 2&"$)    *.&-"4*$ 4/0/,/(8$)".(&   !*%4) $/.4"$4(&/-&428   "2&.4*4&2"4*/.    
+
+> 
+
+            
+
+>        
+
+#!$%&"%'% %!# %%! !!%"!$%! % % #  % %!"!!( % ! %%!%#( 
+
+                            
+
+#(%# )  %#%#  
+
+a Cross-task morphology evaluation b Ablation of video feedback d Morphology updates by stage c Video feedback-to-morphology update analysis 
+
+Digit orientation Kinematic / topology Digit length / reach Fig. 7 Analysis of feedback-guided morphology refinement. a , Cross-task evaluation of refined morphologies. b, Ablation of video feedback during refinement. c, Relationships between observed rollout behaviour, MLLM diagnosis and subsequent morphology updates across 87 refine-ment episodes. d, Distribution of morphology-update types in early (Iter. 0–1) and later (Iter. 2+) refinement stages, with representative morphology changes. 
+
+We further analysed 87 refinement episodes collected from the preceding simulation experiments to investigate how behavioural evidence informed morphology updates (Fig. 7c,d). As shown in Fig. 7c, incomplete task execution was more prevalent in early iterations, whereas later iterations increasingly exhibited partial or successful task execution. The MLLM identified a range of morphology-related limitations, including interference and redundancy, insufficient enclosure, access and placement constraints, 12 and retention or orientation problems. These diagnoses informed different types of design modifications, ranging from adjustments to digit placement and orientation to changes in contact geometry and hand structure. Importantly, different interaction outcomes can reveal different design limitations: initial failures may expose inade-quate reach, enclosure or contact configurations, while partially successful interactions can reveal more subtle issues related to object retention, stability and redundant contacts. This suggests that behavioural feedback helps identify not only whether a morphology is effective, but also which aspects of its design may require modification. The distribution of morphology updates also revealed distinct priorities across refine-ment stages (Fig. 7d). Kinematic and topological modifications were concentrated in early refinement, with 80% of their total selected-update weight occurring during this stage. In contrast, geometric and spatial adjustments remained prominent through-out refinement, with later iterations placing greater emphasis on contact geometry while continuing to adjust root position and digit orientation. This pattern suggests that refinement increasingly focused on improving the interaction capabilities of an established hand structure rather than introducing further structural changes. Rep-resentative examples illustrate modifications to digit orientation, topology and digit length. Such stage-dependent changes highlight how behavioural feedback can guide morphology refinement at different levels, from broader structural considerations to more localized geometric and contact-related adjustments. 
+
+2.3 Physical realization and real-world evaluation 
+
+We finally asked whether generated and refined hand morphologies can be physically realized and retain their intended functionality during real-world task execution. The OPH allows for streamlined fabrication with single-piece 3D printing and modular tendon routing, seen in Fig. 8a, as long as the design lies within the OPH parameter space. We fabricated selected designs for tomato grasping, drawer opening and recessed-button pressing. Hands take approximately 1.5–2 hours to print per finger on a Prusa XL using polypropylene and polypropylene support material. Assembly follows previous work [10], however, the updated OPH allows for reduced DoF per finger and thereby reduced number of tendons (number of tendons equals DoF +1). As tendon routing is the bottleneck in assembly, approximately 10 minutes per tendon, reducing DoF allows for even more rapid fabrication. We then evaluated the fabricated hands on three real-world tasks. The hands were mounted on a UR5 and actuated via a single servo motor. To simplify the testing pro-cess, control was performed through teleoperation. Fig. 8 shows time-lapse sequences of the corresponding task executions. For the tomato-grasping task, the hand success-fully picked up the tomato (Fig. 8b). In the simulation video feedback, the test scenario was challenged with low object friction and external forces pushing the tomato out of the robot hand. Under the real-world test conditions, however, the additional support provided by the third finger was not required to maintain the grasp. For the drawer-opening task, the drawer handle was 3D-printed to provide an exact replica of the one used in simulation. The optimized hand successfully grasped the handle, rotated it to release the drawer mechanism, and then pulled the drawer open (Fig. 8c). For the recessed-button task, we created a small recessed opening spanning 10 cm, similar 13 a Fabrication and assembly b Tomato Grasping d Recessed Button Pressing c Drawer Opening 
+
+CAD design Printing and tendon routing Robot mounting Hand assembly          
+
+> Grab Handle Rotate Handle Pull Drawer Insert Push Button Approach Grasp Lift Align Fig. 8 Real-world fabrication and task evaluation. a , Fabrication and assembly of the robotic hand from CAD design to robot mounting. b, Real-world tomato grasping. c, Real-world drawer open-ing. d, Real-world recessed button pressing. Insets show close-up views of the final task interactions.
+
+to the simulated scenario (Fig. 8d). The one-finger hand was able to align with the recessed opening, reach the internal button and successfully actuate it, demonstrating that the fabricated morphology retained its intended task functionality. These real-world evaluations show that selected generated and refined morpholo-gies remained functional after fabrication and robot integration, rather than only under simulated evaluation. This indicates that the structured design representation is not only suitable for generative reasoning and simulation-based refinement, but also preserves the constraints required for physical realization and task execution. 14 3 Discussion 
+
+Our results show how generative models can support robotic-hand design beyond initial morphology generation. Across the studies, task-conditioned generation, func-tional evaluation and interaction-guided refinement together support an iterative view of generative robotic design in which design hypotheses are proposed, evaluated and revised according to observed interaction behaviour. Selected designs could further be physically realized and evaluated in real-world tasks. Within this iterative process, task semantics, scalar performance and interaction behaviour provide distinct but complementary sources of design information. Before execution, task-conditioned generation can be viewed as providing a structured design prior: task requirements concerning contact, support, accessibility and spatial con-straints shape which topologies, geometries and digit placements are plausible. The morphology-space analysis across 30 tasks indicates that this conditioning affects not only coarse discrete topology, such as finger and thumb configuration, but also continuous geometric and spatial parameters. During refinement, scalar task scores primarily indicate which candidate performs better, whereas rollout behaviour pro-vides diagnostic information about why an interaction succeeds or fails, including contact location, object motion, loss of support and digit interference. Performance therefore supports selection, while behavioural observations support diagnosis. The stage-dependent patterns observed across 87 refinement episodes are consistent with the performance-dependent refinement strategy described in Methods. Early refine-ment more often involved broader topological or kinematic modifications, whereas later refinement increasingly preserved the established interaction mechanism and adjusted geometry, placement and contact configuration. Refinement therefore appears to move across levels of design abstraction, first addressing whether the underlying structure and interaction mechanism are appropriate and then tuning their geometric realization. The results also indicate that different tasks constrain the feasible morphology space to different degrees. For relatively localized and specific interactions, such as button pressing, high-performing solutions tended to converge towards simpler and more similar morphologies. By contrast, tasks involving grasping, pulling or in-hand rotation could be achieved through different support, enclosure, opposition or contact arrangements, allowing distinct final geometries to attain comparable performance. The mapping from task requirements to morphology therefore need not correspond to a unique solution, but can instead define a set of feasible designs whose extent and structure depend on the task. From this perspective, task-conditioned generation is not merely an initialization procedure: it places design hypotheses in promising regions of morphology space, while refinement grounds and corrects those hypotheses using execution evidence. Generative robotic design can therefore explore multiple realizable embodiments that satisfy the required function rather than seeking a single “correct” hand. More broadly, this suggests a role for generative AI in physical design in which models maintain and revise design hypotheses rather than producing only a single final design. 15 A further implication concerns the role of the structured design representation. Although constraining generative reasoning to a parametric hand space limits unre-stricted morphology generation, it still provides a common representation that enables design hypotheses to be evaluated, revised and physically realized. Thus, engineering constraints not only govern the generation process but also ensure that the final design is testable and feasible. The real-world experiments further support this connection between morphology reasoning and physical task execution. The present study also has several boundaries. We consider task-conditioned gener-ation and refinement within a predefined parametric hand design space, and therefore within a structured family of realizable morphologies rather than unrestricted robot embodiment design. Morphology performance is evaluated through task-specific sim-ulation, reward functions and controllers, so design selection remains dependent on simulator fidelity, reward formulation and controller quality. In addition, the real-world experiments validate the fabrication and execution of selected designs but do not yet close the refinement loop in the physical world. These boundaries also define several directions for extending the framework. The current representation focuses primarily on hand topology, kinematics, geometry and digit placement; future systems could incorporate actuation, compliance, materials and broader classes of robot embodiment. Refinement could also move beyond morphol-ogy alone towards tighter adaptation of morphology, control and interaction strategy as parts of a complete embodied system. More importantly, extending the evaluation– diagnosis–redesign cycle into the real world would allow embodiment to be revised using experience accumulated during deployment. With repeated physical evalua-tion and richer interaction evidence, task-conditioned generative design could develop towards experience-driven physical design, in which knowledge about the relationships between task requirements, morphology and behaviour is progressively accumulated through interaction. 
+
+# 4 Methods 
+
+4.1 Parametric robotic-hand representation and CAD realization 
+
+We represent each robotic hand using a hierarchical parametric design space compris-ing global, per-digit and per-segment parameters (Fig. 2). Global parameters specify the numbers of regular fingers and thumb-like digits together with the overall hand curvature. Each digit is assigned an independent kinematic type and a rigid trans-formation relative to the palm, while its geometry is specified by segment lengths, joint diameters and widths. This representation supports variation in both discrete morphology and continuous geometry while providing a common parameterization for generation, refinement and physical realization. The structured morphology is deter-ministically mapped to an OpenSCAD hand model. Generated parameters are checked against CAD-validity constraints before simulation or fabrication, including supported digit counts, segment and joint dimensions, digit orientations, overall finger length and hand size. Designs that fail these checks are rejected. 16 4.2 Task-conditioned robotic-hand generation 
+
+Task2Hand represents each task using a structured description derived from the natural-language instruction, supplemented by visual scene information when pro-vided (Fig. 3a). This representation includes the target object, intended interaction, relevant geometric and access constraints, and any explicit morphology requirements. The discrete hand topology is represented using a graph-grammar formulation inspired by prior graph-based robot design [28]. This intermediate representation separates discrete structural decisions from the subsequent generation of kinematic, geometric and placement parameters, and provides a consistent scaffold on which progressively finer morphology details can be specified. The representation uses a fixed vocabulary of hand components, including the palm ( P ), regular fingers ( F ), thumb-like digits ( T h ), mounts ( M ), joints ( J) and links ( L), together with task-specific structural and connection rules. For example, a three-finger morphology can be represented by 
+
+S → P ↔ F1 ↔ F2 ↔ F3, (1) with corresponding mounting relations 
+
+P → M1 ↔ M2 ↔ M3, Mi ↔ Fi. (2) Conditioned on the task representation, the MLLM leverages task-relevant design knowledge to generate structural and connection rules for each candidate morphology. The rules are then programmatically parsed to recover the number and types of digits and their connectivity. This topology defines the structural scaffold for the subsequent kinematics, geometry and placement stages, which progressively add degree-of-freedom assignments, segment dimensions, and digit positions and orientations. Multiple candidates are generated from the same task representation using variant-specific exploration guidance. This encourages alternative task-compatible design hypotheses, including differences in digit configuration, opposition or support strat-egy, articulation, contact coverage and spatial arrangement, while preserving the task requirements and explicit structural constraints. The outputs of all stages are combined into a unified structured morphology representation and deterministically mapped to the parametric CAD model. Malformed or inconsistent intermediate outputs are regenerated or retried where supported, while designs that remain incompatible with the CAD parameterization are rejected before simulation or fabrication. 
+
+4.3 Feedback-guided morphology refinement 
+
+Task2Hand refines generated hand morphologies using functional feedback from task execution. Each realized hand is evaluated in a task-specific simulation environment, which returns a task score together with rollout videos. The two signals serve different roles: the score provides a quantitative measure of task performance, whereas the rollout provides visual evidence of how the hand interacts with the object. The overall refinement loop is illustrated in Fig. 4a, and the complete procedure is summarized in Algorithm 1. 17 Algorithm 1 Feedback-guided morphology refinement 
+
+Require: Task context T , initial candidates C0, simulator S, maximum rounds R
+
+Ensure: Best-performing morphology M∗ 
+
+> 1:
+
+Evaluate C0 in simulation and record scores and rollout videos  
+
+> 2:
+
+Initialize refinement history H 
+
+> 3:
+
+Set M∗ to the best evaluated design  
+
+> 4:
+
+for r = 1 , . . . , R do Stage A: Behavioural diagnosis  
+
+> 5:
+
+Analyse contact, object motion and task completion  
+
+> 6:
+
+Identify digit roles and morphology-related failure causes 
+
+Stage B: Candidate selection  
+
+> 7:
+
+Retain the best-so-far morphology as the parent  
+
+> 8:
+
+Use rollout evidence and history to inform subsequent modifications 
+
+Stage C: Morphology update  
+
+> 9:
+
+if performance is low or refinement has stagnated then  
+
+> 10:
+
+Allow broader structural changes  
+
+> 11:
+
+else if performance is intermediate then  
+
+> 12:
+
+Preserve useful mechanisms; tune geometry or placement  
+
+> 13:
+
+else  
+
+> 14:
+
+Apply conservative local changes  
+
+> 15:
+
+end if  
+
+> 16:
+
+Generate K distinct morphology update hypotheses  
+
+> 17:
+
+Apply topology, kinematics, geometry or placement updates  
+
+> 18:
+
+Convert candidates to CAD and perform consistency checks  
+
+> 19:
+
+Retry or locally regenerate malformed outputs where supported  
+
+> 20:
+
+Reject candidates that remain incompatible with the CAD parameterization  
+
+> 21:
+
+Evaluate valid candidates in simulation  
+
+> 22:
+
+Update M∗ and refinement history H 
+
+> 23:
+
+if an adaptive stopping rule is enabled and satisfied then  
+
+> 24:
+
+break  
+
+> 25:
+
+end if  
+
+> 26:
+
+end for  
+
+> 27:
+
+return M∗
+
+Each refinement iteration contains three stages. In Stage A, the MLLM analyses sampled rollout frames together with the current morphology and task score to iden-tify contact patterns, object motion, task completion and the roles of individual digits, and relates these observations to possible morphology-related failure causes. In Stage B, evaluated candidates are compared using their task-specific selection scores, and the highest-scoring candidate is retained as the parent when it improves the current best. The refinement history records previously evaluated designs and edit directions, allowing useful changes to be retained and unsuccessful modifications to inform sub-sequent proposals. In Stage C, the MLLM proposes multiple structured morphology updates informed by task-relevant design knowledge, using the same representation as in the initial generation stage. Updates may modify topology, kinematics, geometry or digit placement, and are generated as distinct design hypotheses rather than different magnitudes of the same perturbation. The allowed update scale depends on the cur-rent task performance: low-performing or stagnating designs permit broader structural 18 Environment Selector     
+
+> Selection from predefined task environments
+> PPO
+> Modified PPO
+> Pretrained 1 Finger Tomato
+> Pretrained 2 Finger Tomato
+> Pretrained 3 Finger Tomato Policy Pretrained 1 Finger Button
+> Pretrained 2 Finger Button
+> Pretrained 3 Finger Button Policy
+> Tomato Button Recessed Button Drawer
+> Inputs Tendon-driven System
+> GPU-accelerated Simulator
+> Tendon-driven simulation
+> Tomato
+
+…  
+
+> Selected environment Morphology parameters Task
+> OPH to URDF Controller Cache
+> Load cached controller for accelerated training
+> Pretrained 3 Finger Tomato Policy
+> Used to warm-start training
+> Selected cached controller ● Primitive Geometry ● Tendon Actuation ● Antagonistic Springs ● Force Sensing
+
+Fig. 9 Simulation and controller-generation pipeline. Our RL pipeline takes the OPH mor-phology parameters and the task ID as input. The OPH hand is converted into a tendon-driven system description in a URDF format that supports spatial tendons. To accelerate training, we check for a cached policy with the same action space (i.e., the same number of fingers) and use it as a warm start for our modified PPO, which locks the exploration coefficients to remain consistent across all morphologies. The environment selector chooses from predefined environments to load into the simulator. The resulting performance, defined as the rewards of the training loop, and a video are returned to the MLLM as feedback. 
+
+changes, intermediate designs mainly adjust geometry and placement while preserv-ing useful interaction mechanisms, and high-performing designs use more conservative local changes. The performance regimes and task-specific criteria are defined below. The proposed updates are applied to the selected parent and passed through the same CAD realization and validation procedure used for initial generation. Invalid candidates are regenerated before task evaluation. Valid candidates are evaluated in simulation, after which the best-performing morphology and refinement history are updated. The resulting scores and rollout videos form the input to the next iteration. Refinement terminates when the stopping criterion is satisfied or the maximum number of iterations is reached. 
+
+4.4 Simulation environments and controller generation 
+
+Candidate hand morphologies were instantiated in task-specific simulation environ-ments and evaluated using reinforcement-learning controllers. Fig. 9 provides an overview of the simulation setup and controller-generation process. 
+
+Simulation of OPH Hands 
+
+In order to test the hand performance in a rigid body simulator, the OPH hands had to be imported into a robot description format supported by the simulator. The hands were simulated using a rigid-body tendon-driven simulator [29] with GPU-accelerated capabilities. The hands were implemented via a modified Universal Robot Description Format (URDF) representation that supports tendon-driven actuation, passive springs, and fingertip force sensing for reinforcement learning training. All solid links are box primitives that encapsulate the parametric hand segments. The active tendon was driven via a commanded tendon force and the antagonistic tendon behavior was simulated via springs at the joint level. Each finger of the hand is actuated via a 19 single tendon that couples all joints of the finger. For every environment apart from the cube, the hands were generated as floating articulated objects, simulating hands attached to a manipulator. By default, all hands had gravity compensation enabled by applying a force equal to the gravitational force on each link. 
+
+Simulation of Environments 
+
+The environments were custom-built for each of the tasks: tomato, button, drawer, large tomato, recessed button, and cube. Tomato and large tomato involve a table and the tomato object with mesh collisions. Button and recessed button are articulated objects with the button connected via a prismatic joint. We apply linearly increasing forces to simulate a spring-powered button. The drawer main body was implemented as a box connected via a prismatic joint, with a revolute joint for the drawer handle. The prismatic joint was locked in place until the drawer handle revolute joint was turned by 45 degrees, requiring the controller to learn complex behavior and further testing the hands. The cube environment was implemented with a fixed hand wrist as opposed to a floating base. The cube was generated as a box primitive above the hand. 
+
+Controller Generation 
+
+Controllers were generated via a modified proximal policy optimization (PPO) algo-rithm [30]. In the original PPO, policy actions are sampled as at = π(θ, state t)+ N (θ). Our implementation fixes the Gaussian exploration noise as N (1 .0), resulting in consistent exploration across all tasks and hands. The variation in tasks and hand morphologies would otherwise require constant tuning of the entropy parameter. The policy output is at = [ abase , a extra ] ∈ R6 × RN , where the first 6 numbers are base velocities in the base frame and the remaining N are desired tendon forces. The inputs are a history of base velocities, tendon lengths, tendon velocities, and object position and orientation in the robot frame. The simulation runs at 120 Hz, the controller runs at 60 Hz, and the observations comprise half a second’s worth of history (3 timesteps, 10 controller steps apart). All inputs and outputs are normalized. To implement the policy, we used a multi-layer perceptron (MLP) with layer widths [256 , 128 , 64]. The observation history was concatenated into a single vector for MLP forward inference. Training was performed with standard object goal position and orientation reward. 
+
+rposition = exp −
+
+ ∥pobj − pgoal ∥
+
+σ
+
+2!
+
+where pobj and pgoal are the object and goal positions, σ = 0 .2 is the normalization factor. For orientation, let ϕ(q) = R(q) e1, R (q) e2
+
+ ∈ R6 denote the 6D rotation representation [31] of quaternion q, where e1 and e2 are the first two standard basis vectors. The orientation reward is then 
+
+rorientation = ϕ(qobj ) · ϕ(qgoal )2where qobj and qgoal are the object and goal quaternions. The goal position and orientation varied depending on the environment; for example, in the drawer case, the 20 goal position is the position of the handle in the open state and the orientation is the rotation required for the drawer mechanism to open. Additional auxiliary rewards for action smoothness and magnitude were added to guide training: ract = −∥ at∥2,where at is the action vector; rsmooth = −∥ at − at−1∥2, where at and at−1 are the current and previous action vectors. Rollout termination conditions were added to reset the episode in case the object fell off the table or the hand moved too far from the object. To improve controller generalizability and training quality across various hand morphologies, we introduced domain randomization in the form of random initial hand poses, friction randomization, and pushing forces applied to the object. The feedback provided to the MLLM was hardcoded to present the most difficult case, with the lowest friction coefficient between the hand and the object as well as the highest pushing forces. 
+
+Controller Cache 
+
+Due to the large volume of testing iterations performed by the MLLM, we introduced policy caching to improve the scalability of the method. Upon the first full training run for any given task, we store a controller for each number of degrees of freedom (i.e., each number of fingers). The caching system then checks for the existence of a controller for the given task and finger count, and loads it before training. The training time is reduced by a factor of 7, speeding up the training process significantly. We found that this method works well for simulation-only tests. 
+
+4.5 Real-world fabrication and experimental setup 
+
+Selected hand morphologies were physically realized using the fabrication procedure of the OPH platform [10]. The structured morphology parameters generated by our framework were first instantiated as the corresponding parametric CAD model. The resulting hand geometry was then fabricated by 3D printing. After printing, the hand was assembled following the OPH tendon-driven architecture. Tendons were routed through the corresponding digit and joint paths and connected to the actua-tion system according to the generated hand configuration. The assembled hands were subsequently mounted on the robotic platform for physical task evaluation. To evaluate the hand morphologies, we selected three tasks: tomato grasping, drawer opening and recessed-button pressing. The hands were mounted on a UR5 robot and controlled using a desired velocity controller. Each hand is actuated by a single synergy. Each synergy can actuate up to five tendons in the hand, though we actuated only a single flexor tendon per finger in each hand. The synergy itself is driven by a Dynamixel XC330-T288-T. The antagonistic behavior responsible for extending the finger is driven by the remaining tendons in each finger, which con-nect to passive springs, while pre-tension determines the resting posture. To simplify the testing process, we teleoperated the hands rather than using the reinforcement learning controllers, which would have required a more sophisticated hardware setup with multiple motors actuating tendons. For custom objects such as the drawer, we 3D-printed an exact replica using the same primitives as in simulation. The recessed button length is identical to the simulated task; however, we added an extra 2 mm to 21 the width of the recessed opening to compensate for the tendon tunnels, which were not part of the collision primitive. A regular tomato was used for the pick-up task. 
+
+4.6 Experimental protocols and quantitative analysis 
+
+Models and inference settings 
+
+The primary task-analysis, morphology-generation and feedback-guided refinement stages used the OpenAI API model alias gpt-5.4-mini 
+
+(gpt-5.4-mini-2026-03-17 ) [25]. For the cross-model analysis in Fig. 3d, we addi-tionally evaluated the open-weight models Qwen/Qwen3-VL-32B-Instruct-FP8 [26] and google/gemma-3-27b-it [27] using the same task inputs and structured morphology-generation procedure. The recorded generation runs used a temperature of 1. For feedback-guided refinement, temperature and maximum output length were left at the API/model defaults. Prompt templates were fixed within each experimental runner and instantiated with task-specific context, realized morphology parameters, simulator metrics, sampled rollout frames and refinement history. 
+
+Morphology analysis in the parametric design space 
+
+We analysed task-conditioned morphology generation using 30 tasks assigned to three predefined functional families (fine manipulation, force-based enclosure, and tool- or handle-interaction; 10 tasks each). The MLLM received only the task description, with-out the family label or a prescribed morphology, and generated three variants per task (90 designs in total). Each design was represented by a 99-dimensional morphology vector encoding digit topology, segment geometry, joint and width parameters, and digit placement and orientation, with absent digit slots zero padded. We constructed a topology-matched random baseline by preserving the finger–thumb topology of the generated designs while randomly sampling the remaining parameters from the sup-ported design space. Features were standardized within each exact topology class using the pooled generated and random designs, and invariant dimensions were removed. The three variants for each task were then averaged to obtain one task-level centroid, giving 30 task centroids per method. Pairwise morphology distance was defined as the root-mean-square difference across retained standardized features. Task-family organization was quantified as the difference between the mean between-family and mean within-family distances. Statistical significance was assessed separately for each method using a one-sided permutation test in which task-family labels were randomly permuted across the 30 task centroids and the distance difference was recomputed for each of 5,000 permutations. For visualization, generated and topology-matched random designs were jointly embedded using UMAP [24] (Euclidean distance, nneighbors = 12, min dist = 0 .30, random state = 42). Statistical analyses were performed in the standardized morphology space before dimensionality reduction. 
+
+Refinement experiments in simulation 
+
+For the six simulation tasks described in Results, we used three independent task-conditioned MLLM initializations per task. For each standard task, we additionally used the same three fixed, CAD-valid but task-unsuitable morphologies, yielding six 22 independent refinement runs per task. These additional initializations were selected to represent distinct topological and geometric failure modes. At each refinement iteration, three candidate morphologies were generated from the current parent and evaluated independently in the corresponding simulator. The task score determined candidate selection, while rollout videos were used by the MLLM to diagnose fail-ure modes and guide subsequent design updates. For tomato grasping, larger tomato grasping and drawer opening, the task score was S = 0 .5rposition + 0 .5rorientation ;for standard and recessed-button pressing, S = rposition ; and for in-hand cube rota-tion, rollout success rate was used as the primary metric. Refinement was run for a predeclared maximum number of iterations according to the corresponding experi-mental runner. Once the task-specific success condition was reached, refinement was terminated early if the best-so-far performance did not improve for two consecutive iterations; otherwise, refinement continued until the predefined maximum number of iterations was reached. Task-specific score gates controlled recovery, conservative refinement and pruning rather than serving as universal stopping thresholds. 
+
+Random-morphology baselines for refinement evaluation 
+
+For each simulation task, we constructed a random-morphology baseline by sampling valid designs from the supported morphology design space. Random morphologies were passed through the same CAD validity checks and evaluated using the same controller-training and task-evaluation protocol as the generated and refined designs. Each sampled morphology therefore produced the same task score and rollout video as used in the refinement experiments. For the standard tasks, we used the same controller-cache setup as for the MLLM-generated designs, while controllers were retrained from scratch for the challenging tasks. To provide a reference for the simulation evalua-tion budget used by the MLLM-based refinement, we evaluated 50 randomly sampled morphologies for each task. The resulting score distributions provide the reference baselines shown in Figs. 5 and 6. The random sampler draws hand parameters independently and uniformly from the ranges similar to the MLLM module. For each sample, the number of fingers nf ∈{1, . . . , 4} and thumbs nt ∈ { 0, 1, 2} are drawn first. Each digit is then parameterized by its kinematic type (determining the number of bones), per-segment bone lengths, joint diameters, and widths, all drawn from independent uniform distributions. Joint diameters and widths are sampled by drawing a base value and multiplying it by per-segment scale factors, keeping adjacent segments proportional. Finger positions are arranged laterally along the palm with a uniformly sampled center-to-center gap, while thumb positions are derived relative to the outermost finger to maintain opposition. This ensures that no finger unrealistically overlaps. Fan angles for fingers are initialized from a human-hand reference and perturbed by a uniform jitter; thumb opposition angles are similarly randomized around a base value. Digits that violate hard CAD or simulator constraints — on total bone length, joint diameter, width, or bone-length-to-diameter ratio — are rejected. This sampling procedure yields a broad set of CAD-valid morphologies for comparison with the MLLM-generated designs. 23 Funding 
+
+This work was funded by the Advanced Research + Invention Agency (ARIA) through project code SMRB-PR01-P025. 
+
+# Acknowledgements 
+
+This work was supported as part of the “Swiss AI initiative” by a grant from the Swiss National Supercomputing Centre (CSCS) under project ID a0081 on Alps. 
+
+# Author Contributions 
+
+Y.Q. and J.H. conceived the study, with V.Y. and A.W. contributing to its con-ceptual development. Y.Q. developed the Task2Hand framework, implemented the MLLM-based generation and refinement methods, conducted the MLLM experiments, analysed the results and led the writing of the manuscript. V.Y. developed the sim-ulation framework and reinforcement learning controllers; developed the randomized sample baseline; conducted the simulation and real-world experiments; and con-tributed to the writing of the manuscript in the results and methods section related to the aforementioned sections. A.W. contributed to the technical implementation of the framework. K.G. contributed to the robotic-hand platform, hand fabrication and the physical experimental setup, and wrote the corresponding methodological descriptions. Y.X. contributed to the implementation and execution of the MLLM experiments. J.H. supervised the project and contributed to the interpretation of the results and development of the manuscript. All authors discussed the results and reviewed and edited the manuscript. 
+
+# References 
+
+[1] Lin, Y.-Y., Raj, R. & Juang, J.-Y. A comprehensive review of dexterous robotic hands: Design, implementation, and evaluation. Bioinspiration & Biomimetics 
+
+20 , 041003 (2025). [2] Cutkosky, M. R. On grasp choice, grasp models, and the design of hands for manufacturing tasks. IEEE Transactions on Robotics and Automation 5, 269–279 (1989). [3] Dollar, A. M. & Howe, R. D. The highly adaptive sdm hand: Design and perfor-mance evaluation. The International Journal of Robotics Research 29 , 585–597 (2010). [4] Santello, M., Flanders, M. & Soechting, J. F. Postural hand synergies for tool use. The Journal of Neuroscience 18 , 10105–10115 (1998). [5] Teeple, C. B., St. Louis, R. C., Graule, M. A. & Wood, R. J. The role of digit arrangement in soft robotic in-hand manipulation . In 2021 IEEE/RSJ 
+
+24 International Conference on Intelligent Robots and Systems (IROS) , 5693–5700 (2021). [6] Hota, R. K. & Kumar, C. S. Effect of hand design and object size on the workspace of three-fingered hands. Mechanism and Machine Theory 133 , 311–328 (2019). [7] Jiang, L., Fu, C., Liang, Y., Jin, Y. & Wang, H. Critical review on the relationship between design variables and performance of dexterous hands: A quantitative analysis. Frontiers in Neurorobotics 18 , 1513458 (2025). [8] Ma, R. R., Odhner, L. U. & Dollar, A. M. A modular, open-source 3d printed underactuated hand . In Proc. IEEE International Conference on Robotics and Automation , 2737–2743 (IEEE, 2013). [9] Ma, R. R. & Dollar, A. M. Yale openhand project: Optimizing open-source hand designs for ease of fabrication and adoption. IEEE Robotics & Automation Magazine 24 , 32–40 (2017). [10] Gilday, K., Sirithunge, C., Iida, F. & Hughes, J. Embodied manipulation with past and future morphologies through an open parametric hand design. Science Robotics 10 , eads6437 (2025). [11] Deimel, R., Irmisch, P., Wall, V. & Brock, O. Automated co-design of soft hand morphology and control strategy for grasping . In Proc. IEEE/RSJ International Conference on Intelligent Robots and Systems , 1213–1218 (IEEE, 2017). [12] Pan, X., Garg, A., Anandkumar, A. & Zhu, Y. Emergent hand morphology and control from optimizing robust grasps of diverse objects . In Proc. IEEE International Conference on Robotics and Automation , 7540–7547 (IEEE, 2021). [13] Xu, J. et al. An end-to-end differentiable framework for contact-aware robot design . In Proc. Robotics: Science and Systems (2021). [14] Cai, Y. et al. Task2morph: Differentiable task-inspired framework for contact-aware robot design . In Proc. IEEE/RSJ International Conference on Intelligent Robots and Systems , 452–459 (IEEE, 2023). [15] Khan, M. S. et al. Text2cad: Generating sequential cad designs from beginner-to-expert level text prompts . In Advances in Neural Information Processing Systems ,Vol. 37, 7552–7579 (Curran Associates, Inc., 2024). [16] Du, Y. et al. BlenderLLM: Training large language models for computer-aided design with self-improvement (2024). arXiv:2412.14203. [17] Li, J. et al. CAD-Llama: Leveraging large language models for computer-aided design parametric 3d model generation . In Proc. IEEE/CVF Conference on Computer Vision and Pattern Recognition , 18563–18573 (IEEE, 2025). 25 [18] Guan, Y. et al. CAD-Coder: Text-to-cad generation with chain-of-thought and geometric reward . In Advances in Neural Information Processing Systems , Vol. 38 (2025). [19] Mallis, D. et al. CAD-Assistant: Tool-augmented vllms as generic cad task solvers .In Proc. IEEE/CVF International Conference on Computer Vision , 7284–7294 (IEEE, 2025). [20] Ringel, R. P., Charlick, Z. S., Liu, J., Xia, B. & Chen, B. Text2robot: Evolutionary robot design from text descriptions . In Proc. IEEE International Conference on Robotics and Automation , 5789–5797 (IEEE, 2025). [21] Qiu, K. et al. RoboMorph: Evolving robot morphology using large language models .In Proc. IEEE International Conference on Robotics and Automation (2026). [22] Fang, J., Sun, Y., Ma, C., Lu, Q. & Yao, L. RoboMoRe: Llm-based robot co-design via joint optimization of morphology and reward (2025). arXiv:2506.00276. [23] Qiao, Y., Gilday, K., Xie, Y. & Hughes, J. Lang2Morph: Language-driven morphological design of robotic hands (2025). arXiv:2509.18937. [24] McInnes, L., Healy, J., Saul, N. & Großberger, L. Umap: Uniform manifold approximation and projection. Journal of Open Source Software 3, 861 (2018). [25] OpenAI. Introducing gpt-5.4 mini and nano (2026). URL https://openai.com/ index/introducing-gpt-5-4-mini-and-nano/. OpenAI. [26] Bai, S., Cai, Y., Chen, R. et al. Qwen3-vl technical report. arXiv preprint arXiv:2511.21631 (2025). [27] Gemma Team, Kamath, A., Ferret, J. et al. Gemma 3 technical report. arXiv preprint arXiv:2503.19786 (2025). [28] Zhao, A. et al. Robogrammar: Graph grammar for terrain-optimized robot design. 
+
+ACM Transactions on Graphics 39 , 188:1–188:16 (2020). [29] Vsim Technology Ltd. Vsim: Next-gen physics simulation platform. URL https: //v-sim.co.uk/. [30] Schulman, J., Wolski, F., Dhariwal, P., Radford, A. & Klimov, O. Proximal policy optimization algorithms. arXiv preprint arXiv:1707.06347 (2017). [31] Zhou, Y., Barnes, C., Lu, J., Yang, J. & Li, H. On the continuity of rotation representations in neural networks . In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (2019). 26 Supplementary Information 
+
+Supplementary Table 1 | Task descriptions used for zero-shot morphology generation. The zero-shot morphology analysis included 30 natural-language tasks across three functional categories: fine manipulation, force-based enclosure, and tool- or handle-interaction, with 10 tasks per category. 
+
+ID Task description Fine manipulation F01 pick up a business card lying flat on a table and place it in a tray. 
+
+F02 pick up a small key from a tabletop and orient it for insertion into a lock. 
+
+F03 grasp a USB plug and align it with a front-facing port. 
+
+F04 pick up a coin from a flat counter and place it into a small container. 
+
+F05 pick up a small electronic component and place it accurately into a tray. 
+
+F06 pick up a small screw from a table and orient its tip over a threaded hole. 
+
+F07 pick up a thin metal washer and place it over a vertical peg. 
+
+F08 pick up a SIM card and align it with its tray. 
+
+F09 retrieve a paper clip from a shallow recessed compartment and place it on a table. 
+
+F10 pick up a small flat plastic tab and insert it into a narrow slot. 
+
+Force-based enclosure E01 lift a filled water bottle from a kitchen counter. 
+
+E02 pick up and carry a canned food container. 
+
+E03 grasp and move a cylindrical thermos. 
+
+E04 lift a shampoo bottle with a tapered body. 
+
+E05 lift and move a rectangular food container. 
+
+E06 pick up a filled glass jar and place it on a shelf. 
+
+E07 pick up an apple from a kitchen counter and place it in a bowl. 
+
+E08 pick up a ripe tomato without bruising it. 
+
+E09 lift a drinking glass from a table and place it on a tray. 
+
+E10 pick up a small cardboard parcel and move it to another table. 
+
+Tool / handle interaction T01 lift a kettle by its handle. 
+
+T02 grasp a hammer by its handle and apply a downward force. 
+
+T03 hold a screwdriver handle while the robot turns a screw. 
+
+T04 pull open a drawer using its horizontal handle. 
+
+T05 push down and operate a door lever handle. 
+
+T06 lift a frying pan by its handle and tilt it slightly. 
+
+T07 grasp a wrench handle while the robot applies torque to a bolt. 
+
+T08 hold a kitchen knife by its handle while making a downward cutting motion. 
+
+T09 hold a paintbrush by its handle while making a controlled stroke. 
+
+T10 hold a garden trowel by its handle while lifting a small scoop of soil. 
+
+27

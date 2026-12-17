@@ -4,24 +4,24 @@
     <a class="dpr-home-notice-tutorial" href="#/tutorial/README">使用教程 <span aria-hidden="true">›</span></a>
   </div>
   <div class="dpr-home-notice-entry">
-    <time class="dpr-home-notice-date" datetime="2026-11-25">11.25</time>
+    <time class="dpr-home-notice-date" datetime="2026-12-01">12.01</time>
     <div>
-      <strong class="dpr-home-notice-entry-title">侧边栏新增后台任务实时进度显示</strong>
-      <span class="dpr-home-notice-entry-summary">触发专题研究、每日论文或会议检索后，侧边栏底部将通过公共 Supabase 实时显示当前步骤与逐篇生成进度（如 18/50），刷新页面、跨设备或游客模式均可查看，完成后支持一键刷新列表；无任务时自动隐藏。</span>
+      <strong class="dpr-home-notice-entry-title">精读生成容错升级，拦截「假绿」空壳发布</strong>
+      <span class="dpr-home-notice-entry-summary">修复 Summary 模型配置异常导致任务报绿但精读全文 0 篇生成的故障：新增向 Step 4 可用密钥/模型的自动回退，未产出精读正文的论文将真实降级至速读区，并在全批精读生成失败时报错拦截，不再静默发布空壳精读。</span>
     </div>
   </div>
   <div class="dpr-home-notice-entry">
-    <time class="dpr-home-notice-date" datetime="2026-11-25">11.25</time>
+    <time class="dpr-home-notice-date" datetime="2026-11-30">11.30</time>
     <div>
-      <strong class="dpr-home-notice-entry-title">90天/365天专题回溯与大礼包重构为标准流水线</strong>
-      <span class="dpr-home-notice-entry-summary">全面复用标准召回、逐条重排、精排与并发文档生成，补齐论文图表提取；默认精选最多 50 篇（≥8分精读、6–8分速读）一次全部生成完，不再出现英文空壳页，并移除巨型状态 JSON 与侧栏双轨索引（旧历史大礼包仍兼容可读）。</span>
+      <strong class="dpr-home-notice-entry-title">论文页 AI 对话优化：思考过程可折叠、回复不再被遮挡</strong>
+      <span class="dpr-home-notice-entry-summary">修复思考过程无法折叠的问题，点击按钮或标题栏即可展开/收起，正文开始输出时自动折叠思考块；动态适配底部输入框高度并修复自动跟随滚动，流式回答不再被底部对话框挡住。</span>
     </div>
   </div>
   <div class="dpr-home-notice-entry">
-    <time class="dpr-home-notice-date" datetime="2026-11-25">11.25</time>
+    <time class="dpr-home-notice-date" datetime="2026-11-27">11.27</time>
     <div>
-      <strong class="dpr-home-notice-entry-title">阅读页、侧边栏与后台管理界面视觉升级</strong>
-      <span class="dpr-home-notice-entry-summary">阅读页与侧边栏切换为极简炭黑×浅雾蓝护眼配色，日历升级为圆角卡片并补齐完整暗色模式；后台三页签统一布局、新增全宽「新增研究方向」入口，并优化反馈弹窗交互与次日一次性轻提醒。</span>
+      <strong class="dpr-home-notice-entry-title">侧边栏动效、未读筛选与阅读页/大礼包导读全面升级</strong>
+      <span class="dpr-home-notice-entry-summary">修复「全部/未读」切换与远端已读同步；日报与会议支持整行折叠动效及日报标题吸底可见，论文条目新增 Arxiv/会议年份徽标并支持搜索；同步升级大礼包三阶段导读、顶会优先排序及论文页排版与日报看板样式。</span>
     </div>
   </div>
   <div class="dpr-home-site-stats" data-dpr-site-stats hidden aria-live="polite">
@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-11-28 ~ 2026-12-07</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-08 ~ 2026-12-17</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 17 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 30 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>6</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>11</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>18</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>12</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-07 17:18:42 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-17 17:55:34 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,9 +69,7 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>今日盘点17篇机器人学习新作，精读6篇、速读11篇，重点聚焦“人类示范到机器人技能”的高效迁移。</p>
-<p>最值得看两个9.0分方向：CueBridge-WAM用机器人任务上下文理解人类示范，Neso用强化学习低成本解锁大模型“机器人使用”能力。</p>
-<p>普通读者可先读这两篇精读，再结合Demo2Skill与ExecHMR，理解示范、仿真与动作恢复如何串成完整技能链路。</p>
+<p>2026-12-08至12-17共筛出30篇论文，精读18篇、速读12篇，重点聚焦机器人跨本体迁移与全身控制。最值得看的是两篇10分精读《AgentMimic》和《LAXE》，分别指向人形全身控制中的跨本体迁移与统一潜动作空间。普通读者可先读这两篇高分精读，再用《SuperDynamics》《PIVOT》等8分速读补足连续时间策略与部署优化视角。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -80,12 +78,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">精读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">6 篇</strong>
+    <strong class="dpr-home-dashboard-count">18 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="CueBridge-WAM: Learning to Follow Human Demonstrations from Robot-Derived Task Contexts">CueBridge-WAM: Learning to Follow Human Demonstrations from Robot-Derived Task Contexts</span></li><li><span class="dpr-home-dashboard-paper-title" title="Neso: Unlocking Robot-Use Capability in LLMs Efficiently via Reinforcement Learning">Neso: Unlocking Robot-Use Capability in LLMs Efficiently via Reinforcement Learning</span></li><li><span class="dpr-home-dashboard-paper-title" title="FSC-PPO: Multi-Agent Reinforcement Learning on ORCA Feasible Velocity Sets for Safe Navigation">FSC-PPO: Multi-Agent Reinforcement Learning on ORCA Feasible Velocity Sets for Safe Navigation</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="AgentMimic: Cross-Embodiment Transfer for Humanoid Whole-Body Control with Agentic Weight Editing">AgentMimic: Cross-Embodiment Transfer for Humanoid Whole-Body Control with Agentic Weight Editing</span></li><li><span class="dpr-home-dashboard-paper-title" title="LAXE: Learning a Unified Latent Action Space across Embodiments">LAXE: Learning a Unified Latent Action Space across Embodiments</span></li><li><span class="dpr-home-dashboard-paper-title" title="Mapless Asynchronous Coordination of Heterogeneous Robot Teams via Multi-Agent Reinforcement Learning">Mapless Asynchronous Coordination of Heterogeneous Robot Teams via Multi-Agent Reinforcement Learning</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robotics-ai <strong>6</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">x-embodiment <strong>15</strong></span><span class="dpr-home-dashboard-tag">robotics-ai <strong>3</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -93,12 +91,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">11 篇</strong>
+    <strong class="dpr-home-dashboard-count">12 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="ExecHMR: Transition-Aware Recovery of Robot-Executable Human Motion with Bidirectional Alignment">ExecHMR: Transition-Aware Recovery of Robot-Executable Human Motion with Bidirectional Alignment</span></li><li><span class="dpr-home-dashboard-paper-title" title="Intent-Aware Whole-Body Coordination for Human-Humanoid Collaborative Transport">Intent-Aware Whole-Body Coordination for Human-Humanoid Collaborative Transport</span></li><li><span class="dpr-home-dashboard-paper-title" title="Demo2Skill: Equipping Robo-Use Agents with Dexterous Skills through Demonstration and Simulation">Demo2Skill: Equipping Robo-Use Agents with Dexterous Skills through Demonstration and Simulation</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="SuperDynamics: Learning Implicit Policies as Continuous-Time Action Functions">SuperDynamics: Learning Implicit Policies as Continuous-Time Action Functions</span></li><li><span class="dpr-home-dashboard-paper-title" title="A Portable Data Collection System with Human Gaze toward Coarse-to-Fine Imitation Learning">A Portable Data Collection System with Human Gaze toward Coarse-to-Fine Imitation Learning</span></li><li><span class="dpr-home-dashboard-paper-title" title="PIVOT: Policy Improvement via Trust-Region Optimization from Deployment Experience">PIVOT: Policy Improvement via Trust-Region Optimization from Deployment Experience</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robotics-ai <strong>11</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robotics-ai <strong>7</strong></span><span class="dpr-home-dashboard-tag">x-embodiment <strong>5</strong></span></div>
 </section>
 </div>
 
@@ -110,6 +108,6 @@
   <div class="dpr-home-promo-meta">
     <span>QQ群 <strong>583867967</strong></span>
     <span class="dpr-home-promo-separator" aria-hidden="true">·</span>
-    <span>已有 <strong>1,491</strong> 人参与交流</span>
+    <span>已有 <strong>1,641</strong> 人参与交流</span>
   </div>
 </div>

@@ -1,0 +1,623 @@
+Title: H2-DETR: Hierarchical Hybrid Vision Transformer for Real-Time Object Detection
+
+URL Source: https://arxiv.org/pdf/2612.14489v1
+
+Published Time: Fri, 11 Dec 2026 17:34:10 GMT
+
+Number of Pages: 15
+
+Markdown Content:
+# H2-DETR: Hierarchical Hybrid Vision Transformer for Real-Time Object Detection 
+
+## Longfei Liu 1∗ Yuting Li 2,3∗ Zhe Feng 1 Ke Ye 3 Shixiong Kai 3
+
+## Dexiong Chen 4 Weiran Huang 2 Xuanlong Yu 1 Xi Shen 1†
+
+1 Intellindust AI Lab 2 Shanghai Jiao Tong University 3 Huawei Noah’s Ark Lab 
+
+4 The Hong Kong University of Science and Technology (Guangzhou) Code: https://intellindust-ai-lab.github.io/projects/H2-DETR/ .10 20 30 40 50 60 Parameters (M) 50 52 54 56 58 60 62 COCO AP val  (%) 
+
+> H2-DETR ECDet D-FINE RF-DETR YOLO26
+> SMLX
+
+126 
+
+(a) Parameters vs. AP 2 4 6 8 10 12 14 Latency (ms) 50 52 54 56 58 60 62 COCO AP val  (%)  
+
+> H2-DETR ECDet D-FINE RF-DETR YOLO26
+> SMLX
+
+(b) Latency vs. AP 50 100 
+
+Parameters (M) 
+
+59.5 60.0 60.5 61.0   
+
+> COCO AP val  (%)
+> LX2X
+> 3.85 ×fewer (-0.1 AP) 2.44 ×fewer (+0.9 AP)
+> H2-DETR RF-DETR-2X
+
+10 20 
+
+Latency (ms) 
+
+59.5 60.0 60.5 61.0   
+
+> LX2X
+> 2.27 ×faster (-0.1 AP) 1.68 ×faster (+0.9 AP)
+
+(c) Comparison with RF-DETR [40], which achieves 60 AP on COCO S M
+
+26 28 30 32 34 
+
+> VisDrone AP val  (%)  H2-DETR ECDet
+> ∆AP 3.0
+> ∆AP 3.6
+
+S M
+
+34 36 38 40 42    
+
+> COCO AP S val  (%)
+> ∆AP S2.6
+> ∆AP S2.7
+
+(d) Comparison with ECDet [27] on small-object detection 
+
+Figure 1. Comparison with SOTA real-time object detectors on COCO [25] val2017 and VisDrone2019 [58] val . For COCO, all models report results obtained with Objects365 pretraining. AP S denotes AP for small objects. Latency is measured on an NVIDIA T4 GPU with batch size 1 using FP16 precision and TensorRT. 
+
+## Abstract 
+
+Distillation from large pretrained vision transformers (ViTs) has made compact ViT backbones competitive for real-time object detection. Yet among the real-time DE-TRs we compare, ViT-based models tend to lag behind their CNN-based counterparts on small objects at com-parable overall accuracy. This gap motivates us to re-think the feature hierarchy of compact ViTs, given the im-portance of multi-scale representations, particularly high-
+
+> *
+
+Equal contribution. †Corresponding author. 
+
+resolution features, for small-object detection. We introduce 
+
+H2-DETR , a real-time detector built upon a hierarchical hybrid ViT backbone, which learns fine-scale features di-rectly through high-resolution convolutions and uses global self-attention at coarser resolutions to capture context ef-ficiently. To distill this multi-scale backbone from a plain ViT teacher operating on a single spatial grid, we interpo-late features from multiple backbone stages to a common spatial resolution and jointly align them with those of the teacher. On VisDrone, where small objects predominate, the small and medium variants improve AP over ECDet by 3.0 
+
+1arXiv:2612.14489v1 [cs.CV] 9 Dec 2026 and 3.6 points, respectively. H2-DETR establishes a new state of the art in real-time object detection on COCO. With Objects365 pretraining, H2-DETR improves COCO small-object AP (AP S ) over ECDet by 2.1–3.0 points across four model sizes. Notably, H2-DETR-X achieves 61.0 box AP on COCO, surpassing RF-DETR-2X by 0.9 points with only 41% as many parameters and 1.68 × faster inference speed. It also achieves 51.1 mask AP on COCO instance segmen-tation, surpassing all existing real-time methods. 
+
+## 1. Introduction 
+
+The YOLO family [1, 10–12, 18, 19, 32, 39, 45, 46, 48, 49] and end-to-end detectors [17, 24, 36, 57] based on DETR [2] have steadily pushed the accuracy–latency fron-tier of real-time object detection. Within the DETR family, vision transformers (ViTs) [8] have emerged as competitive backbones [3, 16, 27, 40], benefiting from large pretrained models such as DINOv2 [33], DINOv3 [43], and LingBot-Vision [9] through backbone initialization or knowledge distillation. ECDet [27], for instance, distills a large task-specialized teacher into a compact ViT and reaches strong overall accuracy. Yet overall accuracy can obscure a gap on small objects. Fig. 2 quantifies this difference across real-time DETRs on COCO. ViT-based detectors tend to achieve lower small-object AP (AP S ) than their CNN-based coun-terparts at comparable overall AP. The fitted trends reflect a systematic difference between the two architectures rather than individual model variations. A key factor underlying this gap is the difference in fea-ture hierarchies between CNNs and ViTs. CNNs naturally produce hierarchical representations at multiple resolutions, whereas ViTs typically generate a single-scale representa-tion, often at a stride of 16. Multi-scale representations are essential for object detection, particularly for small ob-jects, which rely on high-resolution features to preserve fine spatial details [26, 28]. To compensate for the lack of high-resolution representations, additional operations are often applied to ViT features, such as interpolation [27] and deconvolution [23]. However, these operations can-not fully replace features extracted natively at higher res-olutions, which retain fine-grained spatial information di-rectly from the input. A hierarchical backbone is the nat-ural remedy, but the design of each stage is not free. Ap-plying global self-attention at every stage yields substantial gains in both AP and AP S , but more than doubles inference latency (Tab. 4). Window attention, as adopted by Swin Transformer [30], reduces this overhead but yields lower detection accuracy under the distillation setting. These lim-itations call for a different balance between feature repre-sentation and computational efficiency. In this paper, we introduce H2-DETR , a real-time detec-tor built upon a hierarchical hybrid ViT that combines con-48 50 52 54 56 58 60 COCO AP val (%) 30 35 40 COCO AP S (%)    
+
+> Backbone
+> ViTs CNNs Ours
+> Similar AP with lower AP S
+> Figure 2. Overall AP versus small object AP Son COCO [25]
+> val2017 , considering DETRs only. Colors indicate backbone types, with green, blue, and red representing ViTs, CNNs, and Ours, respectively. Dashed lines show least-squares fits for each group.
+
+volution and global self-attention at different stages. Con-volutional blocks extract fine-grained features at high reso-lution, while global self-attention operates on coarser fea-ture maps to capture image-wide context with lower com-putational cost. This design achieves better small-object detection than ECDet [27] at comparable inference latency on COCO [25]. The hierarchical structure also informs our knowledge distillation strategy. The plain ViT [8] teacher encodes an image on a single spatial grid, whereas the student produces representations at multiple resolutions. Rather than aligning only one stage of the student with the teacher, we jointly align features from all student stages with the teacher’s representation, enabling knowledge trans-fer across the entire feature hierarchy. H2-DETR advances the accuracy–latency trade-off for real-time object detection across different model scales. With Objects365 [42] pretraining, H2-DETR-S/M/L/X achieve 55 .1/58 .0/60 .0/61 .0 box AP on COCO [25], re-spectively, outperforming their ECDet [27] counterparts by 
+
+1.0–1.5 AP at comparable inference latency (Fig. 1(a,b)). The gains are most pronounced on small objects, with im-provements of 2.1–3.0 points in AP S across all four scales. On VisDrone [58], where small objects predominate, H2-DETR-S and H2-DETR-M improve overall AP over ECDet by 3.0 and 3.6 points, respectively (Fig. 1(d)). At higher accuracy levels, H2-DETR-L comes within 0.1 AP of RF-DETR-2X [40] at less than half its inference latency on an NVIDIA T4, while H2-DETR-X surpasses RF-DETR-2X by 0.9 AP with 41% as many parameters and 1.68 × the inference speed (Fig. 1(c)). For instance segmentation, H2-DETR-X achieves 51 .1 mask AP on COCO, making it, to the best of our knowledge, the first real-time instance seg-mentation model to exceed 50 mask AP. Our contributions are twofold: 2• We introduce H2-DETR, a real-time detector that pairs a hierarchical hybrid ViT with multi-scale distillation. Early convolutions capture fine detail, later self-attention models global context, and a single-scale ViT teacher jointly supervises features from both. • The proposed H2-DETR achieves state-of-the-art per-formance in object detection and instance segmentation while offering a favorable trade-off among accuracy, pa-rameters, and inference latency. 
+
+## 2. Related Work 
+
+Real-time object detection. YOLOs [1, 10–12, 18, 19, 32, 39, 45, 46, 48, 49] have consistently advanced the efficiency-accuracy trade-off through efficient CNN archi-tectures and carefully designed detection pipelines. In par-allel, DETR [2] reformulates object detection as a set pre-diction problem, introducing an end-to-end paradigm that eliminates hand-crafted components such as anchor gener-ation and non-maximum suppression. This paradigm has since attracted considerable research interest and achieved strong detection performance. Nevertheless, early DETR variants [20, 29, 56, 59, 60] often entail substantial compu-tational costs, hindering their deployment in real-time sce-narios. RT-DETR [57] addresses this challenge with a hy-brid encoder that efficiently processes multi-scale features, bringing end-to-end detection into the real-time regime and paving the way for further developments [17, 36]. Explor-ing ViTs as an alternative has recently gained increasing at-tention. LW-DETR [3] adopts a self-supervised pretrained ViT as its backbone while removing the conventional detec-tion encoder, demonstrating the potential of pretrained ViTs for efficient object detection. The applicability of ViTs has also expanded beyond object detection to instance segmen-tation and human pose estimation. RF-DETR [40] com-bines DINOv2 [33] with neural architecture search to im-prove performance. EdgeCrafter [27] enhances compact ViTs through task-specialized knowledge distillation, im-proving their representation capability for real-time dense prediction. 
+
+Knowledge distillation in Object Detection. Knowledge distillation [15] transfers knowledge from a high-capacity teacher to a compact student, providing an effective means of improving model performance under computational con-straints. Qi et al. [37] address feature misalignment caused by different input resolutions by aligning multi-scale repre-sentations across resolutions. FGD [53] distinguishes fore-ground regions from global context, using feature distilla-tion and relation distillation to transfer object information and contextual knowledge to the student. More recently, RT-DETRv4 [24] leverages DINOv3 for detector distilla-tion, introducing a deep semantic injector to transfer high-level semantic representations and a gradient-guided adap-tive modulation strategy to dynamically regulate the distil-lation strength. EdgeCrafter [27] further explores distilla-tion for compact ViTs by aligning the final student feature with the outputs of the teacher’s last two transformer blocks through a linear adaptor. 
+
+Hybrid Architectures. Combining convolutions with ViTs has been widely explored [4, 13, 31, 34, 41, 44, 47, 50]. Xiao et al. [51] showed that replacing the standard ViT patch embedding with stacked 3 × 3 convolutions can im-prove optimization stability and classification performance. CvT [50] replaces the token embedding and the query, key, and value projections with convolutions. CoAtNet [4] uni-fies depthwise convolution and self-attention through rel-ative attention, and LeViT [13] uses a convolutional stem and substitutes an attention bias for positional encoding. However, most existing hybrid architectures are primar-ily designed for image classification, typically incorporat-ing global attention into convolutional network or intro-ducing convolutional operations to construct attention vari-ants. In contrast, our backbone retains standard Trans-former blocks with unmodified global self-attention, while integrating convolutional blocks at the highest-resolution stage to better capture fine-grained spatial details for object detection. Its architecture is carefully designed by consider-ing the trade-offs among model capacity, parameter count, and inference latency. 
+
+## 3. Method 
+
+Fig. 3 shows the overall architecture of H2-DETR. A hier-archical hybrid backbone extracts multi-scale feature maps from the input image. Its early convolutional stage cap-tures local details at high resolution, while the subsequent transformer stages model global context on progressively coarser grids. A convolutional encoder then fuses infor-mation across scales. Object queries are selected from the encoded features and iteratively refined by a decoder to produce the final predictions. We first describe the back-bone architecture in Sec. 3.1 and the detector’s feature fu-sion mechanism. We then describe how multi-scale features from the backbone are distilled using a plain ViT teacher (Sec. 3.3). 
+
+3.1. Backbone Design 
+
+Fig. 4 illustrates a series of hierarchical backbone variants derived from a plain ViT, with different choices of feature hierarchy and attention designs. Note that we provide an evaluation of all the designs using the same distillation and downstream training protocols and comparable parameter budgets (Tab. 4). • Single-scale ViT (Fig. 4 Baseline). Our baseline is ECViT, the backbone of ECDet [27]. A convolutional 3Stem Atten. Blocks 
+
+> 、
+> Register Token Patch Token Object Query
+> CNN Block Fusion Fusion Fusion Fusion
+
+## C
+
+Hierarchical Hybrid  ViT 
+
+Encoder   
+
+> Query Selection
+> Decoder
+> 1x1 Conv Split
+> Concat
+> RepVGG Block RepVGG Block
+> 1x1 Conv Atten. Blocks
+> Conv3x3 s2 BN ReLU Conv1x1 s1 BN Conv1x1 DWConv s2 BN
+> ROPE Position Embedding
+> ROPE ROPE
+> Conv3x3 s2
+> Stem BN ReLU
+
+Figure 3. Overview of H2-DETR. An input image is processed by a hierarchical hybrid ViT backbone to produce three feature maps at strides of 8, 16, and 32. The finest stage is convolutional, while the two deeper stages employ standard self-attention [8]. The multi-scale features are then fused by a pure CNN-based PAN-style [28] encoder and fed into a task-specific decoder to generate predictions. 
+
+stem produces a stride-16 token grid, and all subsequent transformer blocks operate at this resolution. The detector obtains its feature pyramid by resampling and projecting the stride-16 representation. In particular, its finest de-tection features are produced by upsampling this map to stride 8. • Hierarchical ViT with global attention (Fig. 4 A). We organize the backbone into three stages with progressive downsampling and retain global self-attention in every stage. This design computes the finest features directly at stride 8. It also applies global attention to the largest token grid, where the cost of comparing all token pairs is highest. • Our hierarchical hybrid ViT (Fig. 4 B). We retain the three-stage hierarchy and replace global attention in the finest stage with convolution. This lets the backbone extract local features before further downsampling and reserve global attention for the two coarser stages. As shown in Tab. 4, this choice retains much of the small-object gain of the fully attentional hierarchy at a latency comparable to ECViT. • Hierarchical ViT with window attention (Fig. 4 Swin). 
+
+As an alternative way to limit attention cost, we evaluate a Swin backbone [30]. It computes attention within lo-cal windows and exchanges information across windows through shifted partitions. We scale the backbone to a parameter budget comparable to the other variants. 
+
+Implementation of the hybrid backbone. For an input of size H × W , three successive 3 × 3 stride-2 convolu-tions form the stem. A C2f-style module [11] with stacked RepVGG blocks [7] processes the resulting stride-8 grid to produce F1. Each deeper stage begins with a stride-2 con-volution, followed by transformer blocks with global self-attention. Following ECViT, we append one register token to the spatial tokens in each attention stage [5, 27]. The spatial outputs form F2 and F3. The three features passed to the encoder are thus Fi ∈ R(H/s i)×(W/s i)×Ci , where 
+
+(s1, s 2, s 3) = (8 , 16 , 32) and Ci is the channel width of stage i.
+
+3.2. Feature Fusion and Prediction 
+
+The backbone supplies three native feature scales and al-ready models global context in its deeper stages. We there-fore use a convolutional PAN-style encoder [28] to fuse the feature maps. After projecting them to a common channel width, a top-down path upsamples coarser features and adds them to finer features. A bottom-up path then carries the fused fine-scale information back to the coarser levels. The detector selects object queries from the encoded features, and the decoder iteratively refines their predictions. For in-stance segmentation, we reuse the detection backbone with a task-specific decoder. 
+
+3.3. Multi-scale Feature Distillation 
+
+Fig. 5 illustrates our multi-scale distillation strategy. We re-tain the task-specialized teacher from EdgeCrafter [27] and extend feature matching to all three stages of the hierarchi-cal student. Their features are aligned to the teacher’s spa-tial grid and matched jointly to a single target. 
+
+Teacher representation. Following EdgeCrafter [27], we distill the student backbone on ImageNet-1K [6] and COCO [25] before downstream training. The teacher is the 4Stem 
+
+> Attention Block
+> Attention Block
+> Attention Block
+> $$\frac{H}{16} \times \frac{W}{16}$$
+> $$\frac{H}{16} \times \frac{W}{16}$$
+> $$\frac{H}{16} \times \frac{W}{16}$$
+> Attention Block
+> LayerNorm
+> Multi-Head Self Attention
+> LayerNorm
+> FFN
+> ......
+> ......
+
+$$\mathbf{\times}N$$ 
+
+Stem 
+
+> Attention Block
+> Downsample
+> Attention Block
+> Attention Block
+> Downsample
+
+$$\mathbf{\times}N_1$$ 
+
+$$\mathbf{\times}N_2$$ 
+
+$$\mathbf{\times}N_3$$ 
+
+> $$\frac{H}{8} \times \frac{W}{8}$$
+> $$\frac{H}{16} \times \frac{W}{16}$$
+> $$\frac{H}{32} \times \frac{W}{32}$$
+
+Stem 
+
+> CNN Block
+> Downsample
+> Attention Block
+> Attention Block
+> Downsample
+> $$\frac{H}{8} \times \frac{W}{8}$$
+> $$\frac{H}{16} \times \frac{W}{16}$$
+> $$\frac{H}{32} \times \frac{W}{32}$$
+
+$$\mathbf{\times}N_1$$ 
+
+$$\mathbf{\times}N_2$$ 
+
+$$\mathbf{\times}N_3$$ 
+
+Stem 
+
+Swin Block 
+
+Swin Block 
+
+Swin Block 
+
+Swin Block 
+
+> $$\frac{H}{4} \times \frac{W}{4}$$
+> $$\frac{H}{8} \times \frac{W}{8}$$
+> $$\frac{H}{16} \times \frac{W}{16}$$
+> $$\frac{H}{32} \times \frac{W}{32}$$
+
+$$\mathbf{\times}N_1$$ 
+
+$$\mathbf{\times}N_2$$ 
+
+$$\mathbf{\times}N_3$$ 
+
+$$\mathbf{\times}N_4$$ 
+
+Baseline  A: Hierarchical ViT  B: Hierarchical Hybrid ViT  Swin Transformer 
+
+Global Attention  Window Attention Figure 4. Hierarchical backbone variants. The baseline is ECViT, introduced in ECDet [27]. A is a hierarchical ViT with downsampling at designated stages. B is a hierarchical hybrid ViT that replaces self-attention with CNN blocks at the finest stage. We also include Swin Transformer [30], a representative hierarchical ViT that employs window attention. $$\mathcal{L}_{2}$$ 
+
+Adaptor 
+
+Conv Stem 
+
+Student 
+
+Stage1 
+
+CNN 
+
+> $$\frac{H}{8} \times \frac{W}{8}$$
+
+Stage2 
+
+Atten. 
+
+Stage3 
+
+Atten.  
+
+> $$\frac{H}{16} \times \frac{W}{16}$$ $$\frac{H}{32} \times \frac{W}{32}$$
+> Patch Embed
+
+Teacher 
+
+> Attention
+> Block
+
+$$\mathbf{\times}(N-2)$$ 
+
+> Attention
+> Block
+> Attention
+> Block
+
+$$N-1$$  $$N$$ 
+
+Concat Frozen 
+
+Interpolate  
+
+> Adaptor Concat
+> Linear
+
+Inputs 
+
+> $$3 \times H \times W$$
+
+Figure 5. Backbone distillation. The frozen teacher concatenates the outputs of its last two Transformer blocks, while the student’s three feature maps are interpolated to the teacher’s spatial reso-lution and concatenated. A two-layer adaptor aligns the features using a squared ℓ2 loss. 
+
+frozen backbone of a detector trained with DINOv3 [43]. Let T (ℓ) denote the spatial feature map from teacher block 
+
+ℓ, with blocks numbered from 1 to L. The final two blocks share a stride-16 grid, so we concatenate their outputs along the channel dimension to form a single target, 
+
+T = Concat (︁ T (L−1) , T (L))︁ . (1) 
+
+Joint student alignment. The student features describe the same image at three resolutions. To compare them with 
+
+T , we resize F1 and F3 to the teacher grid and retain F2
+
+at its native stride of 16. We concatenate the aligned fea-tures along the channel dimension and project them into the teacher’s feature space with a two-layer linear adaptor A.Writing R for interpolation to the teacher grid, the student 
+
+Table 1. Results on the val split of VisDrone2019-DET [58]. All models use an input resolution of 640 × 640 . † denotes results reproduced by us. 
+
+Model #Params. AP AP 50 
+
+ECDet-S † [27] 9.8 M 27.0 46.4 H2-DETR-S 9.9 M 30.0 50.2 
+
+FBRT-YOLO [52] 22.8 M 30.1 48.4 ECDet-M † [27] 19.2 M 28.7 48.7 H2-DETR-M 19.5 M 32.3 53.4 
+
+representation and distillation loss are ˜︁ 
+
+F = Concat (︁ R(F1), F 2, R(F3))︁ , (2) 
+
+Ldist =⃦⃦ A(˜︁ F ) − T⃦⃦ 22. (3) A single feature-matching loss thus supervises all three stages. The resizing and adaptor are used only for distilla-tion. At inference, the encoder receives the original feature maps F1, F2, and F3. Further details of the distillation are provided in the Appendix. 
+
+## 4. Experiments 
+
+We evaluate on COCO [25] for object detection and in-stance segmentation, and on VisDrone2019-DET [58] for aerial object detection. We use the val2017 split of COCO and the val split of VisDrone2019-DET for eval-uation. For COCO, we report box AP, AP 50 , AP 75 , and AP for small, medium, and large objects, as well as mask AP for instance segmentation. For VisDrone, we report only AP and AP 50 . All H2-DETR variants use an input reso-5Table 2. Performance comparison of real-time object detectors on COCO [25] val2017 . Latency is measured on an NVIDIA T4 GPU with batch size 1 under FP16 using TensorRT (v10.6), following RT-DETR [57] and D-FINE [36]. ∗ denotes pre-training on Objects365 [42]. 
+
+Model #Epochs #Params. GFLOPs Latency (ms) AP val AP val  
+
+> 50
+
+AP val  
+
+> 75
+
+AP val S AP val M AP val L
+
+RT-DETRv4-S [24] 132 10M 25 3.60 49.7 66.8 54.1 30.2 53.6 66.9 LW-DETR-S ∗ [3] 60 15M 32 3.09 48.0 66.9 51.7 26.8 52.5 65.5 D-FINE-S ∗ [36] - 10M 25 3.60 50.7 67.6 55.1 32.7 54.6 66.5 RF-DETR-S ∗ [40] - 32M 60 3.65 52.9 71.9 57.0 32.0 58.3 73.0 YOLO26-S ∗ [19] 70 10M 21 2.59 47.8 64.6 52.1 29.1 52.5 64.3 ECDet-S ∗ [27] 30 10M 50 5.41 53.6 71.0 58.0 35.1 58.3 71.8 
+
+H2-DETR-S 74 10M 55 5.20 53.1 70.6 57.6 35.3 57.5 71.3 H2-DETR-S ∗ 30 10M 55 5.20 55.1 72.6 59.9 37.7 59.5 72.0 
+
+RT-DETRv4-M [24] 102 19M 57 5.66 53.5 71.1 58.1 34.9 57.7 72.1 LW-DETR-M ∗ [3] 60 28M 84 5.27 52.6 72.0 56.7 32.6 57.7 70.7 D-FINE-M ∗ [36] - 19M 57 5.66 55.1 72.6 59.7 37.9 59.4 71.7 RF-DETR-M ∗ [40] - 34M 79 4.62 54.7 73.5 59.2 36.1 59.7 73.8 YOLO26-M ∗ [19] 80 20M 68 4.54 52.5 69.8 57.2 36.2 56.9 68.5 ECDet-M ∗ [27] 30 19M 85 7.98 56.7 74.3 61.8 38.9 61.5 74.0 
+
+H2-DETR-M 62 20M 99 7.71 56.0 73.7 60.7 38.6 60.3 73.6 H2-DETR-M ∗ 30 20M 99 7.71 58.0 75.3 63.4 41.6 62.1 74.6 
+
+RT-DETRv4-L [24] 58 31M 91 8.10 55.4 73.0 60.3 37.1 60.1 72.9 LW-DETR-L ∗ [3] 60 47M 138 8.25 56.1 74.6 60.9 37.2 60.4 73.0 D-FINE-L ∗ [36] - 31M 91 8.10 57.1 74.7 62.0 40.0 61.5 74.2 RF-DETR-L ∗ [40] - 34M 126 7.38 56.5 75.1 61.3 39.0 61.0 73.9 YOLO26-L ∗ [19] 60 25M 87 6.20 54.3 71.5 59.4 37.8 58.6 70.3 ECDet-L ∗ [27] 30 33M 147 10.49 59.0 76.9 64.3 42.0 64.1 76.1 
+
+H2-DETR-L 50 33M 152 10.28 57.9 75.7 63.0 41.1 62.7 74.8 H2-DETR-L ∗ 30 33M 152 10.28 60.0 77.4 65.7 44.1 64.8 76.4 
+
+RT-DETRv4-X [24] 58 62M 202 12.90 57.0 74.6 62.1 39.5 61.9 74.8 LW-DETR-X ∗ [3] 60 118M 343 16.06 58.3 76.9 63.3 40.9 63.3 74.8 D-FINE-X ∗ [36] - 62M 202 12.90 59.3 76.8 64.6 42.3 64.2 76.4 RF-DETR-X ∗ [40] - 126M 299 14.79 58.6 77.4 63.8 40.3 63.9 76.2 RF-DETR-2X ∗ [40] - 127M 438 23.37 60.1 78.5 65.5 43.2 64.9 76.2 YOLO26-X ∗ [19] 40 56M 194 11.65 56.9 74.1 62.1 41.3 61.2 72.7 ECDet-X ∗ [27] 30 49M 204 12.70 59.9 77.5 65.2 42.4 64.8 77.0 
+
+H2-DETR-X 50 52M 261 13.91 59.0 76.7 64.4 42.8 63.9 75.6 H2-DETR-X ∗ 30 52M 261 13.91 61.0 78.4 66.6 45.4 65.6 77.0 
+
+lution of 640 × 640 . Latency is measured on an NVIDIA T4 GPU using TensorRT 10.6, FP16 precision, and batch size 1. Further experimental details, full evaluation results, and comparisons with existing methods are provided in the Appendix. 
+
+4.1. Object Detection 
+
+Validation on VisDrone [58]. We evaluate H2-DETR on VisDrone2019-DET [58], a benchmark for object detection in drone-captured images. It features diverse scenes, sub-stantial scale variation, crowded objects, and frequent oc-clusions, posing challenges for aerial object detection. As shown in Tab. 1, H2-DETR-S improves overall box AP from 27 .0 to 30 .0 over our reproduced ECDet-S [27] base-line. The gain persists at the medium scale, where H2-DETR-M reaches 32 .3 AP compared with 28 .7 for ECDet-M. Both variants therefore gain above three AP points with nearly the same parameter counts as their respective base-lines. H2-DETR-M also outperforms FBRT-YOLO [52], a detector designed specifically for aerial imagery. 
+
+Comparison with state-of-the-art detectors on COCO [25]. Tab. 2 compares H2-DETR with re-cent real-time detectors on COCO. Without Objects365 6Table 3. Performance comparison of real-time instance segmentation models on COCO [25] val2017 . The Extra Sup. column re-ports additional task annotations beyond COCO. O365 denotes Objects365 detection pretraining [42] without pseudo masks; O365+SAM2 
+
+additionally uses SAM2 [38] pseudo-instance masks.                                                                                                                                                                                                                                       
+
+> Model Extra Sup. #Params. GFLOPs Latency (ms) AP val AP val
+> 50 AP val
+> 75 AP val SAP val MAP val L
+> YOLO26-Seg-S [19] O365+SAM2 10.4M 34.2 3.51 40.0 61.5 43.0 21.0 44.5 57.3 RF-DETR-Seg-S [40] O365+SAM2 33.7M 70.6 4.81 43.1 66.2 45.9 21.9 48.5 64.1 ECInSeg-S [27] O365 10.3M 57.0 6.96 43.9 66.7 46.9 21.6 47.1 66.7
+> H2-DETR-S –9.8M 63.6 6.93 44.4 66.6 47.7 22.7 47.4 66.0 H2-DETR-S O365 9.8M 63.6 6.93 45.8 68.2 49.5 24.8 49.3 66.5
+> YOLO26-Seg-M [19] O365+SAM2 23.6M 121.5 6.53 44.1 66.8 47.7 25.6 48.9 60.2 RF-DETR-Seg-M [40] O365+SAM2 35.7M 102.0 6.35 45.3 68.4 48.8 25.5 50.4 65.3 ECInSeg-M [27] O365 20.1M 96.1 9.85 46.9 70.2 50.5 25.2 50.7 69.0
+> H2-DETR-M –19.1M 112.9 9.79 46.9 69.8 50.8 25.0 50.2 68.7 H2-DETR-M O365 19.1M 112.9 9.79 48.2 71.1 52.4 27.3 51.4 69.8
+> YOLO26-Seg-L [19] O365+SAM2 28.0M 139.8 7.77 45.5 68.7 49.2 27.1 50.4 62.8 RF-DETR-Seg-L [40] O365+SAM2 36.2M 151.1 9.42 47.1 70.5 50.9 28.4 52.1 65.6 ECInSeg-L [27] O365 33.6M 158.3 12.56 48.8 72.9 53.0 27.4 52.8 71.0
+> H2-DETR-L –32.5M 165.8 12.41 48.8 72.2 53.1 27.3 52.6 70.2 H2-DETR-L O365 32.5M 165.8 12.41 50.2 73.5 54.7 29.4 54.1 71.2
+> MaskDINO [21] –52.1M 286 -46.3 69.0 50.7 26.1 49.3 66.1 YOLO26-Seg-X [19] O365+SAM2 62.8M 313.5 15.13 47.0 70.8 51.1 29.7 51.8 63.1 RF-DETR-Seg-X [40] O365+SAM2 38.1M 260.0 15.42 48.8 72.2 53.1 30.6 53.3 65.9 RF-DETR-Seg-2X [40] O365+SAM2 38.6M 435.3 25.75 49.9 73.1 54.5 33.9 54.1 65.7 ECInSeg-X [27] O365 49.9M 215.6 14.96 49.8 73.7 53.8 27.6 53.9 71.9
+> H2-DETR-X –51.1M 274.2 15.50 50.1 73.8 54.5 29.3 54.1 71.1 H2-DETR-X O365 51.1M 274.2 15.50 51.1 74.8 55.8 31.3 55.0 71.7
+
+pretraining, H2-DETR-M and H2-DETR-L outperform RT-DETRv4-L and RT-DETRv4-X [24], respectively, with fewer parameters and lower inference latency. With Ob-jects365 pretraining [42], H2-DETR improves overall AP over ECDet [27] at all four model scales, with consistently larger gains on small objects ( 2.1–3.0 points in AP S ). Since model tiers differ across detector families, we also compare latency at similar accuracy (Fig. 1). At 55 .1 AP, H2-DETR-S matches D-FINE-M [36] with lower latency and roughly half as many parameters. At higher accuracy levels, to the best of our knowledge, H2-DETR and RF-DETR [40] are the only real-time detector families reported to reach 60 
+
+AP on COCO. H2-DETR-L obtains 60 .0 AP, within 0.1
+
+AP of RF-DETR-2X, while using 3.85 × fewer parameters (33 M vs. 127 M) and running 2.27 × faster ( 10 .28 ms vs. 
+
+23 .37 ms). H2-DETR-X increases AP to 61 .0, exceeding RF-DETR-2X by 0.9 AP with 2.44 × fewer parameters (52 M vs. 127 M) and running 1.68 × faster ( 13 .91 ms vs. 
+
+23 .37 ms). 
+
+4.2. Instance Segmentation 
+
+We adapt H2-DETR to instance segmentation by reusing the backbone of detector and pairing it with a task-specific de-coder that predicts a mask for each object instance. We train the segmentation model using COCO mask annotations, without the additional SAM 2 pseudo-masks [38] used by RF-DETR-Seg [40] and YOLO26-Seg [19]. As shown in Tab. 3, H2-DETR outperforms the corre-sponding ECInSeg [27] models at every scale with compa-rable inference latency. Both H2-DETR-L and H2-DETR-X surpass 50 mask AP. Notably, H2-DETR is the first real-time instance segmentation model to surpass 50 mask AP on COCO. Compared with the strongest competing model, RF-DETR-Seg-2X, H2-DETR-X achieves higher mask AP ( 51 .1 vs. 49 .9) while running 1.66 × faster ( 15 .50 
+
+vs. 25 .75 ms). 
+
+4.3. Ablation Study and Analysis 
+
+Ablation Study on Hybrid Backbone. Tab. 4 investi-gates the effects of different backbone designs under the same distillation pipeline and training configuration. Com-pared with the baseline, Variant A introduces a hierarchi-cal structure while retaining global self-attention at every stage. It improves AP by 2.5 points and AP S by 4.0
+
+points, demonstrating the benefit of multi-scale representa-tions, particularly for small-object detection. However, ap-plying global self-attention to high-resolution feature maps incurs substantial computational overhead, increasing la-tency from 7.98 to 18 .70 ms. Variant B addresses this effi-ciency issue by replacing global self-attention at the finest 7Table 4. Results of backbone variants on COCO [25]                            
+
+> val2017 .Variant A is based on a hierarchical ViT, Variant B on a hierarchical hybrid ViT, and Swin denotes the Swin Trans-former [30]. All variants follow the same distillation pipeline and training configuration as ECDet-M [27]. Latency is measured on an NVIDIA T4 GPU with batch size 1 using FP16 precision and TensorRT.
+> Variant #Params. AP val AP SLatency (ms) baseline 19.2 M 54.3 35.9 7.98 Swin 20.1 M 52.3 ↓2.0 35.3 ↓0.6 7.57 A20.5 M 56.8 ↑2.5 39.9 ↑4.0 18.70 B (Ours) 20.0 M 55.9 ↑1.6 38.4 ↑2.5 7.79
+
+stage with convolution, while retaining global self-attention at coarser stages. This hybrid design achieves 55 .9 AP and 38 .4 AP S , improving over the baseline by 1.6 and 
+
+2.5 points, respectively, at comparable latency. The re-sults show that convolution at the finest stage can effectively capture high-resolution spatial details, while global self-attention at coarser stages provides efficient context mod-eling. This combination offers a favorable balance between detection accuracy and inference efficiency. We also eval-uate Swin as an alternative hierarchical backbone. Despite its hierarchical structure, Swin achieves 52 .3 AP, below the baseline. This result suggests that the choice of attention mechanism also matters when transferring knowledge from a plain ViT teacher. In particular, the architectural differ-ences introduced by window attention may make feature-based distillation less effective [14, 22, 35]. 
+
+Multi-stage feature distillation. Tab. 5 investigates the contribution of multi-stage feature distillation by pro-gressively incorporating student features from different stages into the distillation objective. Distillation with the deepest-stage feature ( S3) achieves 55 .4 AP. Adding the intermediate-stage feature ( S2) further increases AP to 55 .6,with consistent gains in AP M and AP L. Incorporating the highest-resolution feature ( S1) brings a more substantial improvement, raising AP to 56 .0 and AP S to 38 .6. Com-pared with distillation from S3 alone, jointly aligning fea-tures from all three stages yields gains of 0.6 AP and 1.1
+
+AP S . Furthermore, our architecture maintains compatibil-ity with the teacher, yielding a 4.9 AP gain over the non-distilled baseline. 
+
+Downsampling operator. Tab. 6 compares stride-2 con-volution and bilinear interpolation for reducing the spatial resolution between consecutive backbone stages. Although interpolation slightly reduces the parameter count and la-tency, it leads to a noticeable performance drop of 0.8 AP. In contrast, stride-2 convolution achieves 56 .0 AP, offer-ing a more favorable trade-off between accuracy, parameter       
+
+> Table 5. Ablation of multi-stage feature distillation. We pro-gressively incorporate the three student stages into the distillation objective. S1,S2, and S3denote feature maps at strides 8, 16, and 32, respectively.
+
+S1 S2 S3 AP val AP S AP M AP L
+
+51.1 34.1 54.6 66.3 
+
+✓ 55.4 37.5 59.6 72.9 
+
+✓ ✓ 55.6 37.5 59.8 73.1 
+
+✓ ✓ ✓ 56.0 38.6 60.3 73.6   
+
+> Table 6. Ablation of the downsampling operator between back-bone stages. Both variants keep the H2-DETR-M configuration and differ only in the operator that halves the spatial resolution. a stride-2 convolution (Conv) or bilinear interpolation.
+
+Downsampling #Params. AP val Latency (ms) Conv 19.5 M 56.0 7.71 Interpolation 18.3 M 55.2 7.53 H2-DETR (Ours) ECDet Input   
+
+> Figure 6. Comparison of finest features. Visualization of the finest (stride-8) feature maps from H2-DETR-M and ECDet-M. H2-DETR uses native representations, whereas ECDet relies on interpolation and a projection layer.
+
+count, and latency. We therefore adopt stride-2 convolution as the default downsampling operator in H2-DETR. 
+
+Feature visualization. Fig. 6 compares the stride-8 fea-ture maps produced by H2-DETR-M and ECDet-M for the same input. H2-DETR produces more localized and sharper responses around small objects, while ECDet exhibits more diffuse activations and fails to preserve responses to many of these objects. More visualizations are provided in the Appendix. 85. Conclusion 
+
+We present H2-DETR, a real-time object detector built upon a hierarchical hybrid ViT. By combining convolution at the finest-resolution stage with global self-attention at coarser stages, H2-DETR captures fine-grained spatial details and global context while naturally producing multi-scale rep-resentations. We further introduced a multi-stage feature distillation strategy that jointly aligns hierarchical features with a task-specialized teacher. Extensive experiments on COCO and VisDrone demonstrate the effectiveness of our approach in improving small-object detection while estab-lishing a new state of the art in real-time object detection. 
+
+## Acknowledgments 
+
+We would like to express our gratitude to the technical staff at Intellindust for their support, as well as to Caizhi Zhu and Xiao Zhou for their valuable assistance. 
+
+## References 
+
+[1] Alexey Bochkovskiy, Chien-Yao Wang, and Hong-Yuan Mark Liao. Yolov4: Optimal speed and accuracy of object detection. arXiv , 2020. 2, 3, 1 [2] Nicolas Carion, Francisco Massa, Gabriel Synnaeve, Nicolas Usunier, Alexander Kirillov, and Sergey Zagoruyko. End-to-end object detection with transformers. In ECCV , 2020. 2, 3[3] Qiang Chen, Xiangbo Su, Xinyu Zhang, Jian Wang, Jiahui Chen, Yunpeng Shen, Chuchu Han, Ziliang Chen, Weixiang Xu, Fanrong Li, et al. Lw-detr: A transformer replacement to yolo for real-time detection. arXiv , 2024. 2, 3, 6 [4] Zihang Dai, Hanxiao Liu, Quoc V Le, and Mingxing Tan. Coatnet: Marrying convolution and attention for all data sizes. In NeurIPS , 2021. 3 [5] Timoth´ ee Darcet, Maxime Oquab, Julien Mairal, and Piotr Bojanowski. Vision transformers need registers. In ICLR ,2024. 4, 1 [6] Jia Deng, Wei Dong, Richard Socher, Li-Jia Li, Kai Li, and Li Fei-Fei. Imagenet: A large-scale hierarchical image database. In CVPR , 2009. 4, 1 [7] Xiaohan Ding, Xiangyu Zhang, Ningning Ma, Jungong Han, Guiguang Ding, and Jian Sun. Repvgg: Making vgg-style convnets great again. In CVPR , 2021. 4, 1 [8] Alexey Dosovitskiy, Lucas Beyer, Alexander Kolesnikov, Dirk Weissenborn, Xiaohua Zhai, Thomas Unterthiner, Mostafa Dehghani, Matthias Minderer, Georg Heigold, Syl-vain Gelly, et al. An image is worth 16x16 words: Trans-formers for image recognition at scale. In ICLR , 2020. 2, 4, 1[9] Zelin Fu, Bin Tan, Changjiang Sun, Shaohui Liu, Kecheng Zheng, Yinghao Xu, Xing Zhu, Yujun Shen, and Nan Xue. Vision pretraining for dense spatial perception. arXiv , 2026. 2[10] Zheng Ge, Songtao Liu, Feng Wang, Zeming Li, and Jian Sun. Yolox: Exceeding yolo series in 2021. arXiv , 2021. 2, 3[11] Jocher Glenn. Yolov8. https://docs.ultralytics. com/models/yolov8/ , 2023. 4, 1 [12] Jocher Glenn. Yolo11. https://docs.ultralytics. com/models/yolo11/ , 2024. 2, 3, 4 [13] Benjamin Graham, Alaaeldin El-Nouby, Hugo Touvron, Pierre Stock, Armand Joulin, Herv´ e J´ egou, and Matthijs Douze. Levit: a vision transformer in convnet’s clothing for faster inference. In ICCV , 2021. 3 [14] Zhiwei Hao, Jianyuan Guo, Kai Han, Yehui Tang, Han Hu, Yunhe Wang, and Chang Xu. One-for-all: Bridge the gap be-tween heterogeneous architectures in knowledge distillation. In NeurIPS , 2023. 8 [15] Geoffrey Hinton, Oriol Vinyals, and Jeff Dean. Distilling the knowledge in a neural network. arXiv , 2015. 3 [16] Shihua Huang, Yongjie Hou, Longfei Liu, Xuanlong Yu, and Xi Shen. Real-time object detection meets dinov3. arXiv ,2025. 2, 4 [17] Shihua Huang, Zhichao Lu, Xiaodong Cun, Yongjun Yu, Xiao Zhou, and Xi Shen. Deim: Detr with improved match-ing for fast convergence. In CVPR , 2025. 2, 3, 4 [18] Glenn Jocher. YOLOv5 by Ultralytics, 2020. 2, 3 [19] Glenn Jocher, Jing Qiu, Mengyu Liu, Shuai Lyu, Fatih Ca-gatay Akyon, and Muhammet Esat Kalfaoglu. Ultralytics yolo26: unified real-time end-to-end vision models. arXiv ,2026. 2, 3, 6, 7 [20] Feng Li, Hao Zhang, Shilong Liu, Jian Guo, Lionel M Ni, and Lei Zhang. Dn-detr: Accelerate detr training by intro-ducing query denoising. In CVPR , 2022. 3 [21] Feng Li, Hao Zhang, Shilong Liu, Lei Guo, Lingxi Ni, and Jian Zhang. Maskdino: Towards a unified transformer-based framework for object detection and segmentation. In CVPR ,2023. 7 [22] Guopeng Li, Qiang Wang, Ke Yan, Shouhong Ding, Yuan Gao, and Gui-Song Xia. Fuse before transfer: Knowledge fusion for heterogeneous distillation. In ICCV , 2025. 8 [23] Yanghao Li, Hanzi Mao, Ross Girshick, and Kaiming He. Exploring plain vision transformer backbones for object de-tection. In ECCV , 2022. 2 [24] Zijun Liao, Yian Zhao, Xin Shan, Yu Yan, Chang Liu, Lei Lu, Xiangyang Ji, and Jie Chen. Rt-detrv4: Painlessly furthering real-time object detection with vision foundation models. In ECCV , 2026. 2, 3, 6, 7, 4 [25] Tsung-Yi Lin, Michael Maire, Serge Belongie, James Hays, Pietro Perona, Deva Ramanan, Piotr Doll´ ar, and C Lawrence Zitnick. Microsoft coco: Common objects in context. In 
+
+ECCV , 2014. 1, 2, 4, 5, 6, 7, 8 [26] Tsung-Yi Lin, Piotr Doll´ ar, Ross Girshick, Kaiming He, Bharath Hariharan, and Serge Belongie. Feature pyramid networks for object detection. In CVPR , 2017. 2 [27] Longfei Liu, Yongjie Hou, Yang Li, Qirui Wang, Youyang Sha, Yongjun Yu, Yinzhi Wang, Peizhe Ru, Xuanlong Yu, and Xi Shen. Edgecrafter: Compact vits for edge dense pre-diction via task-specialized distillation. TMLR , 2026. 1, 2, 3, 4, 5, 6, 7, 8 [28] Shu Liu, Lu Qi, Haifang Qin, Jianping Shi, and Jiaya Jia. Path aggregation network for instance segmentation. In 
+
+CVPR , 2018. 2, 4 
+
+9[29] Shilong Liu, Feng Li, Hao Zhang, Xiao Yang, Xianbiao Qi, Hang Su, Jun Zhu, and Lei Zhang. Dab-detr: Dynamic an-chor boxes are better queries for detr. In ICLR , 2022. 3 [30] Ze Liu, Yutong Lin, Yue Cao, Han Hu, Yixuan Wei, Zheng Zhang, Stephen Lin, and Baining Guo. Swin transformer: Hierarchical vision transformer using shifted windows. In 
+
+ICCV , 2021. 2, 4, 5, 8 [31] Muhammad Maaz, Abdelrahman Shaker, Hisham Cholakkal, Salman Khan, Syed Waqas Zamir, Rao Muham-mad Anwer, and Fahad Shahbaz Khan. Edgenext: efficiently amalgamated cnn-transformer architecture for mobile vision applications. In ECCV , 2022. 3 [32] Debapriya Maji, Soyeb Nagori, Manu Mathew, and Deepak Poddar. Yolo-pose: Enhancing yolo for multi person pose estimation using object keypoint similarity loss. In CVPR ,2022. 2, 3 [33] Maxime Oquab, Timoth´ ee Darcet, Th´ eo Moutakanni, Huy Vo, Marc Szafraniec, Vasil Khalidov, Pierre Fernandez, Daniel Haziza, Francisco Massa, Alaaeldin El-Nouby, et al. Dinov2: Learning robust visual features without supervision. 
+
+TMLR , 2023. 2, 3 [34] Junting Pan, Adrian Bulat, Fuwen Tan, Xiatian Zhu, Lukasz Dudziak, Hongsheng Li, Georgios Tzimiropoulos, and Brais Martinez. Edgevits: Competing light-weight cnns on mobile devices with vision transformers. In ECCV , 2022. 3 [35] Nikolaos Passalis, Maria Tzelepi, and Anastasios Tefas. Het-erogeneous knowledge distillation using information flow modeling. In CVPR , 2020. 8 [36] Yansong Peng, Hebei Li, Peixi Wu, Yueyi Zhang, Xiaoyan Sun, and Feng Wu. D-fine: Redefine regression task in detrs as fine-grained distribution refinement. In ICLR , 2025. 2, 3, 6, 7, 4 [37] Lu Qi, Jason Kuen, Jiuxiang Gu, Zhe Lin, Yi Wang, Yukang Chen, Yanwei Li, and Jiaya Jia. Multi-scale aligned distilla-tion for low-resolution detection. In CVPR , 2021. 3 [38] Nikhila Ravi, Valentin Gabeur, Yuan-Ting Hu, Ronghang Hu, Chaitanya Ryali, Tengyu Ma, Haitham Khedr, Roman R¨ adle, Chloe Rolland, Laura Gustafson, Eric Mintun, Junt-ing Pan, Kalyan Vasudev Alwala, Nicolas Carion, Chao-Yuan Wu, Ross Girshick, Piotr Dollar, and Christoph Feicht-enhofer. SAM 2: Segment anything in images and videos. In 
+
+ICLR , 2025. 7 [39] Joseph Redmon and Ali Farhadi. Yolo9000: better, faster, stronger. In CVPR , 2017. 2, 3 [40] Isaac Robinson, Peter Robicheaux, Matvei Popov, Deva Ra-manan, and Neehar Peri. Rf-detr: Neural architecture search for real-time detection transformers. In ICLR , 2026. 1, 2, 3, 6, 7 [41] Abdelrahman Shaker, Muhammad Maaz, Hanoona Rasheed, Salman Khan, Ming-Hsuan Yang, and Fahad Shahbaz Khan. Swiftformer: Efficient additive attention for transformer-based real-time mobile vision applications. In ICCV , 2023. 3[42] Shuai Shao, Zeming Li, Tianyuan Zhang, Chao Peng, Gang Yu, Xiangyu Zhang, Jing Li, and Jian Sun. Objects365: A large-scale, high-quality dataset for object detection. In 
+
+ICCV , 2019. 2, 6, 7, 1 [43] Oriane Sim´ eoni, Huy V Vo, Maximilian Seitzer, Federico Baldassarre, Maxime Oquab, Cijo Jose, Vasil Khalidov, Marc Szafraniec, Seungeun Yi, Micha¨ el Ramamonjisoa, et al. Dinov3. TMLR , 2026. 2, 5 [44] Aravind Srinivas, Tsung-Yi Lin, Niki Parmar, Jonathon Shlens, Pieter Abbeel, and Ashish Vaswani. Bottleneck transformers for visual recognition. arXiv , 2021. 3 [45] Yunjie Tian, Qixiang Ye, and David Doermann. Yolov12: Attention-centric real-time object detectors. In NeurIPS ,2025. 2, 3, 4 [46] Ao Wang, Hui Chen, Lihao Liu, Kai Chen, Zijia Lin, Jun-gong Han, and Guiguang Ding. Yolov10: Real-time end-to-end object detection. In NeurIPS , 2024. 2, 3, 4 [47] Cong Wang, Hongmin Xu, Xiong Zhang, Li Wang, Zhitong Zheng, and Haifeng Liu. Convolutional embedding makes hierarchical vision transformer stronger. In ECCV , 2022. 3 [48] Chien-Yao Wang, Alexey Bochkovskiy, and Hong-Yuan Mark Liao. Yolov7: Trainable bag-of-freebies sets new state-of-the-art for real-time object detectors. In CVPR ,2023. 2, 3 [49] Chien-Yao Wang, I-Hau Yeh, and Hong-Yuan Mark Liao. Yolov9: Learning what you want to learn using pro-grammable gradient information. In ECCV , 2024. 2, 3 [50] Haiping Wu, Bin Xiao, Noel Codella, Mengchen Liu, Xiyang Dai, Lu Yuan, and Lei Zhang. Cvt: Introducing con-volutions to vision transformers. In ICCV , 2021. 3 [51] Tete Xiao, Mannat Singh, Eric Mintun, Trevor Darrell, Piotr Doll´ ar, and Ross Girshick. Early convolutions help trans-formers see better. In NeurIPS , 2021. 3 [52] Yao Xiao, Tingfa Xu, Yu Xin, and Jianan Li. Fbrt-yolo: Faster and better for real-time aerial image detection. In 
+
+AAAI , 2025. 5, 6 [53] Zhendong Yang, Zhe Li, Xiaohu Jiang, Yuan Gong, Ze-huan Yuan, Danpei Zhao, and Chun Yuan. Focal and global knowledge distillation for detectors. In CVPR , 2022. 3 [54] Yang You, Igor Gitman, and Boris Ginsburg. Large batch training of convolutional networks. arXiv , 2017. 1 [55] Hongyi Zhang, Moustapha Cisse, Yann N Dauphin, and David Lopez-Paz. mixup: Beyond empirical risk minimiza-tion. In ICLR , 2018. 1 [56] Hao Zhang, Feng Li, Shilong Liu, Lei Zhang, Hang Su, Jun Zhu, Lionel M Ni, and Heung-Yeung Shum. Dino: Detr with improved denoising anchor boxes for end-to-end object detection. In ICLR , 2023. 3 [57] Yian Zhao, Wenyu Lv, Shangliang Xu, Jinman Wei, Guanzhong Wang, Qingqing Dang, Yi Liu, and Jie Chen. Detrs beat yolos on real-time object detection. In CVPR ,2024. 2, 3, 6, 4 [58] Pengfei Zhu, Longyin Wen, Dawei Du, Xiao Bian, Heng Fan, Qinghua Hu, and Haibin Ling. Detection and tracking meet drones challenge. TPAMI , 2021. 1, 2, 5, 6 [59] Xizhou Zhu, Weijie Su, Lewei Lu, Bin Li, Xiaogang Wang, and Jifeng Dai. Deformable detr: Deformable transformers for end-to-end object detection. In ICLR , 2021. 3 [60] Zhuofan Zong, Guanglu Song, and Yu Liu. Detrs with col-laborative hybrid assignments training. In ICCV , 2023. 3 
+
+10 H2-DETR: Hierarchical Hybrid Vision Transformer for Real-Time Object Detection 
+
+# Supplementary Material 
+
+## A. Model Configurations 
+
+Table S1 reports the backbone, encoder, and decoder con-figurations of the four H2-DETR variants. All variants use 640 × 640 inputs and produce hierarchical features at strides 8, 16, and 32. The backbone consists of a C2f-style module [11] comprising stacked RepVGG blocks [7] at the highest-resolution stage, followed by global self-attention [8] at the two coarser stages. Model width and depth are scaled across variants, and the corresponding channel dimensions, numbers of attention heads, and FFN expansion ratios are listed in the table.  
+
+> Table S1. Model configurations of H2-DETR across the four model scales.
+
+Setting S M L X
+
+Backbone 
+
+Input Resolution 640 640 640 640 Stage 1 RepVGG blocks 4 4 4 4Channels 192 256 256 384 Stage 2 Blocks 6 6 8 8Dim 192 256 384 384 Heads 3 4 6 6FFN ratio 4 4 4 6Stage 3 Blocks 2 2 2 2Dim 192 256 384 384 Heads 3 4 6 6FFN ratio 4 4 4 6
+
+Encoder 
+
+Hidden dimension 192 256 256 256 
+
+Decoder 
+
+Layers 4 4 4 4FFN dimension 512 1024 1024 2048 Number of queries 300 300 300 300 
+
+## B. Implementation Details 
+
+Backbone Distillation. We distill each backbone be-fore downstream training on ImageNet-1K [6] and COCO 
+
+train2017 [25]. The optimization procedure follows EdgeCrafter [27]. The Base LR in Tab. S2 denotes the ref-erence learning rate for a total batch size of 1536. For a total batch size B, the actual peak learning rate is scaled according to Base LR √︁ B/ 1536 . We linearly warm up the learning rate over five epochs, followed by cosine decay to 
+
+10 −3 of the peak value. Each attention stage incorporates  
+
+> Table S2. Hyperparameters for backbone distillation.
+
+Setting S M L X
+
+Teacher ECTeacher-S ECTeacher-B 
+
+Data and augmentation 
+
+Distillation data ImageNet-1K [6] COCO train2017 [25] Input resolution 224 × 224 
+
+Augmentation random resized crop, horizontal flip, color jitter, grayscale, Gaussian blur, Mixup [55] 
+
+Optimization 
+
+Optimizer LARS [54] Epochs 50 Base LR 4.0 4.0 9.0 9.0 LR schedule 5-epoch linear warm-up, cosine decay to 10 −3 of the peak Weight decay 1 × 10 −6
+
+Total batch size 128 GPUs 2× NVIDIA RTX 4090 one register token [5], following the finding in EdgeCrafter that register tokens benefit feature distillation. The resulting distilled backbone is used to initialize the detector, and the backbone obtained after detection training is subsequently transferred to instance segmentation. 
+
+Object Detection Training. Table S3 reports the training settings for object detection on COCO [25]. We consider two training regimes. In the first, the detector is trained on COCO alone, starting from the distilled backbone. In the second, the distilled backbone is additionally pretrained on Objects365 [42], and the detector is subsequently fine-tuned on COCO using a shorter schedule. The table distinguishes the two regimes using the block headers without Objects365 pretraining and with Objects365 pretraining. Within each regime, training consists of a main phase with augmenta-tion, followed by a short final phase in which augmenta-tions are disabled. The mosaic [1] and Mixup [55] epoch counts indicate the number of initial epochs for which each augmentation is applied. 1Table S3. Hyperparameters for object detection on COCO. All variants are trained on train2017 , evaluated on val2017 , and use an input resolution of 640 × 640 .
+
+Setting S M L X
+
+Optimization 
+
+Optimizer AdamW AdamW AdamW AdamW Base LR 5 × 10 −4 5 × 10 −4 5 × 10 −4 5 × 10 −4
+
+Backbone LR, w/o O365 pretraining 2.5 × 10 −5 2.5 × 10 −5 5 × 10 −6 2.5 × 10 −6
+
+Backbone LR, w/ O365 pretraining 1.25 × 10 −5 1.25 × 10 −5 2.5 × 10 −6 2.5 × 10 −6
+
+LR decay 0.5 0.5 0.5 0.5 Weight decay 1 × 10 −4 1 × 10 −4 1.25 × 10 −4 1.25 × 10 −4
+
+Total batch size 32 32 32 32 GPUs 4× NVIDIA RTX 4090 
+
+Schedule without Objects365 pretraining 
+
+Epochs (w/ aug.) 72 60 48 48 Epochs (w/o aug.) 2 2 2 2Total epochs 74 62 50 50 
+
+with Objects365 pretraining 
+
+Epochs (w/ aug.) 28 28 28 28 Epochs (w/o aug.) 2 2 2 2Total epochs 30 30 30 30 
+
+Augmentation without Objects365 pretraining 
+
+Mosaic probability 0.75 0.75 0.75 0.75 Mosaic epochs 36 30 24 24 Mixup probability 0.75 0.75 0.75 0.75 Mixup epochs 36 30 24 24 
+
+with Objects365 pretraining 
+
+Mosaic probability 0.5 0.5 0.5 0.5 Mosaic epochs 6 6 6 6Mixup probability 0.5 0.5 0.5 0.5 Mixup epochs 6 6 6 6
+
+Loss weights 
+
+λcls 1 1 1 1
+
+λℓ1 5 5 5 5
+
+λgiou 2 2 2 2
+
+λddf 1.5 1.5 1.5 1.5 
+
+λfgl 0.15 0.15 0.15 0.15 
+
+Instance Segmentation Training. The instance segmen-tation models retain the backbone architecture, encoder, and data pipeline used for object detection. Accordingly, Table S4 lists only the settings that differ from those in Tab. S3. All omitted settings, including the optimizer, base learning rate, weight decay, and total batch size, remain un-changed. The loss weights and matcher costs are adjusted to accommodate the mask branch. 
+
+## C. Additional Results 
+
+Comparison without Objects365 Pretraining. Tab. S5 compares H2-DETR with recent real-time detectors on COCO [25] without Objects365 pretraining [42]. Un-der this setting, H2-DETR consistently outperforms ECDet [27] across all model scales, with AP gains of 1.4,
+
+1.7, 0.9, and 1.1 points for the S, M, L, and X variants, 2Table S4. Hyperparameters specific to instance segmentation on COCO. All variants are trained on train2017 , evaluated on    
+
+> val2017 , and use an input resolution of 640 ×640 .
+
+Setting S M L X
+
+Optimization 
+
+Backbone LR, w/o O365 pretraining 2.5 × 10 −5 2.5 × 10 −5 2.5 × 10 −6 2.5 × 10 −6
+
+Backbone LR, w/ O365 pretraining 7.5 × 10 −6 7.5 × 10 −6 2.5 × 10 −6 2.5 × 10 −6
+
+Schedule 
+
+Epochs (w/ aug.) 72 60 48 48 Epochs (w/o aug.) 2 2 2 2Total epochs 74 62 50 50 
+
+Augmentation 
+
+Mosaic epochs 36 30 24 24 Mixup epochs 36 30 24 24 
+
+without Objects365 pretraining 
+
+Mosaic probability 0.5 0.5 0.75 0.75 Mixup probability 0.5 0.5 0.75 0.75 
+
+with Objects365 pretraining 
+
+Mosaic probability 0.5 0.75 1 1Mixup probability 0.5 0.75 1 1
+
+Loss weights 
+
+λcls 2 2 2 2
+
+λℓ1 1 1 1 1
+
+λgiou 1 1 1 1
+
+λmask ce 5 5 5 5
+
+λmask dice 5 5 5 5respectively. The improvements are more pronounced for small objects, with AP S gains of 3.0, 2.7, 2.4, and 4.1
+
+points over the corresponding ECDet variants. These results show that H2-DETR improves detection accuracy, particu-larly for small objects. Compared with the next larger RT-DETRv4 variant [24], H2-DETR-M achieves 56 .0 AP against 55 .4 for RT-DETRv4-L, while using 35% fewer parameters ( 20 M vs. 
+
+31 M) and lower latency ( 7.71 vs. 8.10 ms). Likewise, H2-DETR-L reaches 57 .9 AP, surpassing RT-DETRv4-X at 
+
+57 .0 AP, with 47% fewer parameters ( 33 M vs. 62 M) and 
+
+1.25 × faster inference ( 10 .28 vs. 12 .90 ms). At the smallest scale, H2-DETR-S achieves 53 .1 AP with 10 M parameters and 5.20 ms latency, outperforming both D-FINE-M [36] and DEIM-M [17], while requiring roughly half the param-eters and lower inference latency. 
+
+Qualitative Results Figure S1 compares the detection re-sults of H2-DETR-X and ECDet-X [27] on images contain-ing small or distant objects. The red dashed circles highlight regions where H2-DETR detects objects that are missed by ECDet-X. 3Table S5. Performance comparison of real-time object detectors on COCO [25] val2017 without Objects365 pretraining. Latency is measured on an NVIDIA T4 GPU with a batch size of 1 using FP16 precision and TensorRT v10.6. Latency for NMS-based detectors includes NMS. 
+
+Model #Epochs #Params. GFLOPs Latency (ms) AP val AP val  
+
+> 50
+
+AP val  
+
+> 75
+
+AP val S AP val M AP val L
+
+YOLOv10-S [46] 500 7M 22 2.52 46.3 63.0 50.4 26.8 51.0 63.8 YOLO11-S [12] 500 9M 22 7.05 46.6 63.4 50.3 28.7 51.3 64.1 YOLOv12-S-turbo [45] 600 9M 19 8.14 47.6 64.5 51.5 28.3 52.7 65.9 RT-DETRv2-S [57] 120 20M 60 4.61 48.1 65.1 52.1 30.2 51.5 63.9 D-FINE-S [36] 124 10M 25 3.60 48.5 65.6 52.6 29.1 52.2 65.4 DEIM-S [17] 132 10M 25 3.60 49.0 65.9 53.1 30.4 52.6 65.7 DEIMv2-S [16] 132 10M 50 5.78 50.9 68.4 55.1 31.3 55.3 70.2 RT-DETRv4-S [24] 132 10M 25 3.60 49.7 66.8 54.1 30.2 53.6 66.9 ECDet-S [27] 74 10M 50 5.41 51.7 69.4 55.8 32.3 56.4 70.5 
+
+H2-DETR-S 74 10M 55 5.20 53.1 70.6 57.6 35.3 57.5 71.3 
+
+YOLOv10-M [46] 500 15M 59 4.70 51.1 68.1 55.8 33.8 56.5 67.0 YOLO11-M [12] 500 20M 68 9.02 51.2 67.9 55.3 33.0 56.7 67.5 YOLOv12-M-turbo [45] 600 20M 60 10.75 52.5 69.9 57.1 35.2 57.8 69.7 RT-DETRv2-M [57] 120 31M 92 6.91 49.9 67.5 54.1 32.0 53.2 66.5 D-FINE-M [36] 124 19M 57 5.66 52.3 69.8 56.4 33.2 56.5 70.2 DEIM-M [17] 102 19M 57 5.66 52.7 70.0 57.3 35.3 56.7 69.5 DEIMv2-M [16] 102 18M 84 8.80 53.0 70.2 57.6 34.2 57.4 71.5 RT-DETRv4-M [24] 102 19M 57 5.66 53.5 71.1 58.1 34.9 57.7 72.1 ECDet-M [27] 62 19M 85 7.98 54.3 72.2 58.7 35.9 59.1 72.7 
+
+H2-DETR-M 62 20M 99 7.71 56.0 73.7 60.7 38.6 60.3 73.6 
+
+YOLOv10-L [46] 500 24M 120 7.38 53.2 70.1 58.1 35.8 58.5 69.4 YOLO11-L [12] 500 25M 87 10.34 53.4 70.1 58.2 35.6 59.1 69.2 YOLOv12-L-turbo [45] 600 27M 82 14.39 53.8 71.0 58.6 36.9 59.4 71.0 RT-DETRv2-L [57] 72 42M 136 9.29 53.4 71.6 57.4 36.1 57.9 70.8 D-FINE-L [36] 74 31M 91 8.10 54.0 71.6 58.4 36.5 58.0 71.9 DEIM-L [17] 58 31M 91 8.10 54.7 72.4 59.4 36.9 59.6 71.8 DEIMv2-L [16] 68 32M 144 10.47 56.0 73.5 61.1 37.6 60.9 74.9 RT-DETRv4-L [24] 58 31M 91 8.10 55.4 73.0 60.3 37.1 60.1 72.9 ECDet-L [27] 50 33M 147 10.49 57.0 75.1 61.7 38.7 62.5 75.0 
+
+H2-DETR-L 50 33M 152 10.28 57.9 75.7 63.0 41.1 62.7 74.8 
+
+YOLOv10-X [46] 500 30M 160 10.47 54.4 71.3 59.3 37.0 59.8 70.9 YOLO11-X [12] 500 57M 195 15.36 54.7 71.6 59.5 37.7 59.7 70.2 YOLOv12-X-turbo [45] 600 59M 185 21.58 55.4 72.5 60.3 38.9 60.8 70.9 RT-DETRv2-X [57] 72 76M 259 13.88 54.3 72.8 58.8 35.8 58.8 72.1 D-FINE-X [36] 74 62M 202 12.90 55.8 73.7 60.2 37.3 60.5 73.4 DEIM-X [17] 58 62M 202 12.90 56.5 74.0 61.5 38.8 61.4 74.2 DEIMv2-X [16] 58 50M 200 13.75 57.8 75.3 63.2 39.1 62.9 75.9 RT-DETRv4-X [24] 58 62M 202 12.90 57.0 74.6 62.1 39.5 61.9 74.8 ECDet-X [27] 50 49M 204 12.70 57.9 76.0 62.9 38.7 63.4 76.1 
+
+H2-DETR-X 50 52M 261 13.91 59.0 76.7 64.4 42.8 63.9 75.6 
+
+4H2-DETR-X (Ours) ECDet-X GT Figure S1. Qualitative comparison of H2-DETR-X and ECDet-X. Each row shows the ground-truth annotations (GT), detections by ECDet-X, and detections by H2-DETR-X for the same image. Only detections with confidence scores above 0.4 are shown. The red dashed circles highlight small or distant objects detected by H2-DETR-X but missed by ECDet-X. 
+
+5

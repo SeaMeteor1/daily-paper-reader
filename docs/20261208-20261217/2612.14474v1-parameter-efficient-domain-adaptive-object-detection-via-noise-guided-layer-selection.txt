@@ -1,0 +1,1810 @@
+Parameter Efficient Domain Adaptive Object Detection via Noise-Guided Layer
+Selection
+Tzuhsuan Huang
+I-Sheng Fang
+Pin-Yen Chiu
+Jun-Cheng Chen
+Research Center for Information Technology Innovation, Academia Sinica
+Abstract
+Domain Adaptive Object Detection (DAOD) aims to adapt
+a detector trained on a labeled source domain so that it gen-
+eralizes well to an unlabeled target domain with a different
+data distribution. Existing DAOD methods typically fine-
+tune the entire source model on the target domain, result-
+ing in unnecessary parameter updates and increased GPU
+memory consumption. In contrast, we show that fine-tuning
+only a subset of backbone layers can achieve comparable
+or even superior performance. In this paper, we propose
+Noise-Guided Layer Selection, NGLS, to efficiently iden-
+tify these layers. Specifically, we measure the stability of
+each backbone layer by assessing the similarity of its out-
+puts on clean inputs and noise-injected inputs, and we select
+stable layers for fine-tuning. To demonstrate the effective-
+ness of NGLS, we integrate it into both Source-Free Object
+Detection (SFOD) and Unsupervised Domain Adaptive Ob-
+ject Detection (UDAOD) methods, which use different de-
+tectors such as Faster R-CNN (FRCNN) and Deformable
+DETR (DeDETR) as the base model. The experimental re-
+sults demonstrate that our method significantly reduces the
+number of trainable parameters and GPU memory usage
+while maintaining comparable or even surpassing perfor-
+mance compared to baseline methods. For example, on the
+Cityscapes to Foggy Cityscapes adaptation, our method re-
+duces 98% of trainable parameters and 20% of peak mem-
+ory usage when adapting a DeDETR-based SFOD model,
+and improves the detection performance by 0.9% mAP.
+1. Introduction
+Object detection models often experience significant per-
+formance drops when deployed across domains due to the
+distribution gap between source training data and target test-
+This research is supported partly by the National Science and Technology
+Council (NSTC), Taiwan under Grants NSTC-115-2628-E-001-001-MY2, NSTC-
+114-2634-F-002-004, 115-2634-F-001-007, and 115-2218-E-001-003 by Academia
+Sinica under Grants AS-IAIA-114-M10.
+We thank the National Center for
+High-performance Computing (NCHC) of National Applied Research Laboratories
+(NARLabs) in Taiwan for providing computational and storage resources.
+4
+2
+0
+2
+4
+4
+2
+0
+2
+4
+Clean_output
+Noisy_output
+(a) Low similarity backbone layer
+40
+20
+0
+20
+40
+40
+30
+20
+10
+0
+10
+20
+30
+40
+Clean_output
+Noisy_output
+(b) High similarity backbone layer
+Figure 1. Layer Response and Feature Activation. Images on
+the left show how the layer responds to clean and noise-injected in-
+puts. We use t-SNE to project the layer’s output features for both
+types of inputs, allowing us to visualize how the layer responds
+under perturbations. Points that are closer together indicate higher
+similarity. The images on the right highlight regions of the in-
+put image with high feature activations, obtained by projecting the
+feature map back onto the original image and blending it with the
+input images. More images are shown in supplementary material.
+ing data. For example, a model pre-trained on clear-weather
+images may struggle to accurately localize and classify ob-
+jects under adverse weather conditions such as fog or heavy
+rain.
+To address this problem, Domain Adaptive Object
+Detection (DAOD), including Source-Free Object Detec-
+tion (SFOD) and Unsupervised Domain Adaptive Object
+Detection (UDAOD), remains an active and important area
+of research. Although existing SFOD [18, 19, 22, 30] and
+UDAOD [2, 14, 17, 21] methods successfully adapt detec-
+tors from a source to a target domain, they typically fine-
+tune the entire model. This requires updating a large num-
+ber of parameters, leading to low parameter efficiency and
+high GPU memory consumption. Moreover, maintaining a
+separate fully fine-tuned model for each target domain in-
+creases a storage cost that grows linearly with the number
+arXiv:2612.14474v1  [cs.CV]  9 Dec 2026
+
+
+IRG
+PETS
+DRU
+CAT
+0
+10
+20
+30
+40
+50
+60
+Number of Trainable Parameters (M)
+Baseline
+Baseline with NGLS (Ours)
+mAP
+38
+40
+42
+44
+46
+48
+50
+52
+Mean Average Precision (mAP)
+37.20
+40.1
+42.91
+51.85
+37.18
+42.2
+43.8
+50.39
+Figure 2. Effectiveness of Noise-Guided Layer Selection. Inte-
+grating NGLS into different DAOD methods substantially reduces
+the number of trainable parameters during adaptation, while main-
+taining or even improving performance.
+of domains, making it impractical for real-world scenarios
+with diverse or dynamic domains. Therefore, developing
+parameter-efficient DAOD methods has become an urgent
+and practical necessity.
+To achieve parameter-efficient DAOD, a naive approach
+would be to broadly or randomly select a subset of layers
+for fine-tuning. However, such an unguided selection of-
+ten leads to redundant parameter updates and limited gains
+in efficiency. Because these layers are not chosen based
+on their explicit relevance to adaptation, this approach can
+introduce unnecessary computational overhead and prevent
+the model from fully leveraging parameter-efficient learn-
+ing. Moreover, random or heuristic selection offers little
+explainability, making it difficult to analyze which model
+components truly drive adaptation.
+To address this, we
+propose a systematic, layer-selection strategy that targets a
+carefully chosen subset of layers.
+To avoid an expensive brute-force layer search, we pro-
+pose Noise-Guided Layer Selection (NGLS) for parameter-
+efficient DAOD. We find that the similarity between the
+clean and the noise-injected features of each layer can ef-
+fectively reveal the extent of feature stability under domain
+shift. As illustrated in Figure 1, layers that respond dif-
+ferently to latent perturbations (low similarity) tend to pro-
+cess unstable global context. In contrast, layers with con-
+sistent responses predominantly capture invariant seman-
+tic structures associated with target categories.
+Because
+these category-level semantic and structural patterns are far
+more coherent across domains than global features, adapt-
+ing these resilient layers enables both parameter efficiency
+and effective domain alignment. Finally, we select the lay-
+ers exhibiting high similarity for parameter-efficient adapta-
+tion. In Figure 2, it shows NGLS can effectively reduce the
+number of trainable parameters without adding extra lay-
+ers to the backbone, while maintaining or even improving
+the performance of baseline DAOD methods. In addition,
+NGLS is a plug-and-play layer selection method that can be
+easily integrated into other existing DAOD frameworks.
+Notably, our method requires only a small number of
+images from an auxiliary dataset independent of both the
+source and target domains, yet effectively identifies the lay-
+ers most critical for adaptation. By fine-tuning only these
+selected layers, NGLS achieves performance comparable
+to full-model fine-tuning while reducing trainable param-
+eters and GPU memory usage. To demonstrate its effective-
+ness and generality, we integrate NGLS into several state-
+of-the-art DAOD methods across two settings, SFOD and
+UDAOD, using different detectors, including Faster R-CNN
+and Deformable DETR.
+Our main contributions are summarized below:
+• We propose NGLS, a simple yet principled plug-and-play
+layer selection strategy that uses Gaussian noise pertur-
+bation as a diagnostic probe to identify backbone layers
+most critical to domain shifts.
+• By fine-tuning only the NGLS-selected layers, our ap-
+proach substantially reduces trainable parameters and
+GPU memory consumption during training while intro-
+ducing zero inference overhead, achieving competitive or
+superior performance to full-model fine-tuning in both
+SFOD and UDAOD settings.
+• NGLS requires only a handful of auxiliary images for
+layer selection, eliminating the need to access full source
+or target domain datasets, thereby enabling practical,
+privacy-preserving, and data-efficient adaptation.
+2. Related Works
+2.1. Identifying Key Parameters for Adaptation
+Recent studies [24, 36] have focused on identifying task-
+relevant parameters in foundation models, updating only
+a small subset of parameters to retain the capabilities of
+the original model while enabling continual learning. In
+few-shot classification, Shen et al. [28] show that partial
+fine-tuning can outperform full fine-tuning by mitigating
+overfitting. By empirically evaluating manually partitioned
+layer groups, they show that selectively updating specific
+blocks preserves generic representations while adapting to
+novel tasks. Meng et al. [24] introduce Gaussian noise to
+investigate how autoregressive transformer language mod-
+els store and retrieve factual knowledge. Building on this,
+Zhang et al. [36] analyze the contributions of individual
+MLP layers within transformer blocks to output predictions,
+proposing a sparse update strategy that targets only the most
+
+
+Auxiliary Data
+Layer 1
+clean output
+noisy output
+Noise 
+Injection
+Layer 2
+Noise 
+Injection
+Layer 𝒊
+Layer n
+Layer 2
+Layer 5
+Layer n
+Layer 1
+Layer 3
+Layer (n-2)
+Threshold
+Backbone
+Clean Forward
+Noise-Injected Forward
+Similarity-Based 
+Layer Selection
+Cosine Similarity Computation
+Figure 3. Overview. We provide an overview of NGLS here. Clean Forward denotes passing clean features into the layer without noise
+injection, while Noise-Injected Forward denotes injecting Gaussian noise into the clean features before feeding them into the layer. For
+each layer, we obtain outputs corresponding to both clean and noise-injected inputs and compute the cosine similarity between them.
+Specifically, sim1 = cos(clean output 1, noisy output 1) is the similarity between the clean and noisy outputs of layer 1, sim2 =
+cos(clean output 2, noisy output 2) is the similarity between the clean and noisy outputs of layer 2, and so on. After computing the
+similarity for all backbone layers, we select layers with high similarity for adaptation.
+relevant parameters. In the context of domain adaptation,
+some studies also explore parameters or modules that are
+most influential for adaptation.
+In Domain-Invariant Pa-
+rameter Exploring (DIPE) [31], the authors provide an im-
+portant insight: rather than attempting to learn domain-
+invariant representations, it is more effective to explore the
+domain-invariant parameters of the model. To this end, they
+design a domain-balanced identifying criterion that exam-
+ines whether parameters play consistent positive or nega-
+tive roles in the same positions across the source and tar-
+get models during forward propagation. To further enhance
+model performance during Test-Time Adaptation (TTA),
+Yu et al. [35] propose DPLOT to identify specific blocks
+in a pre-trained network by comparing prototype features
+before and after adapting each block with noisy images.
+Specifically, DPLOT identifies domain-specific blocks and
+adapts them through entropy minimization on unlabeled tar-
+get data, followed by paired-view pseudo-label generation.
+However, both DIPE and DPLOT primarily aim to enhance
+model performance in the target domain, rather than reduc-
+ing the number of trainable parameters or GPU memory
+consumption, which are critical for practical deployment on
+resource-constrained scenarios.
+2.2. Model Adaptation
+Some studies explore parameter-efficient fine-tuning by in-
+serting small trainable modules, adapters, into pretrained
+models. Early methods [12, 25] introduce bottleneck lay-
+ers into each block, enabling efficient transfer across mul-
+tiple tasks. LoRA [13] further reduces parameter cost by
+learning low-rank updates to weight matrices, while Adapt-
+Former [3] extends this idea to vision transformers and
+demonstrates strong performance in image classification.
+However, these approaches do not address the problem of
+how to selectively identify which layers should be adapted,
+and thus typically insert the adapter to the whole backbone.
+2.3. Domain Adaptive Object Detection
+Since collecting labeled data is challenging, many DAOD
+methods leverage unlabeled data to improve model per-
+formance, such as Source-Free Object Detection (SFOD)
+and Unsupervised Domain Adaptive Object Detection
+(UDAOD). The key difference between SFOD and UDAOD
+lies in whether labeled source data is used during fine-
+tuning. Existing SFOD [6, 18–20, 22, 30] and UDAOD [2,
+14, 17, 21] methods commonly employ Faster R-CNN (FR-
+CNN) [26] or Deformable DETR (DeDETR) [39] as the
+base detector and adopt the Mean Teacher (MT) [29] frame-
+work as the training paradigm (the student model is guided
+by the teacher model, and the teacher model is updated
+via exponential moving average). Among these methods,
+the Instance Relation Graph (IRG) [30] and Periodically
+Exchange Teacher-Student (PETS) [22] are state-of-the-art
+(SOTA) SFOD approaches that employ different backbones
+in FRCNN. Specifically, VS et al. [30] introduce the IRG
+network and a graph convolution network to enhance tar-
+get domain representation, improving pseudo-label qual-
+ity and boosting adaptation performance. Liu et al. [22]
+propose PETS, which employs two teacher models to sta-
+bilize training, ensuring more reliable adaptation and im-
+proving adaptation results. Khanh et al. [18] propose Dy-
+namic Retraining-Updating (DRU) to address degradation
+in the mean teacher framework and is the first study to in-
+vestigate the effectiveness of DeDETR for SFOD. Their
+approach achieves SOTA performance compared to prior
+SFOD methods.
+
+
+1
+2
+3
+4
+5
+Epochs
+30
+32
+34
+36
+38
+40
+mAP
+entire_model
+freeze_roi
+freeze_rpn
+freeze_rpn_roi
+freeze_backbone
+(a) FRCNN (VGG16)
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+Epochs
+24
+26
+28
+30
+32
+34
+36
+38
+mAP
+entire_model
+freeze_roi
+freeze_rpn
+freeze_rpn_roi
+freeze_backbone
+(b) FRCNN (ResNet50)
+1
+2
+3
+4
+5
+6
+7
+8
+Epochs
+25
+30
+35
+40
+45
+mAP
+entire_model
+freeze_enc
+freeze_dec
+freeze_enc_dec
+freeze_backbone
+(c) DeDETR (ResNet50)
+Figure 4. Detector Modules Analysis. The results demonstrate that across different backbones (VGG16 and ResNet-50) and detectors
+(Faster R-CNN and Deformable DETR), the lowest performance occurs when the backbone is frozen during adaptation. This experiment
+is conducted on the Cityscapes to Foggy Cityscapes adaptation.
+In UDAOD, labeled source data and unlabeled target
+data are available during the fine-tuning (adaptation) stage;
+several methods [2, 14, 17] mitigate domain discrepancies
+by aligning image features across source and target domains
+through adversarial training. To further improve pseudo-
+label quality, Kennerley et al. [17] propose Class-Aware
+Teacher (CAT) to reduce the class bias within the model,
+and achieve SOTA performance in UDAOD task.
+Although these methods effectively reduce the domain
+gap between the source and target domain, they typically
+do so by fine-tuning the entire source-pretrained model on
+the target domain, which requires updating a large number
+of parameters. Compared to these methods, NGLS signif-
+icantly reduces the number of trainable parameters while
+achieving competitive or even better performance.
+3. Method
+In this section, we present Noise-Guided Layer Selection
+(NGLS), a fine-tuning approach that updates only specific
+backbone layers in an object detection model.
+In Sec-
+tion 3.1, we discuss the pivotal role of the backbone in Do-
+main Adaptive Object Detection (DAOD), which helps ex-
+plain why we apply NGLS to the backbone rather than other
+detector modules. In Section 3.2, we detail how NGLS se-
+lects specific backbone layers for adaptation. The overview
+of NGLS is illustrated in Figure 3.
+3.1. Why Apply NGLS to Backbone?
+Several studies [4, 11, 23] have highlighted the critical role
+of the backbone in many computer vision tasks, including
+object detection and image classification. The performance
+of these tasks largely depends on the quality of features ex-
+tracted by the backbone.
+To demonstrate that the backbone plays a crucial role in
+DAOD, we conduct a simple experiment using our base-
+line DAOD methods. Specifically, we freeze different mod-
+ules of the detector to observe which component has the
+greatest influence on model performance during adaptation.
+For example, in Periodically Exchange Teacher-Student
+(PETS) [22], the base model is Faster R-CNN (FRCNN),
+which consists of a backbone, a region proposal network
+(RPN), and a region of interest (ROI) head. We freeze each
+module of Faster R-CNN in turn and follow the PETS adap-
+tation pipeline to adapt the model from source to target do-
+main. We perform four experiments: freezing the backbone,
+freezing the RPN, freezing the ROI head, freezing both the
+RPN and ROI head, and evaluate which setting leads to the
+most significant performance degradation in the target do-
+main. As an example, we consider the case where the back-
+bone is frozen, which can be formulated as:
+θtrainable ←θtrainable −η∇θtrainableLdetection,
+(1)
+where θtrainable = {θrpn, θroi}. The same analysis is ap-
+plied to Dynamic Retraining-Updating (DRU) [18], which
+uses Deformable DETR (DeDETR) as its base model. Sim-
+ilar to FRCNN, DeDETR can be divided into three mod-
+ules, the backbone, the encoder, the decoder, and we apply
+the same procedure as used for FRCNN. As shown in Fig-
+ure 4, we conduct experiments on the Cityscapes to Foggy
+Cityscapes adaptation task, where the goal is to adapt a
+model trained on the source domain (Cityscapes) to the tar-
+get domain (Foggy Cityscapes). We observe that freezing
+the backbone leads to a substantial performance drop in the
+target domain, while freezing other modules results in only
+minor differences compared to full-model fine-tuning. This
+observation indicates that the backbone plays the most crit-
+ical role in adapting the model to a new, unseen domain.
+3.2. Noise-Guided Layer Selection
+Different backbone layers exhibit varying degrees of sensi-
+tivity to feature perturbations. Some layers are highly af-
+fected by changes in their input representations, whereas
+
+
+Layers that focus on whole image
+Layers that focus on important information
+Figure 5. Heatmap Visualization. We apply RGB-space noise to the input image and feed it into the source model to examine how different
+backbone layers respond to the induced distortion. We observe that some backbone layers produce activations across the entire image,
+whereas others continue to focus on semantically important regions, although with weaker responses than when processing images from
+the source domain. This observation suggests that certain layers retain useful semantic representations despite the distortion, motivating
+us to enhance their feature extraction capability during adaptation so that they can preserve discriminative semantic information under
+distribution shifts.
+others maintain relatively consistent outputs. We hypothe-
+size that layers exhibiting greater representation stability are
+promising candidates for parameter-efficient domain adap-
+tation, as they may preserve reusable task-relevant informa-
+tion even when input features are perturbed, as shown in
+Figure 5. To identify such layers, we introduce Gaussian
+noise into intermediate feature representations and measure
+the similarity between the clean and perturbed layer outputs.
+As illustrated in Figure 3, we inject noise into the clean
+input at each layer, where the clean input is the clean output
+of the previous layer, to generate the noise-injected input.
+Both the clean and noise-injected inputs are then passed
+through the next layer to produce corresponding outputs,
+and we compute their cosine similarity to evaluate whether
+the layer remains stable under domain shift. For example,
+at layer f [i], we inject Gaussian noise into the clean output
+of layer f [i−1] and feed both the clean output vclean
+i−1
+and the
+noise-injected one, (vclean
+i−1
++ ϵ), into layer f [i]. We then
+compute the cosine similarity between the noisy and clean
+outputs at layer f [i] to evaluate whether the layer produces
+consistent features under domain shifts. This process is re-
+peated for each subsequent layer to obtain similarity scores
+across the backbone, and the process can be formulated as:
+vclean
+i
+= f [i](vclean
+i−1 ),
+(2)
+vnoisy
+i
+= f [i](vclean
+i−1
++ ϵ), where ϵ ∼N(m, σ2),
+(3)
+simi = cos(vclean
+i
+, vnoisy
+i
+),
+(4)
+where simi is the cosine similarity between outputs from
+ith backbone layer f [i].
+After
+obtaining
+similarity
+scores
+for
+each
+layer
+{sim1, ..., simi, ..., simn}, we select layers with the sim-
+ilarity surpassing a specific threshold and fine-tune only
+these layers for the target domain. Algorithm 1 shows the
+pseudocode for NGLS.
+4. Experiments
+Datasets and Evaluation. To demonstrate the effective-
+ness of NGLS, we evaluate it across various domain shifts,
+Algorithm 1 Noise-Guided Layer Selection (NGLS)
+Require: Auxiliary dataset D; Threshold γ; Backbone lay-
+ers F = {f [1], f [2], . . . , f [n]}
+Ensure: Selected layer list L
+1: Initialize similarity scores:
+2: Dict[i] ←0 for i = 1, . . . , n
+3: for each image x ∈D do
+4:
+v0
+clean ←preprocess(x)
+5:
+for i = 1, . . . , n do
+6:
+ϵi ∼N(m, σ2)
+7:
+vi
+noisy ←f [i](vi−1
+clean + ϵi)
+8:
+vi
+clean ←f [i](vi−1
+clean)
+9:
+simi ←cos(vi
+clean, vi
+noisy)
+10:
+Dict[i] ←Dict[i] + simi
+11:
+end for
+12: end for
+13: Initialize selected layer list:
+14: L ←[ ]
+15: for i = 1, . . . , n do
+16:
+Dict[i] ←Dict[i]
+|D|
+17:
+if Dict[i] > γ then
+18:
+Append f [i] to L
+19:
+end if
+20: end for
+21: return L
+including (1) Cityscapes to Foggy Cityscapes (C2F), (2)
+Sim10k to Cityscapes Car (S2C), (3) PASCAL VOC to
+Clipart (P2C), (4) PASCAL VOC to Watercolor (P2W),
+(5) Cityscapes to Dusk Rainy (C2R), and (6) VisDrone to
+UAVDT (V2U). Cityscapes [7] is a real urban scene dataset
+with 2,975 training images and 500 validation images, con-
+taining eight classes: person, rider, car, train, bicycle, mo-
+torbike, truck, and bus. Foggy Cityscapes [27] is a syn-
+thetic dataset derived from Cityscapes, simulating three fog
+levels (0.02, 0.01, and 0.005) to represent varying visi-
+bility conditions. Sim10k [16] is a synthetic dataset ren-
+
+
+Table 1. Cityscapes to Different Weather Conditions. We present the performance of baseline methods alongside the results obtained
+after integrating our approach. * indicates performance reproduced using the officially released code. “FRCNN” refers to Faster R-CNN,
+and “DeDETR” refers to Deformable DETR. “Trainable Params” indicates trainable parameters during adaptation, and “Peak Memory
+Reserved” indicates the maximum GPU memory usage during adaptation. The best performance is highlighted in bold for each method.
+Methods
+Bench.
+Detector
+Trainable
+Peak Memory
+mAP
+(Backbone)
+Params (M) ↓
+Reserved (MB) ↓
+UDAOD
+CAT
+FRCNN
+45.5
+22,108
+52.5
+CAT∗(Baseline)
+C2F
+45.5
+22,108
+51.8
+CAT∗+ NGLS
+12.8 (-71.8%)
+21,122 (-4.45%)
+50.4
+SFOD
+DRU
+C2F
+DeDETR
+39.8
+20,366
+43.6
+DRU∗(Baseline)
+39.8
+20,366
+42.9
+DRU∗+ NGLS
+0.8 (-97.9%)
+16,170 (-20.6%)
+43.8
+IRG
+FRCNN
+60.3
+6,126
+37.1
+IRG∗(Baseline)
+60.3
+6,126
+37.2
+IRG∗+ NGLS
+33.5 (-44.4%)
+5,392 (-11.9%)
+37.2
+PETS
+FRCNN
+43.8
+16,146
+40.3
+PETS∗(Baseline)
+43.8
+16,146
+40.1
+PETS∗+ NGLS
+2.9 (-93.3%)
+15,648 (-3%)
+42.2
+IRG
+FRCNN
+60.3
+6,478
+19.3
+IRG∗(Baseline)
+C2R
+60.3
+6,478
+19.3
+IRG∗+ NGLS
+33.5 (-44.4%)
+5,314 (-17.9%)
+19.5
+Table 2. Sim10k to Cityscapes Car. Results of adaptation from synthetic (Sim10K) to real (Cityscapes Car) scenes. * : reproduced using
+official code. Bold: the best performance.
+Methods
+Bench.
+Detector
+Trainable
+Peak Memory
+mAP
+(Backbone)
+Params (M) ↓
+Reserved (MB) ↓
+SFOD
+DRU
+S2C
+DeDETR
+39.8
+20,358
+58.7
+DRU∗(Baseline)
+39.8
+20,358
+58.7
+DRU∗+ NGLS
+2.9 (-92.7%)
+16,168 (-20.5%)
+57.2
+IRG
+FRCNN
+60.3
+6,126
+45.2
+IRG∗(Baseline)
+60.3
+6,126
+46
+IRG∗+ NGLS
+33.4 (-44.4%)
+5,390 (-12%)
+47.3
+PETS
+FRCNN
+43.8
+8,554
+57.8
+PETS∗(Baseline)
+43.8
+8,554
+57.9
+PETS∗+ NGLS
+9.9 (-77.4%)
+8,172 (-4.4%)
+56
+dered from the video game Grand Theft Auto V (GTA V),
+containing 10,000 images of cars. Cityscapes Car retains
+only car images from the Cityscapes dataset, discarding all
+other categories.
+PASCAL VOC [10] contains 20 cate-
+gories of common objects from real world with bounding
+box and class annotations. Clipart1k [15] contains clipart
+images and shares the same 20 classes with PASCAL VOC
+dataset. Watercolor2k [15] contains watercolor style im-
+ages, which consists of images from 6 classes and shares
+with the same classes in PASCAL VOC dataset.
+Dusk
+Rainy [33] contains 3,501 rainy images selected from the
+BDD100k dataset [34]. VisDrone [38] consists of 7,019
+high-resolution aerial images with 10 categories. Following
+previous study [8], we use 6,471 images for training and
+548 images for evaluation. UAVDT [9] contains 23,258
+training images and 15,069 testing images, containing 3
+classes that shares with the same classes in VisDrone. Fol-
+lowing prior works, we report AP50 as the mean average
+
+
+precision (mAP) to evaluate detection performance.
+We evaluate NGLS by integrating it into four state-
+of-the-art DAOD methods:
+Instance Relation Graph
+(IRG)
+[30],
+Periodically
+Exchange
+Teacher–Student
+(PETS) [22], Dynamic Retraining–Updating (DRU) [18],
+and Class-Aware Teacher (CAT) [17].
+We further apply
+NGLS to context-enhanced adaptive sparse convolutional
+network (CEASC) [8], a baseline method for object
+detection in drone images.
+4.1. Implementation Details
+Following the baseline implementations, we use PyTorch
+with Detectron2 for the DAOD methods and PyTorch with
+MMDetection for CEASC. We employ the COCO dataset
+as auxiliary data, as it does not overlap with any adaptation
+benchmarks. All hyperparameters during fine-tuning follow
+the original settings of the respective baseline methods. For
+a fair comparison, all baselines are reproduced using their
+officially released code without modification, and our ap-
+proach is applied using the same hyperparameters. All ex-
+periments are conducted on a single NVIDIA GeForce RTX
+3090 GPU, except for CAT, which requires four GPUs.
+4.2. Comparison with Baseline Methods
+Adverse Weather Adaptation. Table 1 presents the eval-
+uation results of the detector pre-trained on Cityscapes and
+adapted to Foggy Cityscapes or Dusk Rainy. The results
+show that integrating our method significantly reduces the
+number of trainable parameters and peak memory reserved
+in the baseline methods while achieving comparable or even
+superior detection performance. Specifically, in Cityscapes
+to Foggy Cityscapes (C2F), NGLS reduces 70% of trainable
+parameters and 4.45% of peak memory in CAT while main-
+taining competitive detection performance. In IRG, train-
+able parameters and peak memory are reduced by 45% and
+11.9%, respectively, with detection performance remaining
+competitive. For PETS, we reduce 93% of the trainable pa-
+rameters and 3% of peak memory, surpassing the detection
+performance of baseline by 2.1% mAP. In DRU, we reduce
+98% of the trainable parameters and 20% of peak memory
+while achieving SOTA detection performance compared to
+previous methods.
+In Cityscapes to Dusk Rainy (C2R), NGLS reduces
+45% of trainable parameters and 18% of peak memory in
+IRG while maintaining competitive detection performance.
+Since existing DAOD methods do not report results on this
+benchmark, we apply NGLS only to IRG and present the
+corresponding results.
+Synthetic to Real Scenarios. Data collection is often chal-
+lenging, making synthetic data a valuable alternative. Exist-
+ing methods adapt models pre-trained on synthetic data to
+real-world scenes to evaluate their adaptation capabilities.
+In this experiment, we use Sim10k as the source domain
+Table 3. PASCAL VOC to Different Artistic Data. Results of
+adaptation from realistic (PASCAL VOC) to artistic (Clipart or
+Watercolor) images. * : reproduced using official code. Bold: the
+best performance.
+Methods
+Bench.
+Detector
+Trainable
+Peak Memory
+mAP
+(Backbone)
+Params (M) ↓
+Reserved (MB) ↓
+SFOD
+IRG
+FRCNN
+60.3
+6,428
+31.5
+IRG∗(Baseline)
+P2C
+60.3
+6,428
+31.7
+IRG∗+ NGLS
+33.5 (-44.4%)
+5,296 (-17.6%)
+30.1
+IRG
+FRCNN
+60.3
+6,462
+53
+IRG∗(Baseline)
+P2W
+60.3
+6,462
+51
+IRG∗+ NGLS
+33.5 (-44.4%)
+5,330 (-17.5%)
+51.2
+Table 4. VisDrone to UAVDT. Results of adaptation from differ-
+ent drone datasets. Bold: the best performance.
+Methods
+Bench.
+Detector
+Trainable
+Peak Memory
+mAP
+FPS
+(Backbone)
+Params (M) ↓
+Reserved (MB) ↓
+CEASC
+V2U
+GFL V1
+(ResNet18)
+43
+10,714
+33.6
+44.7
+CEASC + NGLS
+1.2 (-97.2%)
+9,190 (-14.2%)
+34.4
+43.8
+CEASC
+RetinaNet
+(ResNet18)
+42.9
+10,902
+36
+40.8
+CEASC + NGLS
+1.9 (-95.5%)
+9,376 (-14%)
+34.2
+41.9
+CEASC
+FSAF
+(ResNet18)
+42.7
+10,664
+32.3
+38.5
+CEASC + NGLS
+1.2 (-97.1%)
+9,306 (-12.7%)
+31
+44.1
+and adapt to Cityscapes Car (S2C). As shown in Table 2,
+our method achieves competitive performance while signif-
+icantly reducing trainable parameters by 44% in IRG, 77%
+in PETS, and 92% in DRU, and peak memory reserved by
+12% in IRG, 4.4% in PETS, and 20% in DRU.
+Real to Artistic.
+To demonstrate adaptation effective-
+ness, existing studies commonly evaluate their methods on
+benchmarks with a large domain gap between the source
+and target domains. A typical setting uses PASCAL VOC
+as the source domain and Clipart or Watercolor as the target
+domain. In this setting, we investigate whether our method
+can maintain competitive performance with fewer trainable
+parameters under the domain shift from real to artistic im-
+ages. As shown in Table 3, in PASCAL VOC to Clipart
+(P2C), applying our method to IRG yields nearly identi-
+cal detection performance while reducing the number of
+trainable parameters by 44% and GPU memory usage by
+17%. In PASCAL VOC to Watercolor (P2W), applying our
+method to IRG achieves comparable detection performance
+while reducing the number of trainable parameters by 44%
+and GPU memory usage by 17%.
+Adaptation on Drone Data. To demonstrate the applica-
+bility and benefits of NGLS to other detection tasks, such
+as drone-based object detection, we use VisDrone as the
+source domain and UAVDT as the target domain, adopting
+CEASC as the baseline method for evaluation. As shown
+in Table 4, NGLS substantially reduces trainable parame-
+ters and peak GPU memory usage across all three detec-
+tors while maintaining competitive detection performance.
+Specifically, for GFLv1, we achieve a 97% reduction in
+trainable parameters and a 14.2% reduction in peak mem-
+ory. For RetinaNet, the reductions are 95.5% and 14%, and
+for FSAF, they are 97% and 12.7%, respectively.
+
+
+Table 5. Different Criteria for Selecting Layers. We present
+experimental results on the Cityscapes to Foggy Cityscapes adap-
+tation, comparing the performance of fine-tuning top-k high-
+similarity, top-k low-similarity, and randomly selected layers on
+the target domain.
+Method
+Selection Criterion
+Trainable Params (M)
+mAP
+PETS
+High Similarity
+2.9
+42.2
+Low Similarity
+14.2
+36.8
+Random Selection
+9.5
+37.2
+Entire Model (Baseline)
+43.8
+40.1
+IRG
+High Similarity
+33.5
+37.2
+Low Similarity
+28.8
+35
+Random Selection
+31
+35.6
+Entire Model (Baseline)
+60.3
+37.2
+Table 6. Different Data for Selecting Layers. We present ex-
+perimental results on the Cityscapes to Foggy Cityscapes adapta-
+tion. “Dataset” refers to the dataset used for selecting layers. After
+selecting the layers, we fine-tune the selected layers on the tar-
+get domain (Foggy Cityscapes). The results demonstrate that us-
+ing either the Cityscapes dataset (source data) or auxiliary dataset
+(COCO, Daytime Sunny, and CelebA) for layer selection yields
+very similar results.
+Method
+Detector
+Dataset
+Trainable Params (M)
+mAP
+(Backbone)
+PETS
+FRCNN
+(VGG16)
+COCO
+2.9
+42.2
+Daytime Sunny
+2.9
+42
+CelebA
+2.9
+42.3
+Cityscapes
+2.9
+42.3
+IRG
+FRCNN
+(ResNet50)
+COCO
+33.5
+37.2
+Daytime Sunny
+32.4
+37.4
+CelebA
+33.5
+37.3
+Cityscapes
+33.1
+37.1
+4.3. Ablation Studies
+Different Criteria for Selecting Layers. To validate that
+targeting high-similarity layers optimizes domain adapta-
+tion, we conduct a comparative analysis against two base-
+line configurations: fine-tuning low-similarity layers and
+fine-tuning randomly selected layers. Specifically, we iso-
+late the top-3 highest similarity blocks, the top-3 lowest
+similarity blocks, and 3 randomly chosen blocks for lo-
+calized parameter updates.
+This ablation study is evalu-
+ated on the challenging Cityscapes →Foggy Cityscapes
+adaptation benchmark. As demonstrated in Table 5, fine-
+tuning the high-similarity layers consistently outperforms
+both the low-similarity and randomized counterparts, con-
+firming that these robust representation anchors yield supe-
+rior adaptation performance.
+Different Data for Selecting Layers. We conduct this ab-
+lation study on the Cityscapes to Foggy Cityscapes adapta-
+tion, where the model is pre-trained on labeled source data
+(Cityscapes) and then adapted to Foggy Cityscapes. To in-
+vestigate whether using random data for layer selection af-
+fects performance, we use three different auxiliary datasets
+as well as the source data (Cityscapes) to select layers. As
+shown in Table 6, NGLS achieves similar detection perfor-
+mance across different auxiliary datasets, demonstrating its
+robustness to auxiliary data selection.
+4.4. Training Details
+We present the training efficiency in this section. As shown
+in Table 7, we compare the trainable parameters and train-
+ing time of our method against baseline approaches on C2F
+benchmark. By applying our method, only 55% and 6.6%
+of the total parameters are fine-tuned on the target domain
+compared to IRG and PETS, respectively, while achieving
+highly competitive performance.
+Furthermore, since our
+method does not integrate any extra modules (e.g., adapters)
+into the architecture, its inference time and FLOPs are en-
+tirely identical to those of the baseline methods.
+Table 7. Comparison of training details for C2F adaptation. We
+report the mAP on target domain. “Training time” refers to the
+duration required to reach peak performance.
+Methods
+mAP
+Backbone
+Training time (min)
+Trainable Params (M)
+IRG
+37.2
+ResNet50
+218.505
+60.3
+IRG (NGLS)
+37.2
+ResNet50
+160.237
+33.5
+PETS
+40.1
+VGG16
+175.744
+43.8
+PETS (NGLS)
+42.2
+VGG16
+65.904
+2.9
+5. Conclusion
+We propose Noise-Guided Layer Selection (NGLS), a
+simple yet effective method for identifying and fine-tuning
+only the most critical backbone layers in Domain Adaptive
+Object Detection.
+By measuring each layer’s stability
+under Gaussian noise, NGLS selects a subset of layers for
+adaptation, significantly reducing trainable parameters and
+GPU memory usage while maintaining or even improving
+detection performance. Extensive experiments on SFOD
+and UDAOD baseline methods validate the effectiveness
+and generality of our approach. NGLS offers a practical,
+parameter-efficient solution for adapting object detectors to
+new domains.
+Limitations. Our method is inherently constrained by the
+upper bound of adapting only the backbone.
+For exam-
+ple, in PETS, fine-tuning only the backbone yields slightly
+lower performance than adapting the entire model, which
+leads to a modest drop in target domains, such as the
+Sim10k to Cityscapes Car adaptation.
+References
+[1] Santiago A Cadena, Marissa A Weis, Leon A Gatys,
+Matthias Bethge, and Alexander S Ecker. Diverse feature
+visualizations reveal invariances in early layers of deep neu-
+ral networks. In Proceedings of the European Conference on
+Computer Vision (ECCV), pages 217–232, 2018. 2
+
+
+[2] Shengcao Cao, Dhiraj Joshi, Liang-Yan Gui, and Yu-Xiong
+Wang. Contrastive mean teacher for domain adaptive ob-
+ject detectors. In Proceedings of the IEEE/CVF conference
+on computer vision and pattern recognition, pages 23839–
+23848, 2023. 1, 3, 4
+[3] Shoufa Chen, Chongjian Ge, Zhan Tong, Jiangliu Wang,
+Yibing Song, Jue Wang, and Ping Luo.
+Adaptformer:
+Adapting vision transformers for scalable visual recogni-
+tion. Advances in Neural Information Processing Systems,
+35:16664–16678, 2022. 3
+[4] Yukang Chen, Tong Yang, Xiangyu Zhang, Gaofeng Meng,
+Xinyu Xiao, and Jian Sun.
+Detnas: Backbone search for
+object detection. Advances in neural information processing
+systems, 32, 2019. 4
+[5] Sungha Choi, Seunghan Yang, Seokeon Choi, and Sun-
+grack Yun. Improving test-time adaptation via shift-agnostic
+weight regularization and nearest source prototypes. In Eu-
+ropean Conference on Computer Vision, pages 440–458.
+Springer, 2022. 2
+[6] Qiaosong Chu, Shuyan Li, Guangyi Chen, Kai Li, and Xiu
+Li. Adversarial alignment for source free object detection.
+In Proceedings of the AAAI conference on artificial intelli-
+gence, pages 452–460, 2023. 3
+[7] Marius Cordts, Mohamed Omran, Sebastian Ramos, Timo
+Rehfeld,
+Markus Enzweiler,
+Rodrigo Benenson,
+Uwe
+Franke, Stefan Roth, and Bernt Schiele.
+The cityscapes
+dataset for semantic urban scene understanding. In Proceed-
+ings of the IEEE conference on computer vision and pattern
+recognition, pages 3213–3223, 2016. 5
+[8] Bowei Du, Yecheng Huang, Jiaxin Chen, and Di Huang.
+Adaptive sparse convolutional networks with global context
+enhancement for faster object detection on drone images. In
+Proceedings of the IEEE/CVF conference on computer vi-
+sion and pattern recognition, pages 13435–13444, 2023. 6,
+7
+[9] Dawei Du, Yuankai Qi, Hongyang Yu, Yifan Yang, Kaiwen
+Duan, Guorong Li, Weigang Zhang, Qingming Huang, and
+Qi Tian. Uavdt dataset, 2018. 6
+[10] Mark Everingham, Luc Van Gool, Christopher KI Williams,
+John Winn, and Andrew Zisserman. The pascal visual object
+classes (voc) challenge. International journal of computer
+vision, 88(2):303–338, 2010. 6
+[11] Shang-Hua Gao, Ming-Ming Cheng, Kai Zhao, Xin-Yu
+Zhang, Ming-Hsuan Yang, and Philip Torr. Res2net: A new
+multi-scale backbone architecture.
+IEEE transactions on
+pattern analysis and machine intelligence, 43(2):652–662,
+2019. 4
+[12] Neil Houlsby, Andrei Giurgiu, Stanislaw Jastrzebski, Bruna
+Morrone, Quentin De Laroussilhe, Andrea Gesmundo, Mona
+Attariyan, and Sylvain Gelly.
+Parameter-efficient transfer
+learning for nlp.
+In International conference on machine
+learning, pages 2790–2799. PMLR, 2019. 3
+[13] Edward J Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-
+Zhu, Yuanzhi Li, Shean Wang, Lu Wang, Weizhu Chen, et al.
+Lora: Low-rank adaptation of large language models. ICLR,
+1(2):3, 2022. 3
+[14] Tzuhsuan Huang, Chen-Che Huang, Chung-Hao Ku, and
+Jun-Cheng Chen. Blenda: Domain adaptive object detec-
+tion through diffusion-based blending.
+In ICASSP 2024-
+2024 IEEE International Conference on Acoustics, Speech
+and Signal Processing (ICASSP), pages 4075–4079. IEEE,
+2024. 1, 3, 4
+[15] Naoto Inoue, Ryosuke Furuta, Toshihiko Yamasaki, and Kiy-
+oharu Aizawa. Cross-domain weakly-supervised object de-
+tection through progressive domain adaptation. In Proceed-
+ings of the IEEE conference on computer vision and pattern
+recognition, pages 5001–5009, 2018. 6
+[16] Matthew Johnson-Roberson, Charles Barto, Rounak Mehta,
+Sharath Nittur Sridhar, Karl Rosaen, and Ram Vasudevan.
+Driving in the matrix: Can virtual worlds replace human-
+generated annotations for real world tasks? arXiv preprint
+arXiv:1610.01983, 2016. 5
+[17] Mikhail Kennerley, Jian-Gang Wang, Bharadwaj Veeravalli,
+and Robby T Tan.
+Cat: Exploiting inter-class dynamics
+for domain adaptive object detection.
+In Proceedings of
+the IEEE/CVF Conference on Computer Vision and Pattern
+Recognition, pages 16541–16550, 2024. 1, 3, 4, 7
+[18] Trinh Le Ba Khanh, Huy-Hung Nguyen, Long Hoang Pham,
+Duong Nguyen-Ngoc Tran, and Jae Wook Jeon. Dynamic
+retraining-updating mean teacher for source-free object de-
+tection. In European Conference on Computer Vision, pages
+328–344. Springer, 2024. 1, 3, 4, 7
+[19] Shuaifeng Li, Mao Ye, Xiatian Zhu, Lihua Zhou, and Lin
+Xiong.
+Source-free object detection by learning to over-
+look domain style. In Proceedings of the IEEE/CVF con-
+ference on computer vision and pattern recognition, pages
+8014–8023, 2022. 1
+[20] Xianfeng Li, Weijie Chen, Di Xie, Shicai Yang, Peng Yuan,
+Shiliang Pu, and Yueting Zhuang. A free lunch for unsuper-
+vised domain adaptive object detection without source data.
+In Proceedings of the AAAI Conference on Artificial Intelli-
+gence, pages 8474–8481, 2021. 3
+[21] Yu-Jhe Li, Xiaoliang Dai, Chih-Yao Ma, Yen-Cheng Liu,
+Kan Chen, Bichen Wu, Zijian He, Kris Kitani, and Peter
+Vajda. Cross-domain adaptive teacher for object detection.
+In Proceedings of the IEEE/CVF conference on computer vi-
+sion and pattern recognition, pages 7581–7590, 2022. 1, 3
+[22] Qipeng Liu, Luojun Lin, Zhifeng Shen, and Zhifeng Yang.
+Periodically exchange teacher-student for source-free object
+detection.
+In Proceedings of the IEEE/CVF international
+conference on computer vision, pages 6414–6424, 2023. 1,
+3, 4, 7
+[23] Yudong Liu, Yongtao Wang, Siwei Wang, TingTing Liang,
+Qijie Zhao, Zhi Tang, and Haibin Ling.
+Cbnet: A novel
+composite backbone network architecture for object detec-
+tion.
+In Proceedings of the AAAI conference on artificial
+intelligence, pages 11653–11660, 2020. 4
+[24] Kevin Meng, David Bau, Alex Andonian, and Yonatan Be-
+linkov. Locating and editing factual associations in gpt. Ad-
+vances in neural information processing systems, 35:17359–
+17372, 2022. 2
+[25] Sylvestre-Alvise Rebuffi, Hakan Bilen, and Andrea Vedaldi.
+Learning multiple visual domains with residual adapters. Ad-
+vances in neural information processing systems, 30, 2017.
+3
+
+
+[26] Shaoqing Ren, Kaiming He, Ross Girshick, and Jian Sun.
+Faster r-cnn: Towards real-time object detection with region
+proposal networks. Advances in neural information process-
+ing systems, 28, 2015. 3
+[27] Christos Sakaridis, Dengxin Dai, and Luc Van Gool. Seman-
+tic foggy scene understanding with synthetic data. Interna-
+tional Journal of Computer Vision, 126:973–992, 2018. 5
+[28] Zhiqiang Shen, Zechun Liu, Jie Qin, Marios Savvides, and
+Kwang-Ting Cheng. Partial is better than all: Revisiting fine-
+tuning strategy for few-shot learning. In Proceedings of the
+AAAI conference on artificial intelligence, pages 9594–9602,
+2021. 2
+[29] Antti Tarvainen and Harri Valpola. Mean teachers are better
+role models: Weight-averaged consistency targets improve
+semi-supervised deep learning results. Advances in neural
+information processing systems, 30, 2017. 3
+[30] Vibashan VS, Poojan Oza, and Vishal M Patel. Instance re-
+lation graph guided source-free domain adaptive object de-
+tection.
+In Proceedings of the IEEE/CVF conference on
+computer vision and pattern recognition, pages 3520–3530,
+2023. 1, 3, 7
+[31] Fan Wang, Zhongyi Han, Yongshun Gong, and Yilong Yin.
+Exploring domain-invariant parameters for source free do-
+main adaptation.
+In Proceedings of the IEEE/CVF con-
+ference on computer vision and pattern recognition, pages
+7151–7160, 2022. 3
+[32] Yu Wang, Rui Zhang, Shuo Zhang, Miao Li, YangYang
+Xia, XiShan Zhang, and ShaoLi Liu. Domain-specific sup-
+pression for adaptive object detection.
+In Proceedings of
+the IEEE/CVF conference on computer vision and pattern
+recognition, pages 9603–9612, 2021. 2
+[33] Aming Wu, Rui Liu, Yahong Han, Linchao Zhu, and Yi
+Yang.
+Vector-decomposed disentanglement for domain-
+invariant object detection. In Proceedings of the IEEE/CVF
+International Conference on Computer Vision, pages 9342–
+9351, 2021. 6
+[34] Fisher Yu, Wenqi Xian, Yingying Chen, Fangchen Liu, Mike
+Liao, Vashisht Madhavan, and Trevor Darrell. Bdd100k: a
+diverse driving video database with scalable annotation tool-
+ing. 2018. arXiv preprint arXiv:1805.04687, 1805. 6
+[35] Yeonguk Yu, Sungho Shin, Seunghyeok Back, Mihwan Ko,
+Sangjun Noh, and Kyoobin Lee. Domain-specific block se-
+lection and paired-view pseudo-labeling for online test-time
+adaptation.
+In Proceedings of the IEEE/CVF Conference
+on Computer Vision and Pattern Recognition, pages 22723–
+22732, 2024. 3, 2
+[36] Wenxuan Zhang, Paul Janson, Rahaf Aljundi, and Mohamed
+Elhoseiny. Overcoming generic knowledge loss with selec-
+tive parameter update. In Proceedings of the IEEE/CVF Con-
+ference on Computer Vision and Pattern Recognition, pages
+24046–24056, 2024. 2
+[37] Kaiyang Zhou, Yongxin Yang, Yu Qiao, and Tao Xi-
+ang. Domain generalization with mixstyle. arXiv preprint
+arXiv:2104.02008, 2021. 2
+[38] Pengfei Zhu, Longyin Wen, Dawei Du, Xiao Bian, Heng
+Fan, Qinghua Hu, and Haibin Ling. Detection and tracking
+meet drones challenge. IEEE Transactions on Pattern Anal-
+ysis and Machine Intelligence, 44(11):7380–7399, 2021. 6
+[39] Xizhou Zhu, Weijie Su, Lewei Lu, Bin Li, Xiaogang
+Wang, and Jifeng Dai. Deformable detr: Deformable trans-
+formers for end-to-end object detection.
+arXiv preprint
+arXiv:2010.04159, 2020. 3
+
+
+Parameter Efficient Domain Adaptive Object Detection via Noise-Guided Layer
+Selection
+Supplementary Material
+Before Adaptation
+Image
+Low-Similarity Layers
+High-Similarity Layers
+After Adaptation
+Image
+Low-Similarity Layers
+High-Similarity Layers
+Figure S.1. Activation Maps from Low-Similarity and High-Similarity Layers Before and After Adaptation. We visualize represen-
+tative layers that exhibit different responses to clean and noise-injected inputs. After adaptation, the high-similarity layers show stronger
+and more localized activation on foreground objects, which directly benefits object detection performance. We select low-similarity layers
+(res3.1.conv3) and high-similarity layers (res4.5.conv3) within ResNet50 for visualization. More examples are provided in Figure S.5
+and S.6.
+Overview
+In Section A, we visualize activation maps from several
+layers within ResNet50, presenting the key observations
+from our analysis. In Section B, we present the training
+curves of two baseline DAOD methods (IRG and PETS)
+to demonstrate the stability of their performance after inte-
+grating NGLS. In Section C, we analyze layer-wise simi-
+larity across different backbones. Finally, in Section D, we
+present the complete detection performance by reporting the
+Average Precision (AP) for each foreground class across all
+adaptation benchmarks.
+A. Feature Activation Visualization
+To understand the behavioral differences between low-
+similarity and high-similarity layers, we visualize their ac-
+tivation maps. In this experiment, we use the ResNet50
+backbone for analysis. As shown in Figure S.1 (right col-
+umn), high-similarity layers, which respond consistently
+to clean versus noise-injected inputs, exhibit stronger ac-
+tivation (green indicates higher activation) on foreground
+objects, suggesting that these layers better capture task-
+relevant features. After adaptation, they localize foreground
+objects more precisely.
+In contrast, low-similarity lay-
+ers tend to activate across the entire image, as shown in
+Figure S.1 (middle column). Even after adaptation, they
+continue to emphasize the global image layout rather than
+object-specific regions. More supporting examples are pro-
+vided in Figure S.5 and S.6.
+Motivated by these observations, we fine-tune only the
+high-similarity layers for the target domain while keeping
+the remaining layers frozen.
+B. Training Curves and Error Bars
+We apply NGLS to IRG and PETS and present their train-
+ing curves on the C2F and S2C adaptation benchmarks.
+Each experiment is conducted three times using the same
+hyperparameters and training settings. The mean and stan-
+dard deviation of the training curves across different bench-
+marks for PETS and IRG are shown in Figures S.2 and S.3,
+
+
+2
+4
+6
+8
+10
+Epoch
+24
+26
+28
+30
+32
+34
+36
+mAP
+Mean ± Std
+(a) C2F
+2
+4
+6
+8
+10
+Epoch
+34
+36
+38
+40
+42
+44
+46
+48
+mAP
+Mean ± Std
+(b) S2C
+Figure S.2. Training Curves and Error Bars. Mean and standard
+deviation of the IRG training curves over three runs. The y-axis
+denotes mAP, and the x-axis represents the training epochs.
+1
+2
+3
+4
+5
+6
+7
+8
+9
+Epoch
+34
+35
+36
+37
+38
+39
+40
+41
+mAP
+Mean ± Std
+(a) C2F
+1
+2
+3
+4
+5
+6
+7
+8
+9
+Epoch
+51
+52
+53
+54
+55
+56
+mAP
+Mean ± Std
+(b) S2C
+Figure S.3. Training Curves and Error Bars. Mean and standard
+deviation of the PETS training curves over three runs. The y-axis
+denotes mAP, and the x-axis represents the training epochs.
+respectively. For each run, we select the best-performing
+epoch based on the target domain evaluation and compute
+the mean and standard deviation of the resulting mAP val-
+ues.
+C. Layer Analysis
+In Figure S.4, we present the similarity results for layer se-
+lection that are discussed in Section 3.2 in the main paper.
+The results show that the deeper layers of ResNet50 pro-
+duce similar features when processing inputs with a domain
+shift (clean versus noise-injected), whereas VGG16 exhibits
+this behavior in its shallower layers. These observations
+align with [1, 5, 32, 35, 37], which shows that early layers
+of VGG exhibit strong response invariance across domains,
+while ResNet’s lower layers are less invariant.
+D. Detection Performance
+In this section, we present the complete detection perfor-
+mance for each adaptation benchmark by reporting the AP
+of every foreground class. As shown in Table S.1,
+S.2,
+S.3, and S.4, we report the performance on the C2F, C2R,
+P2W, and P2C benchmarks, respectively. Note that since
+IRG does not report results on the C2R benchmark, we in-
+clude the results obtained using the officially released code,
+as well as the results after integrating NGLS.
+Shallow
+Medium
+Deep
+Layers
+0.800
+0.825
+0.850
+0.875
+0.900
+0.925
+0.950
+0.975
+1.000
+Similarity
+(a) FRCNN (VGG16)
+Shallow
+Medium
+Deep
+Layers
+0.800
+0.825
+0.850
+0.875
+0.900
+0.925
+0.950
+0.975
+1.000
+Similarity
+(b) FRCNN (ResNet50)
+Figure S.4. Layer Analysis. We present layer-wise similarity re-
+sults for different backbones (ResNet-50 and VGG16). Based on
+these results, we set a threshold to select the layers used for adap-
+tation.
+Additional tables and figures are provided on
+the following pages.
+
+
+Table S.1. Cityscapes to Foggy Cityscapes (C2F). Results for adaptation from the normal driving scene (Cityscapes) to the foggy driving
+scene (Foggy Cityscapes). We present the performance of baseline methods alongside the results obtained after integrating our approach.
+* indicates performance reproduced using the officially released code. The best performance is highlighted in bold for each method.
+Method
+person
+rider
+car
+truck
+bus
+train
+motor
+bicycle
+mAP
+UDAOD
+CAT
+44.6
+57.1
+63.7
+40.8
+66
+49.7
+44.9
+53
+52.5
+CAT∗(Baseline)
+45.9
+57.2
+64.3
+38.9
+63.2
+50.5
+40.5
+53.8
+51.8
+CAT + NGLS
+44.2
+55.5
+62.3
+38.5
+56.9
+51.9
+40.3
+53.1
+50.4
+SFOD
+DRU
+48.3
+51.5
+62.5
+26.2
+43.2
+34.1
+34.2
+48.6
+43.6
+DRU∗(Baseline)
+47.8
+50.7
+63.3
+24.6
+40.1
+34.9
+34.5
+47.6
+42.9
+DRU + NGLS
+48
+49.2
+64.8
+26.8
+42.8
+38.5
+35
+44.5
+43.8
+IRG
+37.4
+45.2
+51.9
+24.4
+39.6
+25.2
+31.5
+41.6
+37.1
+IRG∗(Baseline)
+35.9
+44.2
+51.5
+24.1
+41
+31.3
+29
+40.3
+37.2
+IRG + NGLS
+32.7
+43.9
+51.2
+26.9
+41.1
+37.2
+26.8
+37.2
+37.2
+PETS
+46.1
+52.8
+63.4
+21.8
+46.7
+5.5
+37.4
+48.4
+40.3
+PETS∗(Baseline)
+45.9
+52.4
+63.4
+19.9
+47.8
+7.2
+36.9
+47.5
+40.1
+PETS + NGLS
+45.9
+52.8
+63.4
+22.8
+47.2
+23.4
+34.5
+47.4
+42.2
+Table S.2. Cityscapes to Dusk Rainy (C2R). Results for adaptation from the normal driving scene (Cityscapes) to the rainy driving (Dusk
+Rainy) scene (C2R). * : reproduced using official code.
+Methods
+person
+rider
+car
+truck
+bus
+motor
+bicycle
+mAP
+SFOD
+IRG∗(Baseline)
+22.28
+15.91
+41.8
+16.96
+22.65
+1.07
+14.7
+19.34
+IRG + NGLS
+22.82
+15.91
+45.22
+15.33
+20.4
+4.07
+13.06
+19.54
+Table S.3. PASCAL VOC to Watercolor (P2W). Results of adaptation from realistic (PASCAL VOC) to artistic (Watercolor) images
+(P2W). * : reproduced using official code.
+Method
+bike
+bird
+car
+cat
+dog
+prsn
+mAP
+IRG
+75.9
+52.5
+50.8
+30.8
+38.7
+69.2
+53
+SFOD
+IRG∗(Baseline)
+75.9
+53.6
+48.5
+30.1
+36.3
+62
+51
+IRG + NGLS
+79.7
+49.8
+49.2
+30.7
+33.9
+63.6
+51.2
+Table S.4. PASCAL VOC to Clipart (P2C). Results of adaptation from realistic (PASCAL VOC) to artistic (Clipart) images (P2C). * :
+reproduced using official code.
+Method
+aero
+bcycle
+bird
+boat
+bottle
+bus
+car
+cat
+chair
+cow
+table
+dog
+horse
+bike
+prsn
+plnt
+sheep
+sofa
+train
+tv
+mAP
+IRG
+20.3
+47.3
+27.3
+19.7
+30.5
+54.2
+36.2
+10.3
+35.1
+20.6
+20.2
+12.3
+28.7
+53.1
+47.5
+42.4
+9.09
+21.1
+42.3
+50.3
+31.5
+SFOD
+IRG∗(Baseline)
+21.1
+54.8
+26.8
+20.8
+33.9
+56.4
+33.9
+9
+39.2
+14.3
+25.4
+3.4
+36.9
+50.8
+48
+42.8
+16.3
+23.1
+37.4
+39.1
+31.7
+IRG + NGLS
+24.5
+51.4
+25.2
+19.6
+30.3
+54
+35
+9
+35.2
+6.2
+21.6
+4.9
+31.2
+51.5
+49.1
+43.4
+18.1
+14.3
+37.1
+40.8
+30.1
+
+
+(a) Low-similarity layers before adaptation
+(b) Low-similarity layers after adaptation.
+Figure S.5. Activation Map from Low-Similarity Layers. We present activation maps from layers that respond differently to both clean
+and noise-injected inputs. After adaptation, the low-similarity layers have similar activation, resulting in less performance gain. We select
+four low-similarity layers within ResNet50 (res3.0.conv1, res3.0.conv2, res3.1.conv3, res3.3.conv2) for visualization.
+
+
+(a) High-similarity layers before adaptation
+(b) High-similarity layers after adaptation.
+Figure S.6. Activation Map from High-Similarity Layers. We present activation maps from layers that respond consistently to both clean
+and noise-injected inputs. After adaptation, the high-similarity layers show stronger and more localized activation on foreground objects,
+which directly benefits object detection performance. We select four high-similarity layers within ResNet50 (res4.5.conv3, res4.4.conv1,
+res4.3.conv2, res4.2.conv2) for visualization.

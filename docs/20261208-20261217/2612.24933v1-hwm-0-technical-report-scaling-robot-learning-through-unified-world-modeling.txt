@@ -1,0 +1,4707 @@
+HWM-0 Technical Report:
+Scaling Robot Learning through Unified World Modeling
+Horizon Robotics World Model Team
+Building generalist robots requires learning from diverse world experience beyond robot demonstra-
+tions. We introduce HWM-0 (Horizon World Model), a unified world model that integrates embodied
+understanding, world prediction, and action prediction. By jointly modeling task semantics, visual
+dynamics, and shared task-space actions, HWM-0 learns from over 100,000 hours of human, robot,
+and simulated experience. A single checkpoint achieves competitive performance across five robot
+benchmarks without benchmark-specific post-training. Scaling egocentric experience improves action
+prediction and closed-loop robot execution. HWM-0 achieves leading performance across multiple
+robot benchmarks and demonstrates strong instruction following in understanding, prediction, and
+execution. Real-world experiments further demonstrate generalist manipulation, dexterous adap-
+tation, and agent-guided execution.
+These results support unified world modeling as a scalable
+foundation for robot learning.
+Code: https://github.com/HorizonRobotics/HWM
+Webpage: https://horizonrobotics.github.io/HWM
+Cross-Embodiment Deployment
+Zero-shot EEF
+Adaptation
+Diverse Experience
+Extended Capabilities
+Instruction Following
+Pick up the red B-shaped piece with the left arm.
+Pick up the blue R-shaped piece with the left arm.
+Scaling with World Experience
+4
+1
+5
+Perception
+Process
+Q: What remains after 
+the arms release? 
+A: A smaller, pointed 
+fold on the table.
+Q: Find the red book 
+with a pale emblem. 
+A: GT: (217, 428), (294, 
+522)
+Q: What does each 
+gripper hold? 
+A: Left: bag opening. 
+Right: beige case.
+98K hours
+Egocentric Human Data
+15 Robots, 9.2K hours
+Real & Sim Robot Data
+Grounding
+Embodied VL Data (119M)
+Agentic System
+HWM-0
+Edge Policy
+Cloud Agent
+Plan/Memory
+Unified World-Action Model
+VQA & Subtask
+Future Frames
+Shared EEF Action
+Video
+Generation
+Embodied
+Reasoning
+Action
+Prediction
+HWM-0
+Fold the 
+clothes neatly.
+Instruction
+History & Current Frames
+State
+Q: What is the current 
+subtask? A: Fold the 
+second sleeve inward.
+2
+Performance
+3
+HWM-0
+Previous SOTA WAM
+Previous SOTA VLA
+General Manipulation
+Robustness
+Dexterity
+Generalization
+Figure 1: HWM-0 overview. HWM-0 learns from diverse world experience at scale by integrating embod-
+ied understanding, world prediction, and action prediction within a unified world model. HWM-0 achieves
+leading performance across multiple robot benchmarks and exhibits improved action prediction as egocen-
+tric training data increases. Beyond benchmark performance, HWM-0 further demonstrates versatility in
+instruction following, agent-guided execution, and cross-embodiment deployment.
+1
+arXiv:2612.24933v1  [cs.RO]  15 Dec 2026
+
+
+Contents
+1
+Introduction
+3
+2
+HWM-0 Model
+4
+2.1
+Unified Model Architecture
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+4
+2.2
+Embodied Vision-Language Learning . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+5
+2.3
+Embodied Video Generation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+6
+2.4
+Cross-Embodiment World-Action Learning
+. . . . . . . . . . . . . . . . . . . . . . . . . . . .
+6
+3
+Data, Training, and Adaptation
+8
+3.1
+Data Composition
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+8
+3.2
+Data Processing and Annotation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+9
+3.3
+Training Recipe . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+10
+3.4
+Downstream Adaptation and Composition . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+11
+4
+Evaluation
+12
+4.1
+Robot Capabilities . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+12
+4.2
+Learning from World Experience . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+18
+4.3
+Embodied Understanding and Instruction Following
+. . . . . . . . . . . . . . . . . . . . . . .
+21
+4.4
+Robot Execution and Capability Extension
+. . . . . . . . . . . . . . . . . . . . . . . . . . . .
+25
+5
+Conclusion and Future Work
+29
+A Data Processing and Annotation Protocols
+37
+A.1 Physical Data Processing
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+37
+A.2 Embodied Vision-Language Annotation
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+37
+A.3 Quality Assurance and Export
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+39
+B Embodied Understanding
+40
+B.1
+Supervision and Training
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+40
+B.2
+Task-Oriented Evaluation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+40
+B.3
+Prompt Templates . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+41
+C Embodied Video Generation
+43
+C.1
+Generation Tasks and Data Preparation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+43
+C.2
+Training Recipe . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+44
+D Unified World-Action Mid-Training
+45
+D.1 Model Configuration . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+45
+D.2 World-Action Data Preparation . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+45
+D.3 Training Recipe . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+46
+D.4 Inference Recipe
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+47
+E Simulation Benchmark Protocols
+47
+E.1
+Benchmark Tasks and Evaluation Protocols . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+47
+E.2
+Embodiment-Specific Adaptation and Policy Execution
+. . . . . . . . . . . . . . . . . . . . .
+49
+E.3
+Benchmark Post-Training . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+50
+F Real-World Manipulation Protocols
+50
+F.1
+Generalist Manipulation on DROID
+. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+50
+F.2
+Dexterous Physical Interactions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .
+51
+2
+
+
+1
+Introduction
+A generalist robot model should learn from diverse world experience at scale and acquire capabilities that
+transfer across tasks, environments, and embodiments. Recent vision-language-action (VLA) models have
+made substantial progress toward generalist control by training on diverse robot demonstrations [1–4]. How-
+ever, collecting robot demonstrations is slow and costly, and their limited diversity constrains the scaling of
+robot learning. Human videos and simulation offer promising sources of experience beyond robot demonstra-
+tions, yet each has limitations: human videos capture diverse physical interactions without directly providing
+robot control signals, while simulation introduces discrepancies in appearance and physical dynamics. The
+core challenge, therefore, is to learn across heterogeneous data sources that differ in observations, temporal
+structures, action representations, and available supervision.
+World-action models (WAMs) bridge visual experience and robot control by coupling world prediction with
+action learning [5, 6]. World prediction provides a shared learning objective across embodiments, enabling
+robot policies to learn from human videos with or without action labels [7]. Yet different embodiments share
+more than visual dynamics: they also share task semantics and task-space motion. Task semantics specify
+the intended interaction [8], while task-space motion provides a common representation of how different
+embodiments perform it [9]. These observations motivate unified world modeling, which integrates embodied
+understanding, world prediction, and action prediction within a shared learning framework.
+We introduce HWM-0, a unified world model for scalable robot learning from diverse world experience
+(Figure 1). HWM-0 integrates embodied understanding with joint world-action prediction, grounding future
+interactions and robot actions in task intent. Across embodiments, it models interaction dynamics from
+observation history and represents motion in a shared task space while retaining native control information.
+Trained on over 100,000 hours of human, robot, and simulated interactions, HWM-0 achieves leading per-
+formance across ten major robot learning benchmarks. Increasing the amount of egocentric training data
+improves action prediction and closed-loop execution, with gains extending beyond the training distribution.
+HWM-0 further extends robot capabilities through model adaptation and agent composition. We organize
+the report around three contributions:
+• Unified Learning from Diverse Experience. We develop a unified world model that learns task
+semantics, visual dynamics, and actions from over 100,000 hours of heterogeneous experience. A single
+checkpoint with a shared action head achieves competitive performance across five robot benchmarks with-
+out benchmark-specific post-training, while downstream adaptation enables leading performance across a
+broader range of benchmarks.
+• Scaling Robot Learning with World Experience. We show that increasing egocentric human expe-
+rience improves action prediction and closed-loop robot execution. Gains on held-out robot observations
+and unseen task variants support scaling robot learning with human experience.
+• Embodied Understanding and Instruction Following. We demonstrate HWM-0’s embodied un-
+derstanding capabilities and its ability to follow instructions in world prediction and robot execution.
+These capabilities provide a natural-language interface for extending robot execution through high-level
+planning and agent composition.
+3
+
+
+2
+HWM-0 Model
+2.1
+Unified Model Architecture
+HWM-0 is a unified world model for embodied understanding, world prediction, and robot control (Figure 2).
+The understanding branch is a vision-language model (VLM) that encodes the instruction and visual input
+into semantic representations. The video and action branches form a dual-branch mixture of transformers
+(MoT) [10] that predicts future video and actions. Both branches are conditioned directly on these semantic
+representations, and the action branch additionally attends to predictive features from the video branch.
+The model configuration is summarized in Appendix D.1.
+Instruction:
+Fold the 
+clothes neatly.
+VLM
+Video DiT
+Action DiT
+Image
+Text
+VQA & Subtask
+Current
+Action
+State
+Noise
+Image
+Encoder
+Text
+Embed.
+Context
+Packing
+Video
+VAE
+Cross-Embodiment
+Action Embedding
+Image
+Text
+History
+Current
+Noise
+History
+Current
+Future
+EEF Pose
+Openness
+Embodiment-specific Joints
+Q: What is the 
+current subtask? 
+A: Fold the second 
+sleeve inward.
+History
+Future
+HWM-0: Unified World-Action Model
+Cross-Modal Interaction
+Modality-Aligned RoPE
+History
+Current
+Future
+Action
+History
+Future
+Action
+Current
+Instr.
+Instr.
+Q
+KV
+Visible
+Invisible
+𝒕𝒗
+𝒕𝒂
+3D RoPE (𝒕𝒗, 𝒉, 𝒘)
+Video-Video Attention
+1D RoPE (𝒕𝒂)
+Action-Video Attention
+Multi-Modal Attention
+Figure 2: HWM-0 architecture. HWM-0 integrates embodied understanding, world prediction, and action
+prediction within a unified multi-branch architecture. Task-grounded semantic representations condition
+both the video and action branches, while asymmetric world-action attention allows the action branch to
+leverage predictive visual features.
+The right-hand panels illustrate cross-modal attention patterns and
+modality-aligned RoPE, which aligns video and action tokens along a shared temporal axis.
+Understanding branch.
+The understanding branch is a vision-language model (VLM) that takes task in-
+struction and visual observation as input. It grounds the instruction in the scene by associating it with the
+relevant objects and their spatial relations. During joint training, the video and action branches cross-attend
+to VLM hidden states at selected prompt positions. These hidden states serve as semantic representations
+that provide both branches with scene-grounded task information (Section 2.2).
+Video branch.
+The video branch predicts future observations given the task instruction and visual history.
+Our fine-tuned embodied VLM jointly encodes the instruction and the current observation. The video DiT
+incorporates these multimodal features and historical observations to model future dynamics in the latent
+space of a causal video autoencoder. We train the video DiT using flow matching [11] to predict the velocity
+of noisy future latents. Section 2.3 describes video generation and pretraining, while Section 2.4 details the
+encoding and packing of historical observations.
+Action branch.
+The action branch predicts action chunks in a shared action representation comprising end-
+effector (EEF) poses and opening. It is a 32-block transformer with hidden size 1,024. Its input sequence
+4
+
+
+starts with a clean proprioceptive state token, whose missing or invalid channels are masked to zero. The
+state token is followed by 48 noisy action tokens, one per step at 30 Hz. The flow velocity of each action token
+is predicted through a linear projection. When a target robot uses a different control interface, we add an
+embodiment-specific input projection and output head for its native state and action channels (Section 2.4).
+For video-to-action attention, video keys are mapped to the action time axis via modality-aligned rotary
+position encodings (RoPE) [12].
+Asymmetric world-action attention.
+The video and action branches are coupled through asymmetric world-
+action attention. Both branches receive semantic representations from the VLM through cross-attention.
+During joint denoising, the action branch attends to intermediate video features at selected layers, captur-
+ing both current observations and predicted dynamics without RGB decoding. This asymmetric attention
+mechanism allows the video branch to be trained independently on videos without action annotations.
+During joint training on action-labeled samples, the action loss can also update the video branch. Semantic
+conditioning and video-to-action attention provide complementary inputs to action prediction: task intent
+grounded in the scene and predictive features of how the scene evolves. The inference modes are described
+in Appendix D.4.
+2.2
+Embodied Vision-Language Learning
+General visual and language understanding underpins embodied intelligence. Robot learning also requires
+grounding task intent in the current physical state: what the model perceives, where it attends, which subtask
+it predicts, and how it expects the scene to change. We develop task-oriented embodied understanding to
+condition world-action learning.
+Task-oriented embodied understanding.
+We consider four capabilities for task-oriented embodied under-
+standing. Object and scene recognition identifies objects involved in an interaction, their visible properties,
+and gripper states. For example, the prompt “Describe the current state of the gripper on the left arm”
+is answered with “holding”. Spatial localization grounds object descriptions in the image through points
+and bounding boxes and captures relative position through left–right relations and object ordering. The
+description “A narrow light-blue pen lying nearly vertically” is paired with the point (349, 462).
+Given the current observation and the overall task instruction, the prediction of the subtask identifies which
+subtask the robot should perform at that frame. Each frame takes its subtask phrase from the annotated
+segment it belongs to. For the instruction “Pack the permanent magnet ingot”, frames in the pickup segment
+are labeled “Pick up the permanent magnet ingot from the table”. In addition, process prediction captures
+how the current subtask unfolds and what changes by the end of the interaction. We use segment-level
+annotations that describe the manipulation skill, the objects involved, and the outcome. For example, the
+left gripper lowers a pink toy into an open box and releases it, leaving all three toys visible in the box.
+Vision-language supervision.
+We develop these capabilities through supervised fine-tuning of the vision-
+language model in the understanding branch.
+The supervision associates visual observations with task-
+relevant semantic information. Each training example pairs a visual observation oi and a text prompt qi
+with an annotated response yi. We train the VLM to generate the response autoregressively by minimizing
+the mean token-level cross-entropy
+LText = −
+1
+PB
+i=1 Ti
+B
+X
+i=1
+Ti
+X
+t=1
+log pθ(yi,t | oi, qi, yi,<t) ,
+(1)
+where B is the batch size and Ti is the number of supervised response tokens in example i.
+Semantic conditioning for world-action learning.
+We refer to the use of the understanding branch’s learned
+semantic representations to condition world prediction and action prediction as semantic conditioning. The
+5
+
+
+task instruction specifies the intended interaction; the semantic representations ground it in the observations.
+During unified world-action mid-training (Stage 3, Section 3), the understanding branch remains frozen while
+the video and action branches learn under semantic conditioning. We examine the resulting instruction-
+following capabilities in Section 4.3.
+2.3
+Embodied Video Generation
+Instruction-grounded future prediction.
+Recent robot policies and world-action models use video prediction
+to support action learning. Prior methods differ in how they use it. VPP and VPP2 [13, 14] learn policies
+from predictive video representations. GigaWorld-Policy [15] uses video generation as an auxiliary training
+signal. WALL-WM [16] adds event-level supervision to world-action modeling. To help action learning, a
+predicted video must show the interaction requested by the instruction. When multiple interactions are
+possible in the same scene, the model must predict the one specified by the instruction. In our preliminary
+experiments, a Wan-based video generator [17, 18] conditioned on UMT5 [19] text embeddings struggled to
+follow instructions in such scenes. To address this limitation, we develop a new video generation framework
+that leverages the stronger multimodal understanding capabilities of our fine-tuned embodied VLM (Sec-
+tion 2.2). The VLM jointly encodes task instructions and visual observations, providing semantic guidance
+for video generation through its hidden states.
+Vision-language-conditioned video generation.
+The video branch uses a diffusion transformer (DiT) [20]
+to predict future observations in the latent space of the causal video VAE from Wan 2.2 TI2V-5B [18]. The
+DiT processes the observation context and noisy future latents as spatiotemporal tokens with rotary position
+embeddings (RoPE). For temporal RoPE, we use physical time instead of discrete frame indices. Each latent
+frame is assigned a timestamp tv in seconds relative to the current observation (tv = 0). This preserves
+the actual time intervals between frames and accommodates videos with different frame rates and irregular
+sampling.
+Video tokens attend to the hidden states of the understanding branch (Section 2.2) through
+cross-attention. The output head then maps the future video tokens back to the latent grid to predict flow
+velocities.
+Video pretraining objective.
+The video branch is first pretrained on approximately 100,000 hours of inter-
+action video (Stage 2, Section 3). For each sample, a clean future latent Yv is mixed with Gaussian noise
+ϵv ∼N(0, I) at a sampled level τv, giving eYv = (1−τv)Yv +τvϵv. Given eYv, τv, and the conditioning context,
+the video branch predicts a velocity ˆuv. The training objective is
+Lvideo = E
+h
+∥ˆuv −uv∥2
+Mv
+i
+,
+uv = ϵv −Yv,
+(2)
+where ∥·∥2
+Mv is the mean squared error over valid future latent elements, excluding the observed conditioning
+frame and temporal padding. We weight all τv values equally and sample them with a timestep shift of
+2.8. The Stage 2 video checkpoint initializes the video branch for unified world-action mid-training. Its
+intermediate features help the action branch predict instruction-driven scene changes.
+2.4
+Cross-Embodiment World-Action Learning
+Learning across human, robot, and simulated data requires addressing differences in interaction dynamics
+and action representations. Similar visual observations may correspond to different motion directions or
+interaction stages, while similar task intent may require different native controls across embodiments. We
+address these challenges through history-conditioned world prediction and shared task-space action repre-
+sentations [9]. Modality-aligned RoPE couples the video and action branches for joint world-action learning.
+History-conditioned world prediction.
+A single observation may not fully determine the dynamic state of an
+interaction. We condition world prediction on historical observations to capture motion trends, interaction
+phases, and previous task states.
+6
+
+
+To control the number of visual tokens, we use history packing, where we encode past and current observations
+with a causal video autoencoder and pack their latents at multiple resolutions:
+Ct = Concat
+
+P1(Zend
+t
+), P2(Znear
+t
+), P4(Zfar
+t )
+
+.
+(3)
+We retain the oldest and current latents at the finest scale and compress intermediate latents according to
+their temporal distance. Each Ps is a trainable 3D projection with kernel and stride (s, 2s, 2s).
+We assign RoPE relative to the current observation and pool per compression window.
+The resulting context provides temporal information for modeling interaction dynamics while controlling the
+number of visual tokens. Future observations serve as prediction targets for learning these dynamics, even
+on samples without action labels.
+Shared task-space actions.
+We distinguish shared actions, represented consistently across embodiments,
+from native actions, represented according to each robot’s control interface. Although native action spaces
+differ across embodiments, similar physical interactions often involve similar task-space motion, providing a
+basis for cross-embodiment learning.
+Our shared action representation consists of EEF poses and opening. Each side is represented by a 3D
+position, a 6D rotation representation, and a scalar opening value, yielding a 20-dimensional shared action
+representation for both sides. To ensure geometric consistency across embodiments, we standardize the EEF
+origin, local coordinate axes, and spatial reference frame.
+EEF origin. To accommodate grippers of varying lengths, dexterous hands, and human hands, we define
+the EEF origin at the human wrist or the base of the robot end effector. At deployment, geometric mappings
+or learned adapters translate shared task-space actions into embodiment-specific controls.
+Local coordinate axes. Different embodiments often use different local coordinate conventions, so equiv-
+alent physical poses have inconsistent representations. Following HoloBrain-0.5 [21], we unify the local EEF
+axes across embodiments.
+Spatial reference frame. To spatially align actions with visual observations, we express the EEF pose at
+each target step k in the camera frame Ct of the current observation:
+CtTEk = (WTCt)−1WTEk,
+(4)
+where W denotes the recording frame and Ek denotes the standardized wrist-centered EEF frame at step k.
+We keep Ct fixed throughout the action chunk, express translation in meters, and represent rotation using
+the first two columns of the rotation matrix [22].
+Cross-embodiment action adapter.
+To support cross-embodiment learning while preserving native
+control information, we introduce a cross-embodiment action adapter. A shared encoder fs maps the 20-
+dimensional shared action representation xk to an action token zk.
+When native control signals qe
+k are
+available for embodiment e, an embodiment-specific encoder fe embeds these signals into the shared token
+space:
+zk = fs(xk),
+ze
+k = zk + fe(qe
+k).
+(5)
+Separate output heads predict shared and native actions from the action transformer. This design learns
+across embodiments through shared actions while preserving embodiment-specific control information, in-
+cluding arm joint targets, finger articulation, and mobile-base motion.
+Modality-aligned RoPE.
+Video tokens use 3D RoPE over spatial coordinates (x, y) and relative timestamps
+tv (in seconds; Section 2.3), whereas action tokens—the current state at ta = 0 followed by future steps
+ta ∈{1, . . . , H} sampled at control rate ra (corresponding to physical time ta/ra)—use 1D RoPE over discrete
+action-step coordinates ta. Directly computing attention between 1D-rotated action queries and 3D-rotated
+video keys lacks a consistent geometric interpretation, since action tokens have no spatial coordinates and
+7
+
+
+the two branches index time in different units. For video-to-action attention, we therefore keep 3D RoPE
+within the video branch and apply 1D RoPE to the unrotated current and future video keys after converting
+each video timestamp tv onto the action-step axis via ˜tv = ratv (Figure 2):
+Video branch:
+eQv = R3D
+x,y,tvQv,
+eKv = R3D
+x,y,tvKv,
+Action branch:
+eQa = R1D
+ta Qa,
+eKa = R1D
+ta Ka,
+eKv→a = R1D
+ratvKv,
+(6)
+where R3D and R1D denote the 3D and 1D rotary operators (under a uniform latent video rate rv with frame
+index nv = rvtv, the converted coordinate equivalently equals ρnv with temporal rate ratio ρ = ra/rv).
+Action queries eQa then attend jointly to [ eKv→a; eKa], aligning visual and action tokens along a shared
+timeline without introducing spatial-phase confusion.
+Joint world-action modeling.
+We jointly model future visual observations and action trajectories under the
+task and observation context. The directed cross-branch attention described above allows action prediction
+to incorporate predictive visual features, while the joint learning objectives provide supervision from both
+visual dynamics and physical motion.
+For modality m ∈{v, a}, representing future video latents or action chunks, we independently sample
+Gaussian noise ϵm and noise level τm. Given target Ym, we construct the noisy sample
+eYm = (1 −τm)Ym + τmϵm,
+with the corresponding velocity target um = ϵm −Ym. The joint flow-matching objective [11] is
+L =
+X
+m∈{v,a}
+λmE
+
+wm(τm)∥ˆum −um∥2
+Mm
+
+,
+(7)
+where λm balances the objectives, wm weights the noise level, and Mm masks missing targets, inactive control
+dimensions, and temporal padding.
+This formulation accommodates training samples with heterogeneous supervision. Interaction videos provide
+visual prediction targets; estimated human motion provides shared task-space supervision where available;
+and robot demonstrations can additionally provide native controls. We jointly optimize the video and action
+branches using the available supervision, while keeping the understanding branch frozen.
+3
+Data, Training, and Adaptation
+3.1
+Data Composition
+HWM-0 learns from a large-scale corpus of physical interaction data, comprising egocentric human videos,
+real-robot demonstrations, and simulated interactions. The corpus spans approximately 108.2K hours across
+5.68 million episodes (Table 1).
+Interaction Data. Real-robot demonstrations and simulated interactions provide observations paired with
+robot states and actions. Egocentric human videos account for the majority of the corpus (98.9K hours,
+approximately 91%). We prioritize diversity across tasks and environments when constructing the egocentric
+dataset, strictly limiting the amount of data for each task to 20 hours. This encourages broad coverage of
+manipulation behaviors and physical interactions rather than repeated exposure to a small set of tasks.
+Where reliable hand tracks are available, we represent human hand motion in the same task space as robot
+end-effector motion (Section 2.4).
+Semantic Supervision. The corpus contains approximately 120 million vision-language question-answer
+pairs and 26.8 million annotated subtasks.
+These annotations provide supervision for object and scene
+recognition, spatial localization, subtask prediction, and process prediction. Subtask descriptions also provide
+language conditioning for video and action prediction.
+Table 1 counts each episode once, even when it
+provides multiple types of supervision.
+8
+
+
+Table 1.
+Physical interaction data and derived annotations for HWM-0. The corpus supports vision-
+language fine-tuning, video pretraining, and joint video-action training.
+Interaction Data
+Semantic Supervision
+Data Source
+Hours
+Episodes (k)
+Tasks
+QA Records (M)
+Subtask Spans (M)
+Human
+98,904.64
+4,732.9
+15,034
+69.69
+24.98
+Real Robot
+7,029.42
+578.3
+614
+34.68
+1.46
+Simulation
+2,221.34
+371.9
+658
+15.45
+0.40
+Total
+108,155.40
+5,683.1
+16,306
+119.83
+26.84
+3.2
+Data Processing and Annotation
+To support unified learning from heterogeneous world experience, we extract manipulation clips from ego-
+centric human videos and real-robot demonstrations, validate available motion trajectories, and derive time-
+aligned vision-language supervision. Figure 3 illustrates the semantic annotation and validation pipeline.
+Human Egocentric &
+Robotic Video Data
+Raw Video Clips
+Data Quality Screening
+• Motion
+• Hand Visibility
+• Action Traj. Consistency
+Video Chunking
+• Fixed-interval
+• Motion-guided
+Ready for 
+Downstream Use
+Spatiotemporal Sampling
+Prompt Engineering
+Concat
+Frames
+• Global Task
+• Atomic action definition 
+• Gripper opening state
+VLM Annotation Engine
+Global Scene
+Caption
+Subtask
+Segmentation
+Subtask
+Caption
+0.5s
+1.5s
+3.5s
+10.0s
+High-Quality
+Egocentric/
+Robotic VQA 
+Dataset
+Structured JSON
+• Video ID
+• Timestamps
+• Captions
+• Subtasks
+Input Assembly
+Image/Text Prompt
+Parallel Inference
+GPT-6/Gemini/Qwen
+Temporal & Schema
+Timecode & schema
+Subtask1
+Subtask3
+SCORE
+Multi-dimension quality
+FEEDBACK
+Re-annotation and 
+prompt refinement
+Annotation & Execution
+Data Filtering
+Output
+Quality Assurance
+Rule Checker with Stronger VLM 
+Subtask Boundary
+Spatial & Temporal Consistency
+Object Attribution
+Validation
+Gate
+FAIL
+PASS
+Targeted
+Correction
+NO
+YES
+Verified 
+Annotation
+Subtask2
+Subtask4
+Pick up the clear 
+ashtray from the table
+with both hands.
+Transfer the ashtray
+toward the floor bin
+with both hands.
+Pour the ashtray residue into the
+bin with right hand while keeping
+the lid open with left hand.
+Place the ashtray upright on
+the table over the dark blue
+marker with both hands.
+Figure 3: Structured vision-language annotation from manipulation videos. Sampled frames from
+an egocentric episode are used to generate scene descriptions and temporally aligned subtask annotations.
+Every candidate annotation undergoes structural validation, and a separate VLM audits a stratified subset
+for semantic errors. Confirmed errors guide correction or re-annotation, and recurring errors inform prompt
+refinement. For downstream training, JSON exports link annotations to source video IDs and timestamps.
+3.2.1
+Physical Data Processing
+Interaction Screening and Segmentation.
+We synchronize available sensor streams and use motion and
+hand visibility to extract manipulation intervals from long egocentric videos, excluding idle or low-visibility
+segments. We reject robot clips with corrupted streams, static trajectories, or failed executions.
+Action Trajectory Processing.
+For wearable recordings with 3D hand tracking and camera calibration, we
+assess spatial consistency by comparing projected hand joints with 2D hand detections.
+We also check
+wrist and head trajectories for temporal discontinuities. Where available, validated human motion estimates
+provide shared task-space supervision for world-action training (Section 2.4).
+9
+
+
+3.2.2
+Embodied Vision-Language Annotation
+Spatiotemporal and Multi-View Inputs.
+We present sampled frames in chronological grids to a vision-
+language model (VLM), together with the task context and atomic action definitions. Each frame retains
+its source index and timestamp, enabling temporal alignment with the source video. For robot data with
+gripper states and wrist cameras, gripper-opening signals guide denser sampling around grasp or release
+events, and wrist views provide closer visual evidence of contact. However, gripper signals alone are not
+used to confirm contact.
+Hierarchical Semantic Annotation.
+The VLM generates episode-level scene descriptions and an object cat-
+alog, maintaining consistent object identities across views and subtasks.
+It partitions each episode into
+contiguous, non-overlapping subtasks based on changes in the main operation or transitions to idle states.
+For example, picking up an ashtray and transferring it toward a bin constitute distinct subtasks despite a
+continuous grasp (Figure 3). Each subtask records an action instruction, the participating objects and hand
+roles, and observed object state changes.
+Keyframe-Level Visual Grounding.
+We select up to two keyframes per subtask. The first shows a stable
+grasp, and an optional second captures a subsequent change in object pose or state before release. Subtasks
+without a clear grasp retain their temporal annotations without keyframes. For each keyframe, we retrieve
+the native-resolution image, describe visible hand–object interactions, and ground objects in the primary
+view using points and bounding boxes.
+Training Supervision Construction.
+The resulting annotations supervise the embodied vision-language tasks
+defined in Section 2.2. Episode and keyframe descriptions support object and scene recognition. Frame-
+aligned subtask instructions and segment-level descriptions provide targets for subtask and process predic-
+tion, respectively. Finally, keyframe object annotations supervise spatial localization.
+3.2.3
+Quality Assurance
+Structural Validation.
+We check every candidate annotation for temporal coverage, non-overlapping inter-
+vals, valid timestamps, and consistency with the object catalog and controlled vocabularies. Candidates that
+violate these constraints are retried or excluded.
+Semantic Verification.
+A separate VLM audits a stratified subset across embodiments, tasks, and lan-
+guages. It checks action labels, object assignments, spatial relations, and missed operations against the
+visual evidence. We fix or re-annotate samples with confirmed errors, and refine the annotation prompts
+when errors recur. Finally, we export structured JSON files linking source video IDs and timestamps to
+episode descriptions, subtask annotations, and keyframe labels for downstream training.
+3.3
+Training Recipe
+HWM-0 is trained in three stages. Stage 1 adapts a VLM to embodied tasks. Stage 2 pretrains a video
+branch on interaction videos. Stage 3 initializes the video branch from the Stage 2 video checkpoint and
+trains it jointly with the action branch. Both branches are conditioned on semantic representations from the
+adapted VLM.
+Stage 1. Embodied vision-language SFT.
+The understanding branch builds upon Qwen3.5 [23], initialized
+with the embodied-pretrained weights of RynnBrain 1.1 [24]. It is then fine-tuned on vision-language ex-
+amples from four sources: general scene data, egocentric human videos, real-robot demonstrations, and
+10
+
+
+simulated interactions. Each example pairs a visual observation and a task-specific prompt with an anno-
+tated response. The tasks cover object and scene recognition, spatial localization, subtask prediction, and
+process prediction. We train the model to generate the annotated response using token-level cross-entropy
+loss (Section 2.2). The hidden states of this fine-tuned VLM condition the video branch during Stage 2 video
+pretraining and both the video and action branches in Stage 3.
+Stage 2. Embodied video pretraining.
+The video branch is pretrained on approximately 100,000 hours
+of physical-interaction videos.
+The data comes from three sources: egocentric human videos, real-robot
+demonstrations, and simulated interactions. For each clip, the model takes the visual context and available
+text annotations as input. Future frames serve as visual targets, and the video branch predicts the flow
+velocity of noisy future video latents.
+The flow-matching loss (Eq. 2) is computed only at valid future
+positions. The resulting checkpoint initializes the video branch in Stage 3. Joint training therefore starts
+from a model that already predicts how a scene evolves under an instruction.
+Stage 3. Unified world-action mid-training.
+In Stage 3, we use semantic representations from the Stage 1
+VLM to condition both the video and action branches. We jointly optimize these two branches using the
+masked flow-matching objective in Section 2.4. The training mixture includes egocentric human videos, real-
+robot demonstrations, and simulated interactions, along with training splits from selected robot benchmarks.
+Future frames provide visual targets.
+Validated human motion estimates and robot trajectories provide
+shared action targets. Masks exclude missing targets, inactive control dimensions, and temporal padding.
+Table 1 reports unique dataset sizes rather than sampling weights or multi-epoch token counts. Appendix D
+gives the training schedule and describes how we align video, action, and text within each window.
+3.4
+Downstream Adaptation and Composition
+Unified world-action mid-training equips HWM-0 with general manipulation capabilities in a shared task
+space. To support robots whose control requirements go beyond end-effector motion, such as dexterous hands
+and mobile manipulators, we adapt HWM-0 to their native control spaces. For complex, long-horizon tasks
+that require reasoning and planning beyond physical execution, we use HWM-0 as a generalist manipulation
+policy and compose its learned skills through VLM-based planning.
+Cross-Embodiment adaptation.
+We fine-tune HWM-0 from the Stage 3 mid-training checkpoint on target-
+domain robot demonstrations to improve downstream execution. For robots that can be controlled through
+EEF poses and gripper openings, we retain the shared action representation used during mid-training. For
+robots that require embodiment-specific control signals, such as arm joint targets, finger articulation, or
+mobile-base motion, we use embodiment-specific input projections and output heads (Section 2.4). During
+fine-tuning, we retain shared action supervision alongside native action supervision where applicable, allowing
+the model to build on shared motion knowledge while learning embodiment-specific controls. Detailed control
+interfaces and post-training configurations are provided in Appendix E.
+Task composition.
+HWM-0 can directly execute a given task or subtask instruction without explicit subtask
+planning. For tasks that require selecting and coordinating multiple subtasks, a high-level goal alone may not
+suﬀiciently specify the interaction to perform at the current stage. HWM-0’s instruction-following capabilities
+provide a natural-language interface through which a planner can guide physical execution (Section 4.3.3).
+We explore two approaches to integrating planning with execution.
+In HWM-E2E (Figure 4, left), we jointly train the embodied VLM from Stage 1 as an internal VLM planner
+with HWM-0. Given a task procedure and the current observation, the planner identifies the subtask to
+execute. Both the subtask instruction and the VLM’s semantic representations condition world and action
+prediction, integrating task progress understanding with physical execution.
+11
+
+
+General-purpose VLM Agent
+Code
+Generation
+Tool
+Invocation
+Monitor
+& Replan
+HWM-0
+SFT on Primitive Skills
+HWM-Agent
+Skill Invocation
+Observation
+Instruction
+Tools
+& Memory
+Agent System
+VLM Planner
+Task 
+Progress
+Subtask 
+Reasoning
+Execution 
+Context
+HWM-0
+World-Action Modeling
+HWM-E2E
+Semantic Condition
+Observation
+Instruction
+Task SOP
+Joint Co-training
+Figure 4: Task composition with HWM-0. HWM-E2E (left) integrates a jointly trained internal VLM
+planner that selects subtasks given a task procedure and conditions world and action prediction on subtask
+instructions and the VLM’s semantic representations. HWM-Agent (right) composes HWM-0 with an ex-
+ternal agent for task reasoning, subtask planning, execution monitoring, and replanning.
+In HWM-Agent (right), we compose HWM-0 with an external agent to address tasks that require more flexible
+reasoning and planning. The agent decomposes the task goal into natural-language subtask instructions,
+monitors execution through visual feedback, and revises its plan when necessary. This approach extends
+HWM-0’s task-level capabilities without requiring task-specific updates to the underlying policy, at the cost
+of additional inference (Section 4.4.3).
+4
+Evaluation
+We evaluate HWM-0 along four dimensions: generalist robot capabilities, learning from world experience,
+instruction following, and real-world execution. Together, these evaluations examine whether unified world
+modeling enables scalable generalist robot learning.
+4.1
+Robot Capabilities
+We evaluate the breadth of HWM-0’s robot capabilities through a suite of benchmarks spanning four com-
+plementary dimensions. Figure 5 summarizes aggregate success rates across eight simulation benchmarks
+covering general manipulation, generalization across environments, robustness under perturbations, and
+dexterous manipulation (Sections 4.1.1–4.1.4).
+4.1.1
+General Manipulation Performance
+We evaluate whether HWM-0 can execute a broad range of manipulation tasks that demand precise control,
+memory, and sustained interaction. We use RoboDojo for a capability-level assessment and Mind2Act World
+to examine reasoning, physical execution, and their composition.
+RoboDojo.
+RoboDojo groups 42 manipulation tasks into five categories: Generalization, Precision, Long-
+horizon, Memory, and Open [25, 26]. Averaged over three seeds, HWM-0 achieves the highest overall progress
+score (48.20 PS) and terminal success rate (40.89% SR) in Table 2, leading both metrics in Long-horizon,
+Memory, and Open. The largest advantage in success rate is observed on Memory tasks, where HWM-
+0 achieves 66.78%, 9.89 percentage points above the next-best policy. On Generalization and Precision,
+however, HWM-0 still trails the leading policies.
+12
+
+
+(a) General manipulation
+RoboDojo Sim
+42 tasks probing five capabilities
+0
+25
+50
+π0.5
+6.93
+WALL-OSS-1.0-lite
+34.97
+GigaBrain-0.8
+38.09
+Era0
+38.58
+HWM-0
+40.89
+Mind2Act World
+Clean and Random, pooled SR
+0
+10
+20
+OpenWAM
+6.22
+π0.5
+6.38
+KinRT
+6.98
+InternW0-∆
+8.67
+HWM-0
+17.26
+(b) Generalization
+RoboLab-120
+Overall SR across 120 tasks
+20
+40
+60
+π0.5
+28.0
+Cosmos3-Nano
+36.8
+Praxis-1
+46.2
+BiMind v0.5
+49.2
+HWM-0
+52.0
+RoboCasa365
+Overall SR across 50 kitchen tasks
+0
+40
+80
+π0.5
+16.9
+Qwen-RobotManip
+35.9
+WorldDreamer v5
+57.5
+Motubrain 2.0
+62.1
+HWM-0
+64.1
+(c) Robustness
+RoboTwin 2.0
+Clean and randomized scenes
+50
+75
+100
+π0.5
+58.33
+Motubrain 2.0
+87.29
+CloudRobo-WM
+88.98
+Noe-0-Preview
+90.87
+HWM-0
+91.35
+LIBERO-Plus
+Mean over seven perturbation categories
+75
+87.5
+100
+π0.5
+85.2
+InternW0-∆
+93.2
+PICA-WAM
+93.7
+Motubrain 2.0
+95.4
+HWM-0
+94.5
+(d) Dexterous manipulation
+DexJoCo-10
+Single-arm and bimanual tasks
+30
+55
+80
+π0.5
+38.5
+GR00T N1.6
+57.3
+ME-Dex-1.0*
+67.0
+PointWAM
+69.0
+HWM-0
+77.5
+HandsOn
+50 tasks, including contact-rich skills
+0
+25
+50
+DM0.5
+21.4
+π0.5
+24.9
+FastWAM
+26.4
+OpenWAM
+29.1
+HWM-0
+43.0
+Figure 5: Robot manipulation across eight simulation benchmarks. Bars show aggregate success
+rate (SR, %); each panel has its own scale. LIBERO-Plus uses the mean over seven perturbation categories,
+and Mind2Act pools Clean and Random trials. Sections 4.1.1–4.1.4 describe the benchmarks and metrics.
+Mind2Act World.
+Mind2Act World organizes 30 manipulation tasks into three views: Mind tests reasoning
+from past observations, Act tests precise and timely physical execution, and Mind2Act tests their composition
+within a task [27]. This separation helps assess whether a policy can combine cognitive and motor capabilities
+as well as perform each in isolation. Across the Clean and Random settings, HWM-0 achieves an overall score
+of 17.92 and SR of 17.26%, compared with 8.68 and 8.67% for the strongest reference policy, InternW0-∆
+(Table 3). HWM-0 leads both score and SR in all three views, with SRs of 12.93%, 29.10%, and 9.73% on
+Mind, Act, and Mind2Act, respectively. Gains span all three groups, though the low Mind2Act SR leaves
+substantial room to improve combined reasoning and physical execution.
+4.1.2
+Generalization across Environments and Tasks
+We evaluate how well HWM-0 transfers its manipulation skills across environments and tasks.
+We use
+RoboLab-120 to assess performance across diverse objects and scene layouts, and RoboCasa365 to test how
+HWM-0 combines skills into new routines in familiar kitchen scenes.
+RoboLab-120.
+RoboLab-120 evaluates language-conditioned manipulation across 120 simulated tasks that
+require policies to identify target objects, resolve relationships among them, and execute the specified ac-
+tions [28, 29]. We use the same DROID-post-trained checkpoint as in the InstructMove policy comparison
+and real-world DROID evaluation (Sections 4.3.3 and 4.4.1). Under the default instructions, HWM-0 achieves
+52.0% overall SR and a completion score of 66.7, the highest reported values for both metrics in Table 4.
+Its largest margin is on simple tasks, which account for 64 of the 120 tasks: HWM-0 achieves 59.2% SR,
+compared with 51.6% for the next-best policy, BiMind v0.5. HWM-0 also leads on complex tasks with 42.9%
+SR, ahead of Praxis-1 [32] at 40.0%. On moderate tasks, however, HWM-0 achieves 44.1% SR, below the
+52.6% reported by BiMind v0.5.
+13
+
+
+Table 2.
+RoboDojo. Policy-track progress score (PS) and terminal success rate (SR, %). The overall average
+weights the five categories equally. HWM-0 uses HWM-E2E (Section E.3.1).
+Generalization
+Precision
+Long-horizon
+Memory
+Open
+Average
+Policy
+PS
+SR
+PS
+SR
+PS
+SR
+PS
+SR
+PS
+SR
+PS
+SR
+GR00T 1.7
+2.16
+1.22
+2.54
+0.67
+8.30
+3.58
+1.06
+0.89
+0.18
+0.17
+2.85
+1.31
+MolmoAct2
+8.53
+4.67
+10.92
+4.50
+15.20
+7.00
+5.53
+4.56
+4.75
+4.42
+8.99
+5.03
+π0.5
+13.38
+8.17
+12.40
+5.50
+23.54
+14.67
+5.89
+4.67
+1.98
+1.67
+11.44
+6.93
+OpenWAM-α
+20.71
+14.84
+18.45
+9.25
+34.93
+25.33
+10.41
+9.11
+1.41
+1.08
+17.18
+11.92
+VPP2-Preview
+31.34
+24.62
+33.75
+25.58
+35.31
+22.17
+50.78
+50.33
+5.83
+5.42
+31.40
+25.62
+SANA-Robot
+26.61
+21.12
+38.33
+28.67
+48.68
+28.75
+52.73
+52.33
+5.21
+4.58
+34.31
+27.09
+Rex-M1 Preview
+34.05
+26.06
+32.82
+23.83
+46.89
+33.00
+48.53
+48.22
+6.67
+6.08
+33.79
+27.44
+Simate-beta
+35.09
+27.95
+34.35
+26.92
+57.84
+43.42
+33.33
+33.00
+9.12
+8.50
+33.95
+27.96
+Bagel-Robotics-1
+35.52
+28.56
+42.65
+35.42
+53.94
+35.33
+57.21
+56.89
+3.93
+3.33
+38.65
+31.91
+VPP2
+36.39
+29.50
+43.03
+35.17
+56.28
+37.00
+56.01
+55.56
+4.61
+4.08
+39.26
+32.26
+Era0-Preview
+42.55
+36.05
+38.23
+31.83
+48.98
+38.42
+55.17
+53.89
+8.21
+7.42
+38.63
+33.52
+Motubrain 2.0
+46.62
+39.17
+44.90
+35.83
+55.06
+35.75
+53.23
+52.89
+6.61
+5.92
+41.28
+33.91
+WALL-OSS-1.0-lite
+46.66
+37.94
+38.16
+29.08
+49.94
+32.25
+57.42
+56.00
+20.76
+19.58
+42.59
+34.97
+GigaBrain-0.8-WAM-Preview
+53.51 46.28
+42.82
+33.25
+52.04
+39.42
+48.62
+48.44
+23.25
+23.08
+44.05
+38.09
+Era0
+47.87
+41.67
+43.26
+36.08
+50.16
+39.67
+57.70
+56.33
+20.03
+19.17
+43.80
+38.58
+HWM-0
+42.65
+34.83
+41.29
+33.58
+60.40 44.67 67.08 66.78 29.56 24.58 48.20 40.89
+Table 3.
+Mind2Act World. We report scores on a 0–100 scale and success rates (SR, %) for Mind, Act, and
+Mind2Act across 9,000 episodes per policy, split equally between Clean and Random [27]. The overall score weights
+these categories by 0.25, 0.25, and 0.50, respectively. Overall SR pools all episodes.
+Mind
+Act
+Mind2Act
+Overall
+Policy
+Score
+SR
+Score
+SR
+Score
+SR
+Score
+SR
+FastWAM
+1.21
+0.90
+9.34
+7.40
+0.86
+0.53
+3.07
+2.94
+G0.5
+2.80
+1.93
+15.97
+13.43
+3.05
+2.30
+6.22
+5.89
+OpenWAM
+3.24
+2.70
+16.87
+14.30
+2.45
+1.67
+6.25
+6.22
+π0.5
+4.46
+3.50
+15.88
+12.00
+5.08
+3.63
+7.63
+6.38
+Liber-0 Lite
+2.67
+1.83
+19.75
+17.80
+1.78
+1.17
+6.50
+6.93
+X-VLA
+1.41
+1.03
+21.89
+19.63
+0.70
+0.20
+6.17
+6.96
+KinRT
+5.65
+4.40
+17.39
+13.60
+4.31
+2.93
+7.92
+6.98
+InternW0-∆
+6.12
+5.37
+20.33
+17.60
+4.13
+3.03
+8.68
+8.67
+HWM-0
+15.52
+12.93
+33.22
+29.10
+11.46
+9.73
+17.92
+17.26
+Table 4.
+RoboLab-120.
+We evaluate 120 manipulation
+tasks under default instructions, with ten trials per task [28,
+29]. We report success rates (SR, %) by diﬀiculty and overall.
+Mod. denotes moderate diﬀiculty, and Compl. denotes the
+completion score, which credits partial task progress.
+Table 5.
+RoboCasa365.
+We report success
+rates (SR, %) across 50 tasks following the source
+protocols [4, 30, 31].
+Atomic denotes seen atomic
+tasks, while Comp.-S/U denote seen/unseen compos-
+ite tasks. Total gives the reported overall SR.
+Policy
+Simple Mod. Complex Overall Compl.
+GR00T N1.6
+8.8
+7.9
+0.0
+7.2
+17.1
+Cosmos3-Edge
+25.6
+23.3
+11.8
+22.9
+–
+DreamZero
+26.1
+30.0
+14.1
+25.7
+39.8
+π0.5
+29.7
+31.5
+13.5
+28.0
+43.4
+Cosmos3-Nano
+40.6
+35.4
+25.3
+36.8
+51.9
+OASIS WAM
+41.4
+37.9
+32.4
+39.0
+53.7
+Atomic-WAM
+44.4
+40.5
+19.4
+39.6
+55.5
+HiDream-O1-Embodied
+43.1
+37.7
+32.9
+39.9
+50.5
+FLUX 3 Action
+49.1
+39.2
+28.2
+42.9
+–
+Praxis-1
+46.9
+47.9
+40.0
+46.2
+–
+BiMind v0.5
+51.6
+52.6
+32.4
+49.2
+–
+HWM-0
+59.2
+44.1
+42.9
+52.0
+66.7
+Policy
+Atomic Comp.-S Comp.-U Total
+π0.5
+39.6
+7.1
+1.2
+16.9
+GR00T N1.6
+51.1
+9.4
+1.7
+21.9
+Qwen-RobotManip
+68.6
+20.1
+14.9
+35.9
+LoopWAM
+78.0
+48.3
+15.4
+48.5
+Meituan-Robotics-0
+77.6
+56.9
+26.9
+54.8
+Xiaomi-Robotics-1
+80.2
+57.1
+32.1
+57.4
+WorldDreamer v5
+82.0
+56.0
+31.3
+57.5
+Innata-0-WAM
+87.0
+62.9
+29.8
+61.0
+Axiom-0
+86.5
+59.4
+35.8
+61.6
+minionx
+79.6
+60.0
+42.9
+61.6
+Motubrain 2.0
+83.5
+64.8
+35.2
+62.1
+HWM-0
+84.9
+59.6
+45.1
+64.1
+14
+
+
+RoboCasa365.
+RoboCasa365 evaluates 18 seen atomic tasks, 16 seen composite tasks, and 16 unseen
+composite tasks in its pretraining kitchens [30, 31]. Across all 50 tasks, HWM-0 achieves the highest overall
+SR in Table 5: 64.1%, compared with 62.1% for Motubrain 2.0. Its largest lead is on unseen composite
+tasks, where it reaches 45.1% SR, 2.2 percentage points above the next-best policy, minionx (42.9%). Task
+understanding offers a plausible explanation for this advantage.
+In HWM-0, the understanding branch
+learns to identify the target object and the current subtask from the instruction and the observed scene
+(Section 2.2). The action branch attends to these features when predicting the next movement, which may
+help it apply the appropriate skill at each stage of a new routine.
+4.1.3
+Robustness under Perturbations
+We evaluate whether HWM-0 maintains reliable task execution when visual observations, object configu-
+rations, and task instructions vary. We use RoboTwin 2.0, LIBERO-Plus, and LIBERO-Pro to examine
+robustness across randomized scenes and controlled perturbations.
+RoboTwin 2.0.
+RoboTwin 2.0 evaluates the same 50 bimanual manipulation tasks under clean and ran-
+domized scene conditions [33, 34]. The randomized split varies lighting, backgrounds, tabletop clutter, and
+camera viewpoints while preserving the task goals. We evaluate a single checkpoint trained on clean demon-
+strations on both splits to assess robustness to these changes. On the clean split, HWM-0 achieves 93.08%
+SR, ranking third behind CloudRobo-WM (95.28%) and Noe-0-Preview (94.30%). On the randomized split,
+HWM-0 ranks first at 89.62% SR, exceeding the next-best policy, Noe-0-Preview, by 2.18 percentage points.
+Averaged across the two splits, HWM-0 achieves 91.35% SR, the highest mean in Table 6, followed by
+Noe-0-Preview at 90.87%.
+LIBERO-Plus.
+The benchmark tests robustness by varying the camera viewpoint, initial robot pose, in-
+struction wording, lighting, background texture, sensor noise, and object layout [37]. Using the same Stage 3
+mid-training checkpoint as in Section 4.2.1, without benchmark-specific post-training, HWM-0 achieves an
+out-of-the-box mean success rate of 94.5% with equal weighting of the seven categories, ranking second to
+Motubrain 2.0 (95.4%) in Table 8. HWM-0 leads when the initial robot pose changes (97.2%) and when the
+object layout changes (91.3%); Motubrain 2.0 ranks second in both settings, at 94.2% and 90.2%, respec-
+tively [38]. These perturbations preserve the task goal but change where the robot starts or which objects
+it encounters. In HWM-0, the understanding branch learns to locate the instructed target in the observed
+scene (Section 2.2). Access to these spatial features may help the action branch adjust the movement to
+reach the intended object from a different starting pose or in a different layout.
+LIBERO-Pro.
+LIBERO-Pro probes whether policies trained on LIBERO [35] adapt to changes in object
+appearance, initial object positions, instruction wording, and task goals [36].
+Using the same Stage 3
+mid-training checkpoint as in Section 4.2.1, without benchmark-specific post-training, HWM-0 achieves an
+out-of-the-box mean SR of 66.56% across the Object, Position, Semantic, and Task settings (Table 7), 2.58
+percentage points above the strongest compared policy, Continuous Reasoning (63.98%).
+4.1.4
+Dexterous Manipulation Performance
+We evaluate whether HWM-0 can perform manipulation that requires precise finger control, coordinated
+hand movements, and sustained contact with objects. We use Bench2Dex, DexJoCo, and HandsOn to assess
+dexterous skills across single-arm and bimanual tasks.
+Bench2Dex.
+Bench2Dex evaluates bimanual dexterous manipulation across 26 task–embodiment settings
+and four scene-variation channels [39]. Equivariance perturbations change task geometry, while invariance
+perturbations change visual context, allowing the benchmark to assess both geometric adaptation and ro-
+bustness to visual variation. We compare vision-only, multi-task policies in Table 9. HWM-0 achieves the
+15
+
+
+Table 6. RoboTwin 2.0. We report success
+rates (%) on Clean and Random after training
+on clean demonstrations [33, 34].
+Table 7. LIBERO-Pro. We report zero-shot success rates (%)
+for policies trained on LIBERO [35]. Avg. weights the four pertur-
+bations equally: object appearance, position, instruction wording,
+and task goals [36]. HWM-0 uses the shared Stage 3 release check-
+point out of the box (OOB); its per-perturbation scores are not
+reported here.
+Policy
+Clean Random
+All
+StarVLA
+46.52
+3.16
+24.84
+FastWAM
+77.76
+1.92
+39.84
+X-VLA
+67.96
+20.95
+44.46
+Spatial Forcing
+77.18
+26.74
+51.96
+π0.5
+70.66
+46.00
+58.33
+GigaBrain-0.7
+66.80
+67.92
+67.36
+UniWAM
+75.12
+67.56
+71.34
+EWAM
+82.16
+72.08
+77.12
+ME-Dex-1.0
+89.58
+68.12
+78.85
+MWA-Phoenix
+86.54
+72.42
+79.48
+PICA-WAM
+90.68
+74.70
+82.69
+GO-3 Nano Preview
+88.54
+81.48
+85.01
+Motubrain 2.0
+91.42
+83.16
+87.29
+CloudRobo-WM
+95.28
+82.68
+88.98
+HumanWAM-Goal
+92.66
+86.50
+89.58
+Noe-0-Preview
+94.30
+87.44
+90.87
+HWM-0
+93.08
+89.62
+91.35
+Policy
+Object Position Semantic
+Task
+Avg.
+OpenVLA-OFT
+27.63
+5.75
+59.00
+0.63
+23.25
+NORA
+70.50
+0.00
+86.25
+0.00
+39.19
+MolmoAct
+76.00
+1.50
+85.75
+1.50
+41.19
+π0
+90.50
+0.00
+90.50
+0.00
+45.25
+X-VLA
+79.00
+0.75
+96.75
+6.75
+45.81
+VLA-Adapter
+73.75
+0.00
+90.75
+19.75
+46.06
+OpenVLA
+93.00
+0.00
+97.25
+0.00
+47.56
+PatchWAM
+80.80
+8.80
+96.80
+5.00
+47.85
+SimVLA
+81.50
+8.30
+98.80
+6.00
+48.65
+Flex-π
+87.25
+11.75
+98.25
+5.00
+50.56
+HABILIS Brain 0
+71.85
+18.05
+93.00
+21.45
+51.09
+π0.5
+96.00
+20.75
+95.75
+0.75
+53.31
+Quantile Head
+85.80
+31.30
+97.80
+26.00
+60.23
+GAM
+75.75
+32.75
+95.00
+40.50
+61.00
+QuoVLA
+88.25
+36.00
+99.50
+25.50
+62.31
+Continuous Reasoning
+84.60
+39.30
+94.90
+37.10
+63.98
+HWM-0 (OOB)
+–
+–
+–
+–
+66.56
+Table 8. LIBERO-Plus. We report success rates (%) across seven perturbation categories. HWM-0 is evaluated
+out of the box using the Stage 3 mid-training checkpoint, without benchmark-specific post-training. Mean weights
+the categories equally and determines the row order. Reported gives the original source aggregate, which may use
+different trial weights and is excluded from ranking. OpenVLA-OFT+ was fine-tuned on LIBERO-Plus data.
+Policy
+Camera
+Robot
+Language
+Light
+Background
+Noise
+Layout
+Reported
+Mean
+OpenVLA
+0.8
+3.5
+23.0
+8.1
+34.8
+15.2
+28.5
+15.6
+16.3
+WorldVLA
+0.1
+27.9
+41.6
+43.7
+17.1
+10.9
+38.0
+25.0
+25.6
+FastWAM
+16.4
+44.5
+68.9
+78.2
+53.7
+37.7
+60.7
+51.4
+51.4
+π0
+13.8
+6.0
+58.8
+85.0
+81.4
+79.0
+68.9
+53.6
+56.1
+π0-FAST
+65.1
+21.6
+61.0
+73.2
+73.2
+74.4
+68.8
+61.6
+62.5
+MolmoAct2
+39.4
+50.7
+75.7
+84.9
+89.8
+49.0
+55.9
+63.6
+63.6
+RIPT-VLA
+55.2
+31.2
+77.6
+88.4
+91.6
+73.5
+74.2
+68.4
+70.2
+OpenWAM-α
+33.8
+76.1
+88.0
+97.0
+87.1
+39.8
+77.5
+69.2
+71.3
+OpenVLA-OFT
+56.4
+31.9
+79.5
+88.7
+93.3
+75.8
+74.2
+69.6
+71.4
+X-VLA
+23.4
+89.7
+75.7
+88.2
+96.0
+62.7
+71.8
+71.4
+72.5
+StarVLA
+52.5
+49.8
+88.5
+95.7
+95.7
+73.0
+76.9
+74.1
+76.0
+GR00T 1.7
+65.2
+45.8
+83.9
+95.5
+94.3
+83.1
+71.8
+77.1
+77.1
+GR00T N1.6
+92.6
+33.5
+80.1
+93.6
+95.4
+93.6
+75.0
+79.4
+80.5
+OpenVLA-OFT+
+92.8
+30.3
+85.8
+94.9
+93.9
+89.3
+77.6
+79.6
+80.7
+Spatial Forcing
+95.2
+47.9
+73.5
+91.2
+95.6
+92.2
+74.8
+80.5
+81.5
+Abot-M0
+60.4
+67.9
+86.4
+96.2
+91.6
+86.4
+82.6
+80.5
+81.6
+Cosmos-Policy
+75.8
+63.3
+81.7
+96.5
+88.9
+92.7
+82.2
+82.2
+83.0
+Being-H0.7
+82.0
+59.0
+82.8
+97.8
+90.0
+93.5
+88.5
+84.8
+84.8
+π0.5
+78.4
+73.6
+80.8
+96.2
+94.1
+89.0
+84.5
+84.4
+85.2
+Qwen-RobotManip
+89.9
+83.9
+86.5
+98.6
+99.9
+97.9
+87.5
+91.4
+92.0
+UniWAM
+92.0
+89.5
+92.2
+97.9
+97.6
+94.3
+84.6
+92.6
+92.6
+InternW0-∆
+90.6
+91.1
+92.9
+95.8
+99.4
+94.0
+88.4
+92.8
+93.2
+PICA-WAM
+86.7
+91.7
+95.3
+98.0
+99.3
+96.6
+88.4
+93.3
+93.7
+Motubrain 2.0
+94.5
+94.2
+93.4
+99.8
+98.3
+97.3
+90.2
+95.1
+95.4
+HWM-0
+88.9
+97.2
+92.1
+99.0
+98.4
+94.9
+91.3
+94.2
+94.5
+16
+
+
+Table 9. Bench2Dex. We compare vision-only, multi-task policies on 26 bimanual task–embodiment settings [39,
+40]. None, Equi., Inv., and Full denote no perturbation, equivariance, invariance, and combined perturbations. SR
+is stable success rate, and LSCR is latched stage completion rate, both in percent. Eff. denotes success-conditioned
+eﬀiciency, and Score equals 0.45 SR + 0.45 LSCR + 10 Eff..
+SR by channel (%)
+Overall
+Policy
+None
+Equi.
+Inv.
+Full
+SR
+LSCR
+Eff.
+Score
+Phoenix-MWA
+54.2
+38.5
+44.1
+45.6
+45.6
+65.6
+0.903
+59.07
+GigaWorld-Policy-0.6
+55.4
+48.2
+51.4
+50.5
+51.4
+70.9
+0.962
+64.64
+WorldScape Policy 2.5-Preview
+63.0
+46.8
+48.0
+49.5
+51.8
+74.0
+0.978
+66.39
+HWM-0
+56.5
+59.8
+57.9
+55.5
+57.4
+69.1
+1.021
+67.16
+Table 10. DexJoCo. We report multi-task success rates (SR, %) under randomized object placement. Mean SR
+averages all eleven tasks (w/ iPad) or the ten excluding iPad (w/o iPad). An asterisk marks tactile input, and dashes
+indicate unreported results. Bold and underlining mark the highest and second-highest distinct scores across policies.
+Single-arm
+Bimanual
+Mean SR
+Policy
+Hammer Mouse Bucket Tongs Glasses Water iPad Hanoi Assembly Microwave Photo w/ iPad w/o iPad
+DP-T
+58.7
+38.7
+55.3
+6.0
+11.3
+60.0
+0.0
+8.0
+1.3
+42.7
+28.0
+28.2
+31.0
+PointACT
+16.0
+37.3
+74.7
+26.7
+20.7
+83.3
+–
+10.0
+2.0
+54.0
+12.0
+–
+33.7
+π0.5
+74.7
+48.0
+60.7
+44.0
+28.0
+79.3
+0.0
+4.7
+4.0
+34.7
+7.3
+35.0
+38.5
+FastWAM
+43.3
+77.3
+81.3
+47.3
+62.7
+42.7
+–
+42.0
+2.7
+88.7
+40.7
+–
+52.9
+GR00T N1.6
+82.0
+67.3
+88.7
+28.0
+52.0
+82.7
+–
+34.0
+6.0
+78.7
+53.3
+–
+57.3
+DECO
+68.0
+90.0
+80.0
+46.0
+50.0
+88.0
+40.0
+18.0
+0.0
+64.0
+76.0
+56.4
+58.0
+DECO.p*
+76.0
+80.0
+84.0
+60.0
+62.0
+76.0
+32.0
+24.0
+6.0
+68.0
+68.0
+57.8
+60.4
+ME-Dex-1.0*
+86.0
+76.0
+92.0
+92.0
+56.0
+72.0
+48.0
+32.0
+28.0
+88.0
+48.0
+65.3
+67.0
+PointWAM
+85.3
+97.3
+98.0
+52.0
+74.0
+86.7
+–
+50.0
+9.3
+84.0
+53.3
+–
+69.0
+HWM-0
+92.7
+77.3
+95.3
+83.3
+75.3
+92.0
+84.0 69.3
+16.7
+85.3
+87.3
+78.1
+77.5
+highest overall SR and composite score among the compared policies, at 57.4% and 67.16, respectively, with
+a success-conditioned eﬀiciency of 1.021. Its SR exceeds WorldScape Policy 2.5-Preview by 5.6 percentage
+points. HWM-0 also leads the Equi., Inv., and Full channels, reaching 55.5% SR under combined pertur-
+bations compared with the next-best 50.5%. Its latched stage completion rate of 69.1% trails WorldScape’s
+74.0%, leaving room to improve intermediate progress despite the higher final SR.
+DexJoCo.
+DexJoCo evaluates functional dexterous manipulation through eleven tasks covering tool use,
+articulated-object interaction, and bimanual coordination [42]. Six tasks use a single arm and five require
+both hands, testing whether a policy can coordinate finger motions with arm movements to complete ev-
+eryday objectives. Under randomized object placement, HWM-0 achieves 78.1% mean SR across all eleven
+tasks and 77.5% on the ten-task subset excluding iPad (Table 10). On the ten-task comparison, it exceeds
+PointWAM [43] by 8.5 percentage points. Across all compared policies, HWM-0 leads on six of the eleven
+tasks. Its largest margins are on iPad and Hanoi, reaching 84.0% and 69.3% SR compared with the next-best
+values of 48.0% and 50.0%. These gains span single-arm tool use and bimanual coordination.
+HandsOn.
+HandsOn evaluates dexterous manipulation across primitive, functional, and contact-rich inter-
+actions [41]. These categories cover object transport and reorientation, purposeful use of tools and mech-
+anisms, and tasks requiring precise or sustained contact. In Table 11, HWM-0 achieves 43.0% full-horizon
+SR, exceeding OpenWAM by 13.9 percentage points. It leads all three interaction categories with 63.4%,
+33.2%, and 31.5% SR, respectively, showing gains across both basic manipulation and more demanding ob-
+ject interactions. Within the expert 75th-percentile duration, HWM-0 achieves 27.2% SR, compared with
+14.6% for the strongest reference policy at this time limit, π0.5 [3].
+Across these benchmarks, HWM-0 demonstrates broad manipulation capabilities, including adaptation to
+spatial changes, robustness to environmental perturbations, and dexterous control.
+17
+
+
+Table 11. HandsOn. We report task-averaged success rates (SR, %) for primitive, functional, and contact-rich
+manipulation. All uses the full evaluation horizon, while All @1× uses the expert 75th-percentile duration [41].
+Policy
+Primitive Functional Contact-rich
+All
+All @1×
+Spatial Forcing
+17.9
+8.5
+10.9
+12.4
+5.6
+Motus
+30.1
+11.5
+12.3
+18.1
+5.4
+HY-Embodied
+27.1
+13.3
+16.4
+18.9
+11.0
+LingBot-VLA
+26.9
+14.3
+17.9
+19.7
+12.0
+DM0.5
+37.7
+10.0
+16.7
+21.4
+10.9
+π0.5
+40.4
+14.6
+19.7
+24.9
+14.6
+FastWAM
+42.7
+20.2
+15.3
+26.4
+10.2
+OpenWAM
+40.8
+23.8
+22.1
+29.1
+8.3
+HWM-0
+63.4
+33.2
+31.5
+43.0
+27.2
+4.2
+Learning from World Experience
+A central goal of unified world modeling is to acquire generalist robot capabilities from diverse world experi-
+ence at scale. We first examine the breadth of capabilities that a single HWM-0 model acquires across tasks
+and embodiments. We then investigate how these capabilities improve with increasing egocentric human
+experience. Finally, we examine how learned interaction motion generalizes to unseen robot embodiments
+and environments.
+4.2.1
+One Model across Tasks and Embodiments
+One shared checkpoint, no benchmark-specific post-training
+RoboDojo
+Overall PS
+0
+20
+40
+11.44
+π0.5
+27.60
+Fable 5.1
+28.97
+GPT-6 Astra
+32.09
+HWM-0 (OOB)
+RoboLab-120
+Overall SR (%)
+0
+30
+60
+28.00
+π0.5
+36.80
+Cosmos3-Nano
+42.90
+FLUX 3 Action
+40.50
+HWM-0 (OOB)
+InstructMove
+Compositional PS
+0
+25
+50
+26.80
+Cosmos3-Edge
+30.30
+π0.5
+36.50
+Cosmos3-Nano
+37.39
+HWM-0 (OOB)
+LIBERO-Plus
+Mean SR (%)
+0
+50
+100
+85.20
+π0.5
+93.70
+PICA-WAM
+95.40
+Motubrain 2.0
+94.50
+HWM-0 (OOB)
+LIBERO-Pro
+Mean SR (%)
+0
+40
+80
+53.31
+π0.5
+62.31
+QuoVLA
+63.98
+Cont. Reasoning
+66.56
+HWM-0 (OOB)
+Figure 6: One model across tasks and embodiments. Out-of-the-box performance of HWM-0 across
+five simulation benchmarks. Bars show progress scores (PS) for RoboDojo and InstructMove, and success
+rates (SR, %) for the remaining benchmarks.
+To assess the generalist capabilities acquired through unified world-action mid-training, we evaluate a single
+HWM-0 Stage 3 mid-training checkpoint out of the box (OOB) across five simulation benchmarks: Ro-
+boDojo, RoboLab-120, InstructMove, LIBERO-Plus, and LIBERO-Pro. These benchmarks span diverse
+manipulation tasks across bimanual ARX X5 and single-arm Franka platforms. HWM-0 uses the shared
+action head across all five benchmarks, without benchmark-specific post-training.
+We report progress scores (PS) for RoboDojo and InstructMove (compositional settings), and success rates
+(SR) for RoboLab-120 (default instructions), LIBERO-Plus, and LIBERO-Pro. For RoboDojo, we addi-
+tionally include GPT-6 Astra [44] and Fable 5.1 [45] as agent-based references, noting differences in their
+evaluation protocols. As shown in Figure 6, a single HWM-0 model achieves competitive OOB performance
+across all five benchmarks. It reaches success rates of 94.50% on LIBERO-Plus and 66.56% on LIBERO-Pro,
+and a compositional progress score of 37.39 on InstructMove, exceeding the 36.50 of Cosmos3-Nano. While
+downstream adaptation can further improve performance, particularly on RoboDojo and RoboLab-120, these
+18
+
+
+2k
+5k
+20k
+50k
+100k
+Egocentric Training Data (Hours)
+0.095
+0.100
+0.105
+0.110
+0.115
+0.120
+Normalized Action MSE
+0.1173
+0.1108
+0.1056
+0.1021
+0.0988
+MSE(h) = 0.161178 × h−0.042536
+(a) In­domain Human Action Prediction
+2k
+5k
+20k
+50k
+100k
+Egocentric Training Data (Hours)
+0%
+10%
+20%
+30%
+40%
+50%
+Success Rate (%)
+33.67
+36.44
+38.67
+39.00
+40.89
+5.45
+9.38
+12.73
+14.95
+16.48
+RoboCasa (Atomic)
+RoboDojo
+(b) In­domain Robot Performance
+2k
+5k
+20k
+50k
+100k
+Egocentric Training Data (Hours)
+0.03
+0.04
+0.05
+0.06
+0.08
+Normalized Action MSE
+MSE(h) = 0.09729 × h−0.05746
+0.0625
+0.0600
+0.0553
+0.0511
+0.0509
+PiperX
+KUKA
+Flexiv
+Mean
+(c) Zero­shot Robot Action Prediction
+2k
+5k
+20k
+50k
+100k
+Egocentric Training Data (Hours)
+30%
+40%
+50%
+60%
+70%
+80%
+Success Rate (%)
+63.55
+65.85
+66.41
+65.85
+67.55
+37.33
+45.00
+54.00
+54.00
+53.00
+LIBERO-Pro
+InstructMove
+(d) Zero­shot Robot Performance
+Figure 7: Scaling egocentric video. With robot data fixed, we measure action error and rollout success
+in-domain (a, b) and zero-shot (c, d). Solid blue curves in (a, c) show power-law fits.
+results demonstrate that diverse robot capabilities can coexist in a single set of model weights. We next
+examine how these capabilities improve as egocentric experience increases.
+4.2.2
+Scaling with Egocentric Data
+Egocentric human video provides manipulation experience at a scale that is diﬀicult to match with robot
+demonstrations: our corpus spans more than 15,000 human tasks (Table 1).
+To examine the effect of
+increasing egocentric experience, we train five models during Stage 3 (Section 3), mixing a fixed robot
+dataset with 2.0%, 5.9%, 19.7%, 51.6%, and 100% of the human video in the largest mixture, or roughly 2K,
+5K, 20K, 50K, and 100K hours, respectively. We train each model for approximately one epoch on its mixture
+and use its final exponential moving average (EMA) checkpoint without benchmark-specific post-training.
+We evaluate both open-loop action prediction and closed-loop robot execution under in-domain and zero-
+shot settings (Figure 7). For open-loop evaluation, we compute action errors using the same normalization
+statistics across all datasets and model scales.
+In-domain Human Action Prediction.
+We measure how accurately HWM-0 predicts human hand motion on
+EgoDex [46] and EgoSuite, two sources used in mid-training. We use the same 29,127 evaluation windows
+at every scale, compute normalized action mean squared error (MSE) over valid dimensions, and give each
+of the 9,713 tasks equal weight. Error falls at every scale, from 0.1173 at 2K hours to 0.0988 at 100K hours,
+a reduction of 15.8%. The fitted power law summarizes the trend over these five measurements.
+19
+
+
+In-domain Robot Performance.
+To measure the effect on robot execution, we evaluate closed-loop success
+on RoboDojo [25, 26] and on the atomic tasks of RoboCasa365 [30, 31]; the fixed robot dataset includes
+demonstrations from both benchmarks. From 2K to 100K hours of human video, success on RoboDojo
+roughly triples, from 5.45% to 16.48%, while success on RoboCasa365 rises from 33.67% to 40.89%. Both
+benchmarks improve at every scale, including from 50K to 100K hours.
+Zero-shot Robot Action Prediction.
+We test two kinds of distribution shift in open loop: new household
+scenes for the familiar PiperX robot, and two robot embodiments, KUKA and Flexiv, that were absent
+from mid-training. All three datasets have lower action error at 100K hours than at 2K hours. The pooled
+normalized MSE falls from 0.0625 to 0.0509 (18.6%); most of that reduction occurs by 50K hours, when the
+error is already 0.0511.
+Zero-shot Robot Performance.
+The closed-loop tests introduce new variants of familiar task families.
+LIBERO-Pro [36] changes objects, initial positions, instructions, or goals relative to standard LIBERO [35]
+tasks. InstructMove [47] tests six single-goal tasks in DROID simulation with scenes, objects, instructions,
+or task combinations unseen in mid-training. At each checkpoint, we evaluate 50 episodes per task and
+average the six success rates equally. In Figure 7(d), InstructMove success rises from 37.33% at 2K hours to
+54.00% at 20K, stays there at 50K, and ends at 53.00% at 100K. LIBERO-Pro rises from 63.55% to 67.55%
+over the same 2K–100K range, with a dip at 50K. The scaling checkpoints are distinct from the shared
+Stage 3 release checkpoint used for the main benchmark comparisons and the out-of-the-box evaluation
+in Section 4.2.1. Thus additional human video improves success on both held-out suites overall, although
+neither curve increases at every scale.
+Together, these results show that increasing egocentric experience benefits not only human motion prediction
+but also robot action prediction and execution. The gains extend to unseen robot observations and task
+variants, although their magnitude varies across evaluation settings.
+4.2.3
+Zero-shot World-Action Prediction
+The preceding experiments show that increasing egocentric experience improves action prediction on unseen
+robot embodiments and environments. To further examine what transfers across these settings, we visualize
+joint world-action predictions on an unseen robot and in an unseen household environment (Figure 8),
+focusing on the predicted interaction motion and its consistency across video and action modalities. Starting
+from the recorded observation and EEF state, HWM-0 predicts four successive 1.6-second segments. Each
+segment after the first uses the model’s own final frame and EEF state from the preceding segment.
+Unseen Robot.
+UR01 was absent from mid-training, but the camera viewpoint is familiar. In the block-
+stacking demonstration, the gripper carries a blue block from the left side of the table toward the target
+block near the center. HWM-0 renders a Piper-like arm performing the same placement. The predicted
+gripper takes longer to move over the target, but the projected EEF path tracks the gripper across frames.
+Unseen Environment.
+We test the familiar dual-arm PiperX in a real home unseen during mid-training. For
+the instruction Clearing the table, the gripper on the left moves back from the near edge of the table while
+the other stays beside the objects on the right. The video prediction preserves this division of motion, and
+the predicted EEF path traces the same leftward retreat as the recording. The motion remains recognizable
+even as the fingers blur in the later generated frames.
+What Transfers.
+In both examples, task-space motion is preserved more faithfully than visual appearance.
+This observation is consistent with our cross-embodiment design (Section 2.4) [9], which represents interaction
+motion in a shared task space while modeling its visual evolution through joint world-action prediction. The
+20
+
+
+(a) Instruction: Stack the two blue cubes on top of each other.
+Initial observation
+Zero-shot prediction
+Ground truth
+(b) Instruction: Clearing the table.
+Initial observation
+Zero-shot prediction
+Ground truth
+Figure 8: Zero-shot world-action prediction. (a) Block stacking on an unseen robot (UR01). (b) Table
+clearing with PiperX in an unseen home. Frames are aligned by gripper position; gold and teal denote
+predicted and recorded EEF trajectories, respectively.
+consistency between predicted EEF trajectories and generated visual dynamics suggests that HWM-0 can
+capture aspects of physical interaction that transfer beyond specific robot embodiments and environments.
+4.3
+Embodied Understanding and Instruction Following
+We evaluate HWM-0’s ability to understand the physical world and follow task instructions in world predic-
+tion and robot action. The same physical scene can admit different interactions depending on task intent.
+A unified model should reflect these differences in its understanding, predicted futures, and actions, as
+illustrated schematically in Figure 9.
+Instruction following is distinct from task completion: a policy may attempt the intended interaction without
+completing it, or succeed by relying on a scene-dependent default behavior. We examine three complementary
+capabilities through separate evaluation protocols: embodied understanding, instruction-conditioned world
+prediction, and instruction-conditioned action execution.
+4.3.1
+Embodied Understanding
+We evaluate HWM-0-VL, which we fine-tune from RynnBrain 1.1 [24] on task-oriented data and public
+datasets. Table 12 compares HWM-0-VL with Cosmos3-Edge 4B [48] and five 2B models: RynnBrain [49],
+21
+
+
+Embodied Reasoning
+A: Pick up the pink 
+nut with the right arm.
+B: Pick up the yellow 
+nut with the right arm.
+C: Pick up the blue nut 
+with the left arm.
+World Prediction
+Robot Execution
+Embodied Reasoning
+A: Pick the apple and 
+place it into the bucket.
+B: Pick the banana and 
+place it into the bucket.
+C: Pick the orange and 
+place it into the bucket.
+World Prediction
+Robot Execution
+Figure 9: Same world, different intentions.
+Given the same initial observation, we vary the task
+instruction to examine HWM-0’s instruction-following capabilities. The left example varies the target nut
+and the acting arm, while the right varies the target fruit.
+Across both examples, HWM-0 grounds its
+understanding, world predictions, and robot actions in the specified task intent.
+RynnBrain 1.1 [24], SenseNova-SI-1.1 [50, 51], Cosmos-Reason2 [52], and Qwen3.5 [23].
+Task-Oriented Embodied Understanding.
+We evaluate object and scene recognition, subtask prediction,
+and process prediction using a task-oriented test set of 4,360 questions spanning 13 question types from
+AgiBot [54], EgoSuite, ABC-130k, RoboDojo [25], EgoDex [46], and AgileX. Spatial localization is evaluated
+on public benchmarks.
+All models receive the same question and current observation, with up to four
+preceding frames for temporal questions.
+We score arm identification by exact match after parsing the
+answer. A text-only language-model judge compares responses with reference answers, scoring gripper state
+as correct or incorrect and all remaining questions on a 0–5 scale. We rescale each score to 0–100 and average
+over all questions. HWM-0-VL achieves the highest scores across all three categories, with an overall score
+of 79.26, compared with 51.78 for the strongest baseline, Qwen3.5, and 40.13 for RynnBrain 1.1.
+General Embodied Understanding.
+We further evaluate HWM-0-VL on seven public benchmarks cover-
+ing spatial reasoning (MMSI [55], MindCube [56], and EmbSpatial [57]), spatial understanding (RoboSpa-
+tial [58]), and spatial grounding and affordance localization (RefSpatial-Bench [59], Where2Place [60], and
+RoboAfford-Eval [61]). We follow the original RynnBrain evaluation protocols where applicable and format
+RoboAfford-Eval coordinates as required by the oﬀicial script. HWM-0-VL achieves the highest reported
+scores on RefSpatial-Bench, Where2Place, RoboSpatial-VQA, and RoboSpatial-Overall, and ranks second
+on MMSI, MindCube, RoboSpatial-Pointing, and RoboAfford-Eval.
+4.3.2
+Instruction-Conditioned World Prediction
+In embodied tasks, predicted videos are used to guide robot actions. Realism alone is therefore not enough:
+the prediction must show the interaction that the instruction asks for.
+For example, an arm can move
+naturally but reach for the wrong object. We evaluate whether generated videos follow the task instruction,
+rather than simply continuing the observed scene.
+Evaluation Setup.
+We test instruction following with paired instructions (Figure 9). Each scene has one
+initial observation and two instructions. The original instruction describes the recorded task. The edited
+instruction changes the target to another visible object. The edited case makes the test stricter: a model
+that only continues the observed scene may match the recorded task, but not the edited one.
+22
+
+
+Table 12. Embodied understanding evaluation. Bold and underlined values indicate the highest and second-
+highest distinct scores in each row, respectively. Overall pools all task-oriented evaluation samples. Cosmos3-Edge
+has 4B parameters; the other models are in the 2B size class. SenseNova-SI-1.1 uses InternVL3 [53].
+Benchmark
+HWM-0-VL
+Qwen3.5
+2B
+RynnBrain
+-1.1 2B
+RynnBrain
+2B
+Cosmos3-
+Edge
+4B
+SenseNova-
+SI-1.1
+2B
+Cosmos-
+Reason2
+2B
+Task-oriented understanding
+Overall
+79.26
+51.78
+40.13
+33.84
+31.35
+29.77
+46.67
+Object & Scene Recognition
+86.42
+51.34
+44.90
+32.84
+25.91
+31.03
+44.63
+Subtask Prediction
+56.02
+38.81
+31.13
+23.90
+26.86
+21.19
+31.55
+Process Prediction
+81.81
+56.48
+39.64
+37.94
+36.89
+31.73
+53.29
+Public benchmarks
+MMSI
+38.4
+28.3
+40.5
+34.1
+32.3
+34.2
+27.8
+RoboSpatial-Pointing
+61.21
+—
+59.6
+65.6
+—
+0.0
+11.5
+RoboSpatial-VQA
+67.98
+—
+60.4
+64.9
+—
+24.8
+65.3
+RoboSpatial-Overall
+65.62
+41.5
+62.1
+65.2
+—
+16.1
+47.4
+MindCube
+60.85
+37.5
+61.7
+50.1
+—
+41.8
+33.7
+EmbSpatial
+73.85
+67.7
+73.9
+79.6
+—
+63.0
+65.6
+RefSpatial-Bench
+64.98
+30.0
+58.5
+52.7
+48.4
+5.6
+23.6
+Where2Place
+74.08
+17.23
+69.98
+58.95
+60.56
+7.66
+19.90
+RoboAfford-Eval
+70.19
+27.98
+65.88
+68.89
+70.95
+11.69
+34.85
+Table 13. Instruction following in world prediction. Overall accuracy is computed across all 180 cases. HWM-
+0 uses the Stage 2 video checkpoint for RoboDojo and AgileX; the Wuji cases use training-set scenes and a separately
+fine-tuned HWM-0 variant. In each column, the highest distinct accuracy is shown in bold and the second-highest is
+underlined; ties receive the same formatting.
+Data source
+Model
+Overall
+RoboDojo
+AgileX
+Wuji
+VPP2
+46.67%
+38.3%
+60.0%
+46.25%
+Wan 2.2 TI2V-5B
+23.89%
+0.0%
+75.0%
+16.25%
+Kairos 3.1 4B Robot
+53.89%
+50.0%
+75.0%
+46.25%
+Cosmos3-Edge
+60.00%
+43.3%
+70.0%
+67.50%
+LingBot-Video
+36.67%
+26.7%
+40.0%
+42.50%
+HWM-0
+90.56%
+95.0%
+82.5%
+91.25%
+The test set contains 90 scenes from three sources. With two instructions per scene, this gives 180 test cases
+per model. For the gripper subset, we evaluate the Stage 2 video checkpoint before unified world-action
+mid-training (Section 3). The gripper subset has 50 scenes: 30 from simulated RoboDojo episodes and 20
+from real-world AgileX Piper recordings. In this subset, each instruction names the operation and the arm
+that performs it. If the new target is closer to the other arm, the edited instruction assigns the task to that
+arm instead. The dexterous-hand subset has 40 scenes from the Wuji training split, recorded on a dual-arm
+platform with dexterous hands. This subset therefore measures instruction following on seen scenes, not
+generalization to new ones. It is evaluated with a separately fine-tuned HWM-0 variant. The ablation on
+VLM conditioning uses only the gripper subset.
+We use Qwen-72B as a VLM judge to assess whether the predicted motion aligns with the specified operation,
+target object, and manipulating arm.
+Each prediction receives a binary score (0 or 1), with absent or
+incorrect motion counted as failure. Task completion is not required, as the evaluation focuses on instruction-
+conditioned motion prediction.
+Comparison with Video Generators.
+We compare HWM-0 with five video generators on all three data
+sources: VPP2 [14], Wan 2.2 TI2V-5B [18], Kairos 3.1 4B Robot [62], Cosmos3-Edge [48], and LingBot-
+Video [63]. Each baseline runs with its own inference settings. VPP2 generates 49 frames at 6 Hz from
+three views. Wan generates 121 frames at 24 Hz from a single view. Kairos generates 81 frames at 16 Hz
+23
+
+
+(a) Instruction: Pick up the red B-shaped piece with the left arm
+Simulation (RoboDojo)
+0.000 s
+1.167 s
+1.500 s
+1.208 s
+1.583 s
+1.188 s
+1.562 s
+1.208 s
+1.583 s
+1.208 s
+1.583 s
+1.200 s
+1.600 s
+(b) Instruction: With the robot's right arm, pick up the green plate.
+Real Robot (Piper)
+0.000 s
+0.833 s
+1.500 s
+0.792 s
+1.583 s
+0.812 s
+1.562 s
+0.792 s
+1.583 s
+0.792 s
+1.583 s
+0.800 s
+1.600 s
+(c) Instruction: Pick up the red-stitched white ball with the right arm.
+Dexterous Hands (Wuji)
+0.000 s
+1.000 s
+1.500 s
+1.000 s
+1.583 s
+1.000 s
+1.562 s
+1.000 s
+1.583 s
+1.000 s
+1.583 s
+1.000 s
+1.600 s
+Initial
+Observation
+VPP2
+Wan 2.2
+TI2V-5B
+Kairos 3.1
+4B Robot
+Cosmos 3 Edge LingBot-Video
+HWM-0
+(ours)
+Figure 10: Qualitative comparison of instruction-conditioned world prediction. Video predictions
+conditioned on observations from simulated RoboDojo, real-robot AgileX, and Wuji dexterous-hand data.
+Each panel shows the input and two predicted frames per model from the first 1.6 seconds. The Wuji results
+use a separately fine-tuned HWM-0 variant.
+from a single view. LingBot-Video runs at a resolution of 320 × 192. HWM-0 conditions video generation
+on HWM-0-VL. As shown in Table 13, HWM-0 reaches an overall instruction-following accuracy of 90.56%.
+This is 30.56 percentage points higher than the strongest baseline, Cosmos3-Edge.
+The examples in Figure 10 highlight a common failure mode in instruction following: several video generators
+predict interactions with incorrect objects, whereas HWM-0 generates instruction-aligned interactions with
+the specified objects and arms.
+Semantic Conditioning with Task-Oriented VLMs.
+To examine how task-oriented embodied understand-
+ing contributes to semantic conditioning for world prediction, we compare three conditioning VLMs:
+Qwen3.5 [23], RynnBrain 1.1 [24], and HWM-0-VL, which is fine-tuned from RynnBrain 1.1 for task-oriented
+embodied understanding. A separate video generator is trained with each VLM. All three generators use the
+same architecture, initialization, training data, and optimization settings, differing only in the conditioning
+VLM. Each model is evaluated on the same 100 RoboDojo and AgileX cases. The 1.6-second window spans
+nine frames at 5 Hz, including the conditioning frame.
+As shown in Table 14, all three models achieve similar accuracy on original instructions (94–96%), but differ
+substantially on edited instructions. Accuracy on edited instructions increases from 60% with Qwen3.5 to
+70% with RynnBrain 1.1 and 86% with HWM-0-VL. These results suggest that task-oriented embodied
+24
+
+
+Table 14. Instruction following under semantic conditioning with different VLMs. Generator checkpoints
+are trained separately. Bold and underlining indicate the best and second-best distinct accuracies in each column.
+Data source
+Instruction
+VLM
+Overall
+RoboDojo
+AgileX
+Original
+Edited
+Qwen3.5
+78.0%
+75.0%
+82.5%
+96.0%
+60.0%
+RynnBrain 1.1
+83.0%
+80.0%
+87.5%
+96.0%
+70.0%
+HWM-0-VL
+90.0%
+95.0%
+82.5%
+94.0%
+86.0%
+Table 15. Compositional instruction following in DROID simulation. Cells report progress score (PS, gray;
+0–100) / success rate (SR, black; %). Mean weights the four settings equally. Bold and underlining indicate the best
+and second-best distinct nonzero values for each metric.
+Rigid objects
+Articulated objects
+Policy
+Size
+Subtask
+Full task
+Subtask
+Full task
+Mean
+DreamZero
+14B
+20.2/0
+12.3/0
+16.1/0
+10.2/0
+14.7/0.0
+GR00T 1.7
+3.1B
+30.7/0
+14.2/0
+13.6/0
+13.4/0
+18.0/0.0
+MolmoAct2
+5.4B
+33.7/2
+33.2/4
+18.0/0
+15.0/0
+25.0/1.5
+π0.5
+3.3B
+38.3/12
+30.5/4
+31.0/6
+21.3/2
+30.3/6.0
+Cosmos3-Edge
+4B
+31.5/6
+22.8/2
+26.3/0
+26.4/0
+26.8/2.0
+Cosmos3-Nano
+16B
+43.2/10
+33.2/4
+35.9/4
+33.8/12
+36.5/7.5
+HWM-0
+7B
+46.5/18
+32.7/6
+36.2/2
+25.9/0
+35.3/6.5
+understanding improves the ability to distinguish different intended interactions in the same physical scene.
+4.3.3
+Instruction-Conditioned Action Execution
+We evaluate whether HWM-0 can translate task instructions into robot actions and compose individual
+manipulation skills into complete tasks in the DROID simulation setting of InstructMove [47]. We use the
+same DROID-post-trained HWM-0 checkpoint as in the RoboLab-120 and real-world DROID evaluations,
+rather than the mid-training checkpoint evaluated in Section 4.2.1. We consider multi-step pick-and-place
+tasks involving rigid and articulated objects under two instruction settings: subtask-level instructions speci-
+fying individual manipulation goals and full-task instructions specifying the overall goal. We report progress
+score (PS, 0–100), which measures partial task completion, and success rate (SR, %), which measures the
+proportion of successfully completed trials.
+As shown in Table 15, HWM-0 (7B) achieves a mean progress score of 35.3, comparable to Cosmos3-Nano [48]
+(16B, 36.5) and higher than Cosmos3-Edge [48] (4B, 26.8). Under subtask-level instructions, HWM-0 achieves
+the highest progress scores on both rigid (46.5) and articulated (36.2) objects.
+When switching from subtask-level to full-task instructions, HWM-0’s progress scores decrease from 46.5
+to 32.7 for rigid objects and from 36.2 to 25.9 for articulated objects.
+Success rates remain low across
+all compared models.
+These results highlight a gap between instruction-conditioned skill execution and
+long-horizon task composition, motivating our exploration of agent-guided execution (Section 4.4.3).
+4.4
+Robot Execution and Capability Extension
+We assess HWM-0’s generalist manipulation on a standard robot platform, then explore two extensions:
+adapting the model for dexterous manipulation and composing it with an agent for complex task execution.
+For real-world deployment, HWM-0 supports a fast one-pass mode and an iterative mode for precision-
+sensitive manipulation (Appendix D.4).
+25
+
+
+Models
+Overall PS (0–100%)
+Overall SR (0–50%)
+1
+π0.5
+62.75
+25.00
+2
+MolmoAct2
+63.08
+26.25
+3
+GR00T 1.7
+67.39
+37.50
+4
+Cosmos3-Edge
+62.91
+36.25
+5
+HWM-0
+75.75
+35.00
+Progress score
+Success rate
+Atomic Instruction Following
+Place A2B
+Spatial Pick
+Open Drawer (Artic.)
+Color-Cued Stacking
+84.9
+50
+88.4
+60
+98.3
+90
+100
+100
+96.6
+80
+20
+20
+20
+20
+20
+20
+30
+30
+53.33
+50
+40
+20
+25
+0
+43
+10
+38
+0
+48
+10
+85.6
+20
+88.1
+40
+90.7
+50
+94.9
+70
+93.3
+50
+Compositional Instruction Following
+Dish Clearing
+Object Sorting
+Place and Close (Artic.)
+Basic (reference)
+Marker to Mug
+45
+10
+67
+20
+61
+30
+28
+0
+79
+40
+72
+10
+77
+50
+77
+40
+53
+0
+72
+0
+77
+30
+70
+0
+60
+10
+67
+30
+73
+0
+77.49
+40
+69.15
+20
+89.1
+50
+92.4
+60
+90.8
+50
+Figure 11: Real-world performance in the DROID setting. Bars indicate progress scores (PS), and
+horizontal markers indicate success rates (SR). Overall scores are unweighted means across eight tasks. Artic.
+denotes articulated object manipulation.
+4.4.1
+Generalist Manipulation
+We evaluate HWM-0 on eight real-world manipulation tasks in a shared DROID [64] setting, comprising
+one reference task (Marker to Mug), four atomic tasks involving individual manipulation goals, and three
+compositional tasks requiring multiple object placements or ordered operations.
+We use the same DROID-post-trained HWM-0 checkpoint as in the RoboLab-120 and InstructMove policy
+comparisons (Sections 4.1.2 and 4.3.3), and compare it against publicly available DROID checkpoints of
+π0.5 [3], MolmoAct2 [65], GR00T 1.7 [66, 67], and Cosmos3-Edge [48]. All models are evaluated using the
+same ten initial layouts per task. Progress score (PS) measures partial task completion based on predefined
+milestones, while success rate (SR) measures the proportion of trials completed within the time limit.
+As shown in Figure 11, HWM-0 achieves the highest mean PS of 75.75%, surpassing the next-best model,
+GR00T 1.7 (67.39%), by 8.36 percentage points, while achieving a competitive SR of 35.00% (28/80) com-
+26
+
+
+(a) Task: Ironing and folding.
+(b) Clothes hanging
+(c) Light bulb installation
+Ironing
+Folding
+Lifting the shirt toward the rack
+Bulb illuminated
+Figure 12: Real-world dexterous manipulation with HWM-0. Representative executions on a biman-
+ual robot with two 7-DoF arms and two 20-DoF hands: (a) ironing and folding a garment in one continuous
+trial, (b) inserting a hanger into a shirt and lifting it toward a rack, and (c) screwing a light bulb into a
+socket and turning on the switch to illuminate it.
+pared with GR00T 1.7 (37.50%, 30/80). Performance varies substantially with task composition: HWM-0
+succeeds in 19 of 40 atomic trials but only 4 of 30 compositional trials. On Object Sorting, it achieves 72%
+PS despite completing no trials successfully. These results demonstrate competitive real-world manipulation
+capabilities while revealing a gap between individual skill execution and reliable task composition.
+4.4.2
+Adaptation to Dexterous Manipulation
+Beyond gripper-based manipulation, we evaluate HWM-0’s adaptation to dexterous manipulation on a bi-
+manual platform with two 7-DoF arms and two 20-DoF hands, controlled through joint angle targets. We
+fine-tune HWM-0 separately for ironing and folding, clothes hanging, and light bulb installation, using 3–6
+hours of teleoperated demonstrations per task. We evaluate ten trials per task under standard and varied
+conditions, with variations in garment instances, scene configurations, or bulb sizes. PS measures partial
+task progress, while success requires completing all stages.
+Across 60 trials, the adapted policies achieve a mean PS of 84.50% and an SR of 65.00% (39/60), completing
+16 of 20 ironing and folding trials, 17 of 20 clothes hanging trials, and 6 of 20 bulb installation trials. The
+results show that HWM-0 can adapt to dexterous tasks involving deformable objects, sustained contact, and
+bimanual coordination. The lower SR for bulb installation highlights the challenge of precise contact-rich
+manipulation. Table 16 gives per-condition results; Figure 12 shows examples.
+27
+
+
+Table 16.
+Real-world dexterous manipulation with HWM-0.
+Each task uses 3–6 hours of teleoperated
+demonstrations for fine-tuning, with ten evaluation trials per condition. Progress score (PS) and success rate (SR)
+are reported as percentages.
+Task
+Data (h)
+Standard
+Varied
+Overall
+PS
+SR
+PS
+SR
+PS
+SR
+Ironing and folding
+3
+98.33
+90.00
+85.00
+70.00
+91.67
+80.00
+Clothes hanging
+6
+93.33
+80.00
+98.33
+90.00
+95.83
+85.00
+Bulb installation
+6
+72.00
+40.00
+60.00
+20.00
+66.00
+30.00
+Average
+–
+87.89
+70.00
+81.11
+60.00
+84.50
+65.00
+4.4.3
+Agent-Guided Execution
+The preceding experiments reveal a gap between instruction-conditioned skill execution and the ability to
+complete complex tasks. Rather than learning a separate policy for each such task, we investigate whether
+the manipulation capabilities acquired through unified world-action mid-training can be composed through
+external reasoning and planning. We evaluate HWM-Agent, introduced in Section 3.4, which uses natural-
+language subtask instructions to connect an external agent with HWM-0.
+Quantitative evaluation on RoboDojo.
+We select six tasks from RoboDojo spanning long-horizon manip-
+ulation, memory-dependent execution, and open-ended reasoning. Both direct and agent-guided execution
+use the same HWM-0 Stage 3 mid-training checkpoint without task-specific post-training. The direct policy
+receives the full-task instruction; the agent selects and updates subtask instructions using visual feedback.
+Table 17. Direct versus agent-guided execution on RoboDojo. Both configurations use the same HWM-0
+mid-training checkpoint without task-specific post-training. We report success rate (SR, %), progress score (PS,
+0–100), and mean agent token usage (millions per episode). Average weights the six tasks equally.
+HWM-0 (Direct)
+Agent + HWM-0
+Category
+Task
+SR
+PS
+SR
+PS
+Tokens (M)
+Long-horizon Classify Objects
+0.00
+7.80
+36.00
+49.60
+0.38
+Organize Table
+6.00
+51.00
+22.20
+69.40
+0.32
+Memory
+Cover Blocks
+16.00
+18.90
+76.00
+79.40
+0.20
+Match and Pick from Conveyor
+26.00
+26.00
+70.00
+70.00
+0.16
+Open
+Stack Blocks by Language
+34.00
+41.60
+64.00
+66.80
+0.10
+Solve Equation
+0.00
+0.00
+22.00
+22.00
+0.08
+Average
+13.67
+24.22
+48.37
+59.53
+0.21
+Improvement
+–
+–
++34.70
++35.32
+–
+As shown in Table 17, agent guidance improves performance on all six tasks, increasing the mean progress
+score from 24.22 to 59.53 and the mean success rate from 13.67% to 48.37%.
+The largest gains occur on memory-dependent tasks, where success rates increase from 16% to 76% on Cover
+Blocks and from 26% to 70% on Match and Pick from Conveyor. The agent also enables tasks requiring
+reasoning beyond physical manipulation, increasing Solve Equation success from 0% to 22%.
+These results show that the manipulation capabilities learned by HWM-0 can support more complex task
+execution through external planning without updating the policy. However, agent guidance does not elimi-
+nate execution failures and introduces additional inference cost, with an average consumption of 0.21 million
+agent tokens per episode.
+Real-worlddemonstrations.
+We further demonstrate HWM-Agent on two physical tasks that require differ-
+ent forms of high-level reasoning (Figure 13). In object organization, the agent determines object groupings
+28
+
+
+Figure 13: Agent-guided physical execution.
+An external agent performs high-level reasoning and
+task planning, while HWM-0 executes the resulting natural-language subtask instructions. (Left) Object
+organization: the agent groups objects by semantic category and specifies their destinations. (Right) Tic-
+tac-toe: the agent reasons over the board state and selects the next move. In both tasks, HWM-0 performs
+the corresponding pick-and-place operations.
+and their destinations based on semantic categories. In tic-tac-toe, the agent reasons over the board state and
+selects the next move. In both tasks, HWM-0 executes the resulting natural-language subtask instructions
+through physical manipulation.
+These demonstrations illustrate how a shared instruction-conditioned manipulation interface allows HWM-0
+to support different task-level reasoning processes through system composition.
+5
+Conclusion and Future Work
+HWM-0 demonstrates how unified world modeling can turn diverse world experience into generalist robot
+capabilities. By learning task semantics, visual dynamics, and shared actions within a unified framework,
+HWM-0 acquires capabilities that transfer across tasks and embodiments. Increasing egocentric experience
+improves action prediction and robot execution without expanding the robot dataset. Task-oriented embod-
+ied understanding helps ground predicted interactions in task intent, providing an interface for composing
+learned manipulation skills. Together with embodiment-specific adaptation, these capabilities support uni-
+fied world modeling as a scalable foundation for acquiring, transferring, and extending robot capabilities.
+Despite these advances, several challenges remain on the path toward generalist robots.
+Unified multimodal modeling. HWM-0 integrates language, video, and action within a unified architec-
+ture, yet their underlying generative paradigms remain different: language is modeled autoregressively, while
+video and action are modeled through diffusion. Exploring a common generative framework could enable
+deeper representation sharing, more integrated learning, and more eﬀicient inference across modalities.
+Cross-embodiment learning. Our shared action representation provides a common basis for learning
+across embodiments, but end-effector poses and opening alone cannot fully capture complex physical in-
+teractions. Extending cross-embodiment learning to dexterous hands and humanoids calls for richer repre-
+sentations of articulation, contact, and whole-body coordination, while preserving the embodiment-specific
+information required for precise control.
+Learning through interaction. Large-scale multimodal pretraining provides broad robot capabilities, but
+further progress requires learning through interaction. The success of large-scale reinforcement learning in
+language models suggests a similar path for embodied intelligence. We aim to extend this paradigm to unified
+models of language, vision, and action. Recent advances in generative AI could enable the construction of
+diverse simulated environments for massively parallel interaction. Feedback from policy execution can then
+guide environment generation, creating a closed loop in which environments and policies improve together.
+29
+
+
+Contributors and Acknowledgments
+Core Contributors
+• World-Action Learning: Xinjiang Wang, Zhihao Sun, Yuhan Guo, Haoyi Jiang.
+• Embodied Understanding and Generation: Xia Chen, Yu Zhong.
+• Post-Training and Evaluation: Taojun Ding, Wenhao Hu, Xinjiang Wang, Zhihao Sun, Wenkang Hu.
+• Data, Robotics, and Agent Systems: Tingyang Xiao, Wei Feng, Jiawei Li, Yiwei Jin.
+Contributors: Sicheng Yu, Mengao Zhao, Ziang Li, Chaodong Huang, Hongyu Xie, Mengchen Ma, Zihao
+Chen, Zhengmao Sun, Kun Wu, Haoran Wang, Jinchuan Zhang, Sen Wang, Xinjie Wang.
+Project Leader: Liu Liu.
+Corresponding Author: Zhizhong Su (zhizhong.su@horizon.auto).
+Advisors: Wei Xu, Ruigang Yang.
+Acknowledgments: We thank Shanghai Jiao Tong University (SJTU) and Neowa for their collaboration
+on HWM-0, and Prof. Zuxuan Wu and Prof. Xinggang Wang for their support.
+30
+
+
+References
+[1] Open X-Embodiment Collaboration. Open X-Embodiment: Robotic learning datasets and RT-X mod-
+els. arXiv preprint arXiv:2310.08864, 2023. URL https://arxiv.org/abs/2310.08864.
+[2] Kevin Black, Noah Brown, Danny Driess, Adnan Esmail, Michael Equi, Chelsea Finn, Niccolo Fusai,
+Lachy Groom, Karol Hausman, Brian Ichter, et al. π0: A vision-language-action flow model for general
+robot control. arXiv preprint arXiv:2410.24164, 2024. URL https://arxiv.org/abs/2410.24164.
+[3] Physical Intelligence.
+π0.5: a vision-language-action model with open-world generalization.
+arXiv
+preprint arXiv:2504.16054, 2025. URL https://arxiv.org/abs/2504.16054.
+[4] Haoqi Yuan, Zhixuan Liang, Anzhe Chen, Ye Wang, Haoyang Li, Pei Lin, Yiyang Huang, Zixing
+Lei, Tong Zhang, Jiazhao Zhang, et al. Qwen-RobotManip technical report: Alignment unlocks scale
+for robotic manipulation foundation models.
+arXiv preprint arXiv:2606.17846, 2026.
+URL https:
+//arxiv.org/abs/2606.17846.
+[5] Seonghyeon Ye, Yunhao Ge, Kaiyuan Zheng, Shenyuan Gao, Sihyun Yu, et al. World action models are
+zero-shot policies. arXiv preprint arXiv:2602.15922, 2026. URL https://arxiv.org/abs/2602.15922.
+[6] Haoyi Jiang, Liu Liu, Xinjiang Wang, Zhihao Sun, Zequn Chen, Sen Wang, Xinjie Wang, Xia Chen,
+Jingfeng Yao, Weiheng Zhao, Shanglin Yuan, Zhizhong Su, Wei Sui, Wenyu Liu, and Xinggang Wang.
+Rethinking representations for world-action modeling. arXiv preprint arXiv:2609.38163, 2026. URL
+https://arxiv.org/abs/2609.38163.
+[7] Zhihao Sun, Liu Liu, Xinjiang Wang, Haoyi Jiang, Wei Feng, Huiqiang Zhang, Xiaosong Jia, Zhizhong
+Su, and Zuxuan Wu. Ego4WAM: What matters when scaling egocentric human data for robot learning?
+arXiv preprint arXiv:2609.40341, 2026. URL https://arxiv.org/abs/2609.40341.
+[8] Sen Wang, Liu Liu, Xinjiang Wang, Zequn Chen, Haoyi Jiang, Taojun Ding, Tingyang Xiao, Zhizhong
+Su, Jie Wang, and Sanping Zhou. CogWAM: Aligning semantic cognition with world action modeling
+via event-driven interfaces. arXiv preprint arXiv:2609.37721, 2026. URL https://arxiv.org/abs/
+2609.37721.
+[9] Zhihao Sun, Xinjiang Wang, Yujian Hu, Liu Liu, Yuhan Guo, Haoyi Jiang, Xia Chen, Taojun Ding,
+Zhizhong Su, Yu-Gang Jiang, and Zuxuan Wu. WAX: Grounding world-action representation for cross-
+embodiment robot learning. arXiv preprint arXiv:2612.06185, 2026. URL https://arxiv.org/abs/
+2612.06185.
+[10] Weixin Liang, Lili Yu, Liang Luo, Srinivasan Iyer, Ning Dong, Chunting Zhou, Gargi Ghosh, Mike
+Lewis, Wen-tau Yih, Luke Zettlemoyer, and Xi Victoria Lin. Mixture-of-transformers: A sparse and
+scalable architecture for multi-modal foundation models. arXiv preprint arXiv:2411.04996, 2024. URL
+https://arxiv.org/abs/2411.04996.
+[11] Yaron Lipman, Ricky T. Q. Chen, Heli Ben-Hamu, Maximilian Nickel, and Matt Le. Flow matching
+for generative modeling. arXiv preprint arXiv:2210.02747, 2022. URL https://arxiv.org/abs/2210.
+02747.
+[12] Jianlin Su, Yu Lu, Shengfeng Pan, Ahmed Murtadha, Bo Wen, and Yunfeng Liu. RoFormer: Enhanced
+transformer with rotary position embedding. arXiv preprint arXiv:2104.09864, 2021. URL https:
+//arxiv.org/abs/2104.09864.
+[13] Yucheng Hu, Yanjiang Guo, Pengchao Wang, Xiaoyu Chen, Yen-Jen Wang, Jianke Zhang, Koushil
+Sreenath, Chaochao Lu, and Jianyu Chen. Video prediction policy: A generalist robot policy with
+predictive visual representations. arXiv preprint arXiv:2412.14803, 2024. URL https://arxiv.org/
+abs/2412.14803.
+31
+
+
+[14] Yanjiang Guo, Haodong Yan, Zhide Zhong, Zhongru Zhang, Qingyuan Yang, Qingzhou Lu, Xiaoyu
+Chen, Yen-Jen Wang, Shuying Deng, Chenghan Yang, Puzhen Yuan, Chenxin Liu, Tun Ban, Xiang
+Zhu, Yichen Liu, Kun Feng, Haoang Li, and Jianyu Chen. Video Prediction Policy 2: Predict better,
+act better. arXiv preprint arXiv:2610.10270, 2026. URL https://arxiv.org/abs/2610.10270.
+[15] Angen Ye, Boyuan Wang, Chaojun Ni, Guan Huang, Guosheng Zhao, Hao Li, Hengtao Li, Jie Li,
+Jindi Lv, Jingyu Liu, Min Cao, Peng Li, Qiuping Deng, Wenjun Mei, Xiaofeng Wang, Xinze Chen,
+Xinyu Zhou, Yang Wang, Yifan Chang, Yifan Li, Yukun Zhou, Yun Ye, Zhichao Liu, and Zheng Zhu.
+GigaWorld-Policy: An eﬀicient action-centered world–action model. arXiv preprint arXiv:2603.17240,
+2026. URL https://arxiv.org/abs/2603.17240.
+[16] Shalfun Li, Victor Yao, Charles Yang, Truth Qu, Regis Cheng, Ryan Yu, Howard Lu, Newton Von,
+Vincent Chen, Yohann Tang, Maeve Zhang, Ellie Ma, Gody Li, Starrick Liu, Sage Yang, Lorien Shu,
+J. W. Gao, Ethan Chen, Colin Ye, Yu Sun, Elise Mon, PS Zhang, Neo Li, Lily Li, James Wang,
+Ping Yang, Chris Pan, Lucy Liang, Hang Su, Roy Gan, Hao Wang, and Qian Wang. WALL-WM:
+Carving world action modeling at the event joints.
+arXiv preprint arXiv:2606.01955, 2026.
+URL
+https://arxiv.org/abs/2606.01955.
+[17] Team Wan, Ang Wang, Baole Ai, Bin Wen, Chaojie Mao, Chen-Wei Xie, Di Chen, Feiwu Yu, Haiming
+Zhao, Jianxiao Yang, et al.
+Wan: Open and advanced large-scale video generative models.
+arXiv
+preprint arXiv:2503.20314, 2025. URL https://arxiv.org/abs/2503.20314.
+[18] Team Wan. Wan2.2-TI2V-5B. Oﬀicial model card, https://huggingface.co/Wan-AI/Wan2.2-TI2V-
+5B, 2025.
+[19] Hyung Won Chung, Noah Constant, Xavier Garcia, Adam Roberts, Yi Tay, Sharan Narang, and Orhan
+Firat. UniMax: Fairer and more effective language sampling for large-scale multilingual pretraining.
+arXiv preprint arXiv:2304.09151, 2023. URL https://arxiv.org/abs/2304.09151.
+[20] William Peebles and Saining Xie.
+Scalable diffusion models with transformers.
+arXiv preprint
+arXiv:2212.09748, 2022. URL https://arxiv.org/abs/2212.09748.
+[21] Xuewu Lin, Jiahao Wang, Jiawei Li, Mengdi Li, Zhengmao Sun, Yiwei Jin, Hongyu Xie, Zhengyang
+Feng, Kun Wu, Zihao Chen, Lianzhou Zhang, Lichao Huang, and Zhizhong Su. HoloBrain-0.5 technical
+report. arXiv preprint arXiv:2611.34449, 2026. URL https://arxiv.org/abs/2611.34449.
+[22] Yi Zhou, Connelly Barnes, Jingwan Lu, Jimei Yang, and Hao Li. On the continuity of rotation repre-
+sentations in neural networks. arXiv preprint arXiv:1812.07035, 2018. URL https://arxiv.org/abs/
+1812.07035.
+[23] Qwen Team. Qwen3.5: Towards native multimodal agents, February 2026. URL https://qwen.ai/
+blog?id=qwen3.5.
+[24] Kehan Li, Bohan Hou, Minghao Zhu, Tianyi Zhang, Zesen Cheng, Zhikai Wang, Sicong Leng, Xin Li,
+Xiao Lin, Biying Yao, Minghua Zeng, Jiangpin Liu, Ronghao Dang, Jiayan Guo, Siteng Huang, Haoyu
+Zhao, Heng Ping, Yaxi Zhao, Tong Zhao, Kexiang Wang, Tong Lu, Shengke Xue, Jiahao Tang, Yulei
+Wang, Zejing Wang, Jianwei Gao, Shijian Lu, Chengju Liu, Jianfei Yang, Mingxiu Chen, and Deli Zhao.
+RynnBrain 1.1: Towards more capable and generalizable embodied foundation model. arXiv preprint
+arXiv:2607.17977, 2026. URL https://arxiv.org/abs/2607.17977.
+[25] Tianxing Chen, Yue Chen, Zixuan Li, Junyuan Tang, Kailun Su, Haoran Lu, Weijie Wan, Baijun Chen,
+Songling Liu, Haowen Yan, et al. RoboDojo: A unified sim-and-real benchmark for comprehensive
+evaluation of generalist robot manipulation policies.
+arXiv preprint arXiv:2607.04434, 2026.
+URL
+https://arxiv.org/abs/2607.04434.
+[26] RoboDojo
+Team.
+RoboDojo
+simulation
+leaderboard.
+https://robodojo-benchmark.com/
+leaderboard?bench=sim, 2026.
+32
+
+
+[27] Yuzhi Huang, Jie Wu, Fanding Huang, Junchao Lin, Weichen Zhang, Ziyi Xiong, Yang Li, Zhengwei Xie,
+Zhimin Wang, Zhen Liu, et al. Mind2Act World: A diagnostic benchmark for embodied mind, physical
+action, and mind-action composition in robotic manipulation. arXiv preprint arXiv:2611.26444, 2026.
+URL https://arxiv.org/abs/2611.26444.
+[28] Jenai Xuning Yang, Rishit Dagli, Alex Zook, Hugo Hadfield, Ankit Goyal, Stan Birchfield, Fabio Ramos,
+and Jonathan Tremblay. RoboLab: A high-fidelity simulation benchmark for analysis of task generalist
+policies. arXiv preprint arXiv:2604.09860, 2026. URL https://arxiv.org/abs/2604.09860.
+[29] NVIDIA RoboLab Team.
+RoboLab leaderboard.
+https://research.nvidia.com/labs/srl/
+projects/robolab/leaderboard.html, 2026.
+[30] Soroush Nasiriany, Sepehr Nasiriany, Abhiram Maddukuri, and Yuke Zhu. RoboCasa365: A large-scale
+simulation framework for training and benchmarking generalist robots. arXiv preprint arXiv:2603.04356,
+2026. URL https://arxiv.org/abs/2603.04356.
+[31] RoboCasa Team. RoboCasa365 multi-task learning leaderboard. https://robocasa.ai/leaderboard,
+2026.
+[32] Aarush Gupta, Anastasis Germanidis, Andy Chen, Anton Pankratov, Áron Filkey, Baptiste Bellot-
+Gurlet, Cindy Wang, Cole Garry, Daniel Mendelevitch, Ethan Rosenthal, et al. Praxis-1: From video
+pretraining to robot control. arXiv preprint arXiv:2612.04352, 2026. URL https://arxiv.org/abs/
+2612.04352.
+[33] Tianxing Chen, Zanxin Chen, Baijun Chen, Zijian Cai, Yibin Liu, Zixuan Li, Qiwei Liang, Xianliang Lin,
+Yiheng Ge, Zhenyu Gu, et al. RoboTwin 2.0: A scalable data generator and benchmark with strong
+domain randomization for robust bimanual robotic manipulation. arXiv preprint arXiv:2506.18088,
+2025. URL https://arxiv.org/abs/2506.18088.
+[34] RoboTwin Team. RoboTwin 2.0 leaderboard. https://robotwin-platform.github.io/leaderboard,
+2026.
+[35] Bo Liu, Yifeng Zhu, Chongkai Gao, Yihao Feng, Qiang Liu, Yuke Zhu, and Peter Stone. LIBERO:
+Benchmarking knowledge transfer for lifelong robot learning. arXiv preprint arXiv:2306.03310, 2023.
+URL https://arxiv.org/abs/2306.03310.
+[36] Xueyang Zhou, Yangming Xu, Guiyao Tie, Yongchao Chen, Guowen Zhang, Duanfeng Chu, Pan Zhou,
+and Lichao Sun. LIBERO-PRO: Towards robust and fair evaluation of vision-language-action models
+beyond memorization. arXiv preprint arXiv:2510.03827, 2025. URL https://arxiv.org/abs/2510.
+03827.
+[37] Senyu Fei, Siyin Wang, Junhao Shi, Zihao Dai, Jikun Cai, Pengfang Qian, Li Ji, Xinzhe He, Shiduo
+Zhang, Zhaoye Fei, Jinlan Fu, Jingjing Gong, and Xipeng Qiu. LIBERO-Plus: In-depth robustness
+analysis of vision-language-action models.
+arXiv preprint arXiv:2510.13626, 2025.
+URL https://
+arxiv.org/abs/2510.13626.
+[38] Motubrain Team. Motubrain 2.0: An agentic world action model with aligned and scaled data. Technical
+report, Shengshu Technology, 2026. URL https://github.com/shengshu-ai/Motubrain-2.0.
+[39] Zhenjie Yang, Yideng Zhang, Dongjie Zhang, Chenyu Jiang, Xianshuai Liu, Yufeng Li, Zuhao Ge,
+Xingyu Jiao, Zheng Zhang, Kaiyu He, et al. Bench2Dex: Benchmarking visuo-tactile bimanual dexterous
+manipulation across dexterous hands. arXiv preprint arXiv:2609.15726, 2026. URL https://arxiv.
+org/abs/2609.15726.
+[40] Bench2Dex Team.
+Bench2Dex policy leaderboard.
+https://bench2dex.github.io/Bench2Dex-
+Leaderboard/, 2026.
+33
+
+
+[41] Tianwei Luo, Yiming He, Hongjin Wu, Ting Pan, Debin Ren, Haorui Guo, Junlin Yang, Yuxin Zuo,
+Zhehao Kou, Kaisen Yang, et al.
+HandsOn: A large-scale simulation benchmark for generalizable
+dexterous manipulation. arXiv preprint arXiv:2610.26765, 2026. URL https://arxiv.org/abs/2610.
+26765.
+[42] Hanwen Wang, Weizhi Zhao, Xiangyu Wang, Siyuan Huang, He Lin, Boyuan Zheng, Rongtao Xu,
+Gang Wang, Yao Mu, He Wang, Lue Fan, Hongsheng Li, Zhaoxiang Zhang, and Tieniu Tan. DexJoCo:
+A benchmark and toolkit for task-oriented dexterous manipulation on MuJoCo.
+arXiv preprint
+arXiv:2605.16257, 2026. URL https://arxiv.org/abs/2605.16257.
+[43] Chunghyun Park, Beomjun Kim, Seungcheol Park, Heeseung Kwon, Yashu Shukla, Seunghoon Sim,
+Jinwoo Shin, and Minsu Cho. PointWAM: 3D world action modeling for dexterous robotic manipulation.
+arXiv preprint arXiv:2610.02840, 2026. URL https://arxiv.org/abs/2610.02840.
+[44] RoboProbe Team. An unexpected robot policy: Early evaluations of GPT-6 Astra on RoboDojo and
+beyond. https://roboprobe.org/blog/gpt-6-astra-eval/, 2026.
+[45] Anthropic.
+Claude fable 5.2 and mythos 5.2.
+https://www.anthropic.com/claude-fable-and-
+mythos-5-2, 2026.
+[46] Ryan Hoque, Peide Huang, David J. Yoon, Mouli Sivapurapu, and Jian Zhang. EgoDex: Learning
+dexterous manipulation from large-scale egocentric video. arXiv preprint arXiv:2505.11709, 2025. URL
+https://arxiv.org/abs/2505.11709.
+[47] Mengao Zhao, Ziang Li, Chaodong Huang, Mengchen Ma, Haoyi Jiang, Yiwei Jin, Xinjie Wang, Yun Du,
+Xuewu Lin, Taojun Ding, et al. InstructMove: A text-indispensable benchmark for instruction-following
+manipulation. arXiv preprint arXiv:2608.22990, 2026. URL https://arxiv.org/abs/2608.22990.
+[48] NVIDIA et al. Cosmos 3: Omnimodal world models for Physical AI. arXiv preprint arXiv:2606.02800,
+2026. URL https://arxiv.org/abs/2606.02800.
+[49] Ronghao Dang, Jiayan Guo, Bohan Hou, Sicong Leng, Kehan Li, Xin Li, Jiangpin Liu, Yunxuan
+Mao, Zhikai Wang, Yuqian Yuan, Minghao Zhu, Xiao Lin, Yang Bai, Qian Jiang, Yaxi Zhao, Minghua
+Zeng, Junlong Gao, Yuming Jiang, Jun Cen, Siteng Huang, Liuyi Wang, Wenqiao Zhang, Chengju Liu,
+Jianfei Yang, Shijian Lu, and Deli Zhao. RynnBrain: Open embodied foundation models. arXiv preprint
+arXiv:2602.14979, 2026. URL https://arxiv.org/abs/2602.14979.
+[50] Zhongang Cai, Ruisi Wang, Chenyang Gu, Fanyi Pu, Junxiang Xu, Yubo Wang, Wanqi Yin, Zhitao
+Yang, Chen Wei, Qingping Sun, et al. Scaling spatial intelligence with multimodal foundation models.
+arXiv preprint arXiv:2511.13719, 2025. URL https://arxiv.org/abs/2511.13719.
+[51] SenseTime.
+SenseNova-SI-1.1-InternVL3-2B.
+Oﬀicial model card,
+https://huggingface.co/
+sensenova/SenseNova-SI-1.1-InternVL3-2B, 2026.
+[52] NVIDIA. Cosmos-Reason2: Physical AI common sense and embodied reasoning models. Oﬀicial model
+card, https://huggingface.co/nvidia/Cosmos-Reason2-2B, 2026.
+[53] Jinguo Zhu, Weiyun Wang, Zhe Chen, Zhaoyang Liu, Shenglong Ye, Lixin Gu, Hao Tian, Yuchen
+Duan, Weijie Su, Jie Shao, et al. InternVL3: Exploring advanced training and test-time recipes for
+open-source multimodal models. arXiv preprint arXiv:2504.10479, 2025. URL https://arxiv.org/
+abs/2504.10479.
+[54] AgiBot World Contributors, Qingwen Bu, Jisong Cai, Li Chen, Xiuqi Cui, Yan Ding, Siyuan Feng,
+Shenyuan Gao, Xindong He, Xuan Hu, et al.
+AgiBot World Colosseo: A large-scale manipulation
+platform for scalable and intelligent embodied systems. arXiv preprint arXiv:2503.06669, 2025. URL
+https://arxiv.org/abs/2503.06669.
+34
+
+
+[55] Sihan Yang, Runsen Xu, Yiman Xie, Sizhe Yang, Mo Li, Jingli Lin, Chenming Zhu, Xiaochen Chen,
+Haodong Duan, Xiangyu Yue, Dahua Lin, Tai Wang, and Jiangmiao Pang. MMSI-Bench: A benchmark
+for multi-image spatial intelligence. arXiv preprint arXiv:2505.23764, 2025. URL https://arxiv.org/
+abs/2505.23764.
+[56] Qineng Wang, Baiqiao Yin, Pingyue Zhang, Jianshu Zhang, Kangrui Wang, Zihan Wang, Jieyu Zhang,
+Keshigeyan Chandrasegaran, Han Liu, Ranjay Krishna, Saining Xie, Jiajun Wu, Li Fei-Fei, and Manling
+Li. MindCube: Spatial mental modeling from limited views. arXiv preprint arXiv:2506.21458, 2025.
+URL https://arxiv.org/abs/2506.21458.
+[57] Mengfei Du, Binhao Wu, Zejun Li, Xuanjing Huang, and Zhongyu Wei. EmbSpatial-Bench: Bench-
+marking spatial understanding for embodied tasks with large vision-language models. arXiv preprint
+arXiv:2406.05756, 2024. URL https://arxiv.org/abs/2406.05756.
+[58] Chan Hee Song, Valts Blukis, Jonathan Tremblay, Stephen Tyree, Yu Su, and Stan Birchfield. Ro-
+boSpatial: Teaching spatial understanding to 2D and 3D vision-language models for robotics. arXiv
+preprint arXiv:2411.16537, 2024. URL https://arxiv.org/abs/2411.16537.
+[59] Enshen Zhou, Jingkun An, Cheng Chi, Yi Han, Shanyu Rong, Chi Zhang, Pengwei Wang, Zhongyuan
+Wang, Tiejun Huang, Lu Sheng, and Shanghang Zhang. RoboRefer: Towards spatial referring with
+reasoning in vision-language models for robotics. arXiv preprint arXiv:2506.04308, 2025. URL https:
+//arxiv.org/abs/2506.04308.
+[60] Wentao Yuan, Jiafei Duan, Valts Blukis, Wilbert Pumacay, Ranjay Krishna, Adithyavairavan Murali,
+Arsalan Mousavian, and Dieter Fox. RoboPoint: A vision-language model for spatial affordance predic-
+tion for robotics. arXiv preprint arXiv:2406.10721, 2024. URL https://arxiv.org/abs/2406.10721.
+[61] Xiaoshuai Hao, Yingbo Tang, Lingfeng Zhang, Yanbiao Ma, Yunfeng Diao, Ziyu Jia, Wenbo Ding,
+Hangjun Ye, and Long Chen. RoboAfford++: A generative AI-enhanced dataset for multimodal affor-
+dance learning in robotic manipulation and navigation. arXiv preprint arXiv:2511.12436, 2025. URL
+https://arxiv.org/abs/2511.12436.
+[62] Kairos Team, Fei Wang, Shan You, Qiming Zhang, Tao Huang, Zuoyi Fu, Zhisheng Zheng, Yun-
+long Xi, Feng Lv, Xiaoming Wu, Zeyu Liu, Cong Wan, Pu Li, Ruiqing Yang, Xiaoou Li, Wei Wang,
+Kangkang Zhu, Yuwei Zhang, Shi Fu, Zheng Zhang, Xiaoning Wu, Xuzeng Fan, Dacheng Tao, and Xi-
+aogang Wang. Kairos: A regret-aware native world-action model stack for Physical AI. arXiv preprint
+arXiv:2606.16533, 2026. URL https://arxiv.org/abs/2606.16533.
+[63] Shuailei Ma, Jiaqi Liao, Xinyang Wang, Jingjing Wang, Chaoran Feng, Zijing Hu, Chong Bao, Zichen
+Xi, Yuqi Gan, Weisen Wang, Yanhong Zeng, Qin Zhao, Zifan Shi, Wei Wu, Hao Ouyang, Qiuyu Wang,
+Shangzhan Zhang, Jiahao Shao, Yipengjing Sun, Liangxiao Hu, Lunke Pan, Nan Xue, Kecheng Zheng,
+Yinghao Xu, Xing Zhu, Yujun Shen, and Ka Leong Cheng. Scaling mixture-of-experts video pretraining
+for embodied intelligence. arXiv preprint arXiv:2607.07675, 2026. URL https://arxiv.org/abs/2607.
+07675.
+[64] Alexander Khazatsky, Karl Pertsch, Suraj Nair, Ashwin Balakrishna, Sudeep Dasari, Siddharth Karam-
+cheti, Soroush Nasiriany, Mohan Kumar Srirama, Lawrence Yunliang Chen, Kirsty Ellis, et al. DROID:
+A large-scale in-the-wild robot manipulation dataset. arXiv preprint arXiv:2403.12945, 2024. URL
+https://arxiv.org/abs/2403.12945.
+[65] Haoquan Fang, Jiafei Duan, Donovan Clay, Sam Wang, Shuo Liu, Weikai Huang, Xiang Fan, Wei-Chuan
+Tsai, Shirui Chen, Yi Ru Wang, et al. MolmoAct2: Action reasoning models for real-world deployment.
+arXiv preprint arXiv:2605.02881, 2026. URL https://arxiv.org/abs/2605.02881.
+[66] NVIDIA, Johan Bjorck, Fernando Castañeda, Nikita Cherniadev, Xingye Da, Runyu Ding, Linxi Fan,
+Yu Fang, Dieter Fox, Fengyuan Hu, et al.
+GR00T N1: An open foundation model for generalist
+humanoid robots. arXiv preprint arXiv:2503.14734, 2025. URL https://arxiv.org/abs/2503.14734.
+35
+
+
+[67] NVIDIA. NVIDIA Isaac GR00T N1.7. https://github.com/NVIDIA/Isaac-GR00T, 2026.
+[68] Weiheng Zhao, Haoyi Jiang, Xin Shi, Liu Liu, Fan Huang, Zhizhong Su, Wei Sui, and Xinggang Wang.
+Faster-WAM: Eﬀicient inference-time future conditioning for robust world action models. arXiv preprint
+arXiv:2608.04404, 2026. URL https://arxiv.org/abs/2608.04404.
+36
+
+
+A
+Data Processing and Annotation Protocols
+This appendix describes how we process the human egocentric recordings and real-robot demonstrations
+discussed in Section 3.2. Figure 3 follows a recording from source screening to export. The checks and
+camera views available at each step depend on the source.
+A.1
+Physical Data Processing
+Synchronization and clip selection. We align available RGB streams, proprioceptive joint states, and
+3D poses on a common nanosecond timeline and rectify fisheye or omnidirectional views where needed. For
+long egocentric recordings, we assess visual clarity and motion using video quality assessment and dense
+optical flow. Open-vocabulary or dedicated hand–object detectors, linked by multi-object tracking, estimate
+hand visibility in each frame. We extract 5–120 s manipulation intervals with stable visibility of both hands,
+allowing separate temporal tolerances for brief hand occlusions and multi-person interference. For robot
+teleoperation, we reject corrupted streams, static trajectories, and failed executions.
+Spatial trajectory checks. Where native 3D hand skeletons and visual-inertial odometry (VIO) head
+poses are available, we map the skeletons to a common 21-joint representation. We project left- and right-
+hand keypoints into rectified camera views and match them to temporally smoothed 2D hand detections
+using bipartite matching. To pass, a frame must meet the bounding-box overlap (intersection-over-union),
+keypoint containment, and centroid deviation criteria. Disagreement can indicate extrinsic miscalibration,
+VIO drift, or swapped hand identities.
+Temporal trajectory checks. We check for monotonic timestamps and inspect the velocity, acceleration,
+and jerk of world-frame wrist and head tracks. We combine physical limits with local rolling-window median
+absolute deviation (MAD) tests and a three-frame jump-return detector for isolated pose spikes. Clips that
+pass the checks available for their source proceed to annotation. Diagnostics from rejected clips can guide
+adapter recalibration or re-segmentation.
+A.2
+Embodied Vision-Language Annotation
+Spatiotemporal and multi-view inputs.
+A configurable base interval (e.g., 1 Hz) provides coverage
+across the episode. Where calibrated gripper-opening signals are available, changes between samples can
+trigger denser sampling from the native stream (e.g., 10 Hz) near a possible contact transition. Source-
+provided segment boundaries can guide allocation to short intervals. The model’s input budget limits the
+final selection, so brief events may fall between samples. We tile the retained frames in chronological grids
+(e.g., five columns) rather than submitting each frame as a separate image.
+For multi-camera recordings, we align the left and right wrist views to each primary-view timestamp and
+combine the three views in a tile. The primary view (external or head-mounted) preserves scene layout
+and object identity; wrist close-ups help resolve contact, insertion alignment, finger closure, and which arm
+acts. Each tile carries its frame index and episode-relative timestamp and, when calibrated values exist,
+normalized left and right gripper openings in [0, 1]. These values are cues for grasp or release, not evidence
+of contact by themselves.
+Episode-level annotation. The visual grids, global task information, and controlled atomic action defini-
+tions form the prompts for parallel VLM annotation (e.g., with models from the GPT, Gemini, and Qwen
+series). An episode record includes the task instruction, bilingual scene summary, environment category,
+illumination, support surfaces, and camera stability and motion. The object catalog gives each task-relevant
+object one identity across views and subtasks, with its category, color, material, transparency, deformabil-
+ity, initial state and location, and bilingual referring descriptions. Wrist close-ups refer to the same catalog
+entries as the primary view.
+Subtask-level annotation. The annotator can fill the structured JSON schema in one pass or first fix the
+boundaries and then add semantics. Subtasks form a contiguous, non-overlapping partition of the episode.
+37
+
+
+(a) Picking it up.
+(b) Transferring it toward the bin.
+(c) Pouring out the residue.
+(d) Placing it back on the table.
+Figure 14: Qualitative example of structured annotation for a human egocentric episode. Panels
+(a)–(d) show four successive subtasks as a person empties an ashtray and returns it to its original position.
+Each panel shows the subtask’s position on the episode timeline, an imperative instruction, and a description
+of the observed scene transition.
+Place an interior boundary at the earliest sampled frame with reliable evidence of a new main operation or
+explicit idle state. For example, acquisition and destination-directed relocation are separate even if the grasp
+persists (Figure 14); pushing is distinct from picking and placing. Approach, grip adjustment, stabilization,
+release, and withdrawal can remain phases of the same operation. Stationary pre-grasp waiting counts as
+idle only if it lasts more than 2 s.
+Record actions and hand roles. For each interval, record its native frame and nanosecond boundaries,
+atomic action label, imperative caption and paraphrases, manipulated and target objects with initial spatial
+locations, object state changes, and interaction keyframe anchors. Bind each participating hand to its object
+and role: the primary manipulator drives the operation, a co-manipulator coordinates or stabilizes a target,
+and a passive holder maintains a grasp without driving the transition. These assignments distinguish, for
+example, pouring residue with one hand from holding the lid open with the other.
+Keyframe selection. Select the earliest retained frame showing a stable grasp by each effector assigned to
+grasp an object. Proximity or touch alone does not qualify. If no sample qualifies, select no grasp keyframe;
+pure pushing and idle intervals have no grasp-based anchors. A second anchor is possible only if it is in the
+same subtask, at least 0.2 s after the first, and shows a salient action-induced change in object position, pose,
+or physical state while the required grasps remain intact.
+Keyframe-level annotation and grounding. Map each anchor to its native frame index and nanosecond
+timestamp. Retrieve the primary image and composite synchronized wrist views when available. Describe
+only what is visible at that instant, without inferring changes from neighboring frames. Each record contains
+four fields:
+38
+
+
+1. Scene and operation caption. Describe the static background layout, the foreground effector–object
+arrangement and visible attributes, and the current manipulation or contact state.
+2. Environmental context. Record lighting direction, shadows and glare, viewpoint geometry, and the
+appearance and clutter of the background.
+3. Per-effector interaction. For each hand, record its role, gripper morphology and closure, the con-
+trolled object’s size, orientation, shape, color, and material, its relative position, and visible contact
+effects such as support, compression, or deformation.
+4. Object grounding. For each distinct visible object in the primary view, including tools, containers,
+and background objects outside the manipulation, record a description, a tight normalized 2D bounding
+box, and the object’s center coordinates.
+A.3
+Quality Assurance and Export
+Structural validation. Verify that subtask intervals cover the full episode without gaps or overlaps and
+that nanosecond timestamps increase strictly.
+All subtask object references must resolve to the episode
+catalog, labels must belong to their controlled vocabularies, and normalized coordinates for boxes, points,
+and projected trajectories must lie within their allowed bounds. A structural violation triggers an automated
+retry or excludes the episode from export.
+Semantic verification. After structural validation, a separate, stronger VLM reviews a sample drawn
+across embodiments, tasks, and languages.
+Its review prompt uses grids that retain the first and last
+included source frames of each subtask. The reviewer checks action labels, manipulated and target objects,
+and spatial relations against the visible evidence and flags unsupported claims.
+It also flags a missing
+independent operation if that operation is visibly under way more than 2 s from both interval edges. This
+tolerance defines when to flag an omission; it does not bound timestamp error.
+Correction and export. Structural failures and confirmed audit findings guide targeted correction or
+re-annotation; recurring findings inform prompt refinement. We export structured episode annotations as
+JSON. Each record links the source video identifier and timestamps to episode context, the object catalog,
+subtask intervals and captions, and keyframe captions and grounding when available.
+39
+
+
+B
+Embodied Understanding
+B.1
+Supervision and Training
+Multi-level supervision. In an AgiBot demonstration of Pack the permanent magnet ingot, the right
+gripper picks up the ingot in frames 0–81 and places it in a foam tray in frames 82–277. At frame 54, the
+keyframe annotation describes the grasp. The enclosing segment supplies the action instruction and the
+outcome, including changes that may only become visible later.
+Supervision
+Example targets for frame 54 (abridged)
+Gripper state
+The right gripper is closed and holding an object.
+Object recognition
+The right gripper holds a rectangular metal ingot.
+Subtask instruction
+Use the right gripper to pick up the brown ingot from the table.
+Interaction outcome
+The ingot lifts clear of the table and remains in the right gripper.
+Unchanged objects
+The foam tray stays in place and the left gripper remains open and empty.
+Training mixture. We draw 80% of training examples from six demonstration datasets and the remaining
+20% from public data. Within each demonstration dataset, we sample uniformly among available supervision
+categories, then select an eligible frame and a question for that frame.
+Demonstration source
+EgoSuite
+AgiBot
+RoboDojo
+EgoDex
+ABC-130k
+AgileX
+Share of all draws (%)
+34.38
+14.24
+13.36
+11.17
+6.60
+0.25
+Subtask sampling. We sample frames immediately before, immediately after, or away from annotated
+subtask transitions with equal probability. The input includes up to four earlier frames in chronological
+order. For subtask prediction, we enable semantic memory with a probability of 0.1.
+Optimization. We fine-tune RynnBrain 1.1 2B on 64 GPUs using AdamW with β1 = 0.9, β2 = 0.95 and
+zero weight decay. We warm up for 2,000 steps to 2 × 10−6 for the vision encoder and 10−5 for all other
+parameters, then apply cosine decay.
+B.2
+Task-Oriented Evaluation
+The 4,360 questions span 13 types across object and scene recognition (1,552), subtask prediction (708), and
+process prediction (2,100). We evaluate spatial localization separately on public benchmarks.
+Scoring. We score arm identification by exact match after parsing the answer. A text-only judge compares
+responses with reference answers, scoring gripper state as correct or incorrect and all remaining questions
+on a 0–5 scale. We rescale each score to 0–100 and average over all questions.
+40
+
+
+B.3
+Prompt Templates
+The following examples illustrate 15 question types used in training. Each numbered alternative uses the current
+observation and the shared inputs in its heading. Gray fields mark variables.
+Object and Scene Recognition
+A.1 Scene Description
+1.
+Describe the scene and manipulation in the current image.
+2.
+What does this frame show? Describe the scene and manipulation.
+3.
+Summarize the scene and manipulation in the image in natural language.
+4.
+What scene and manipulation are shown in the current image?
+5.
+Provide a caption describing the scene and manipulation in the current image.
+6.
+Summarize the scene content and manipulation in this frame.
+A.2 Scene Context
+1.
+Describe the overall environment of the current scene.
+2.
+Summarize the overall environmental characteristics of this frame.
+3.
+Summarize the environmental background in the image in natural language.
+4.
+What is the background environment like in this frame?
+5.
+Provide a description of the environmental background in the image.
+6.
+What overall environmental characteristics does the current image have?
+A.3 Region Description
+1.
+What kind of target object corresponds to the bounding box {box}?
+2.
+Based on the image, describe the annotated target inside the bounding box {box}.
+3.
+What is the target annotated by the box {box}?
+4.
+Describe the annotated target in the box {box}.
+5.
+What object does the bounding box {box} refer to?
+6.
+Briefly describe the target corresponding to the box {box}.
+A.4 Color
+1.
+What color is the object in {box}?
+2.
+Report the color of the object located by {box}.
+3.
+The target region is {box}. What color is the object?
+4.
+Identify the color of the target inside bounding box {box}.
+5.
+Based on its visible appearance, describe the color of the target in {box}.
+6.
+What is the color of the object visibly associated with the {side} arm gripper?
+A.5 Material
+1.
+What material does the object in {box} appear to be made of?
+2.
+Describe the apparent material of the object indicated by {box}.
+3.
+What material description is supported by the appearance of the object indicated by {box}?
+4.
+What visible material characteristics does the object in {box} have?
+5.
+The bounding box is {box}. State the apparent material of the target.
+6.
+What is the apparent material of the object visibly associated with the {side} arm gripper?
+A.6 Shape
+1.
+Briefly describe the shape of the object within {box}.
+2.
+Identify the shape of the object inside bounding box {box}.
+3.
+Looking at region {box}, what shape does the target have?
+4.
+The bounding box is {box}. State the overall shape of the target.
+5.
+How would you describe the geometric form of the target in region {box}?
+6.
+What is the shape of the object visibly associated with the {side} arm gripper?
+A.7 Arm Identification
+Task: {task}
+Current subtask: {subtask}
+1.
+Name the primary manipulating arm in this frame.
+2.
+Which arm in the image is acting as the primary manipulator?
+3.
+Identify the primary manipulating arm in the image.
+4.
+For the current manipulation, which arm is the primary manipulator?
+5.
+Predict whether the left, right, or both arms will be involved in this subtask.
+6.
+Which of the agent’s arms are likely to participate in this subtask?
+41
+
+
+Object and Scene Recognition (continued)
+A.8 Gripper State
+Task: {task}
+Current subtask: {subtask}
+1.
+Identify the current state of the gripper on the {side} arm.
+2.
+What gripper state can be seen for the {side} arm in the image?
+3.
+What state is the gripper on the {side} arm showing at this moment?
+4.
+Looking at the {side} arm in the image, what state is its gripper in?
+5.
+What is the current state of the gripper on the {side} arm?
+6.
+Briefly describe the current gripper state of the {side} arm.
+A.9 Contact Description
+Task: {task}
+Current subtask: {subtask}
+1.
+Briefly describe the contact between the gripper on the {side} arm and the object.
+2.
+What contact between the gripper on the {side} arm and the object can be seen in the current image?
+3.
+What visible contact does the gripper on the {side} arm have with the object at this moment?
+4.
+What contact is visible between the gripper on the {side} arm and the object?
+5.
+Describe the contact between the gripper on the {side} arm and the object.
+6.
+What is the contact situation between the gripper on the {side} arm and the object in this frame?
+Subtask Prediction
+B.1 Current Subtask
+System Describe the video by detailing the following aspects: 1. The main content and theme of the video.
+2. Subtask: The tasks that the robot is currently doing under the global task.
+User History observation: {history}
+Current observation: {image}
+Robot embodiment: {embodiment}
+Camera: {camera}
+Task instruction: {task}
+Assistant Subtask: {instruction}
+Process Prediction
+C.1 Manipulated Object
+Task: {task}
+Current subtask: {subtask}
+1.
+Identify the object currently being manipulated by the {side} arm.
+2.
+State what target the {side} arm is manipulating in this frame.
+3.
+Which object is the {side} arm likely to interact with during this subtask?
+4.
+Predict the object likely to be assigned to the {side} arm in this subtask.
+5.
+Predict the objects likely to be handled in this subtask.
+6.
+Which objects is the agent likely to manipulate over the current subtask?
+C.2 Object State Change
+Task: {task}
+Current subtask: {subtask}
+1.
+Predict a plausible course for {object} over this subtask, including any change or lack of change.
+2.
+Over the current subtask, how might {object} change or move? It may also remain unchanged.
+C.3 Subtask Progression
+History observation: {history}
+Task: {task}
+1.
+What overall sequence of interactions and visible changes might characterize the current subtask?
+2.
+Infer a plausible overall course of the current subtask shown in this frame, including its interactions and outcome.
+Spatial Localization
+D.1 Point Localization
+Output: (x, y)
+1.
+Answer with point coordinates: where is the annotated point of {object}?
+2.
+Give the coordinates of the annotated point of {object}.
+3.
+Where is the annotated point of {object}? Return its point coordinates.
+4.
+Given the description {object}, return the annotated point location of the target.
+5.
+Locate {object} in the image and output its annotated point.
+6.
+Express the annotated point of {object} as a pair of 2D coordinates.
+D.2 Bounding Box Localization
+Output: (x1, y1), (x2, y2)
+1.
+Find {object} and return its bounding box.
+2.
+Give the top-left and bottom-right coordinates of the bounding box for {object}.
+3.
+The object is described as {object}. What are its bounding-box coordinates?
+4.
+Which bounding box corresponds to the target described as {object}?
+5.
+Please detect the object described as {object} in the image and return its bounding box.
+6.
+Which rectangular region encloses {object} in the image? Give its bounding-box coordinates.
+Inputs. History in B.1 and C.3 contains up to four earlier frames sampled at 2 Hz, oldest first.
+42
+
+
+C
+Embodied Video Generation
+Stage 2 develops embodied visual generation capabilities through three complementary tasks: text-to-image
+generation, single-view video generation, and multi-view video generation. These tasks jointly support the
+learning of visual appearance, temporal dynamics, and cross-view consistency across diverse embodied scenar-
+ios. In this section, we first introduce the generation tasks and subsequently detail the sample construction,
+data mixture, and optimization strategies for continued video pretraining.
+C.1
+Generation Tasks and Data Preparation
+Text-to-image generation (T2I). Given a textual description, the model generates an image that captures
+the specified scene, objects, and spatial relationships. This task facilitates the learning of visual appearance
+and fine-grained text–image alignment.
+Single-view video generation. Conditioned on a task instruction and an initial visual observation, the
+model predicts a sequence of future observations from the same camera. This task focuses on capturing the
+temporal dynamics of embodied interactions, including object motion, manipulation behaviors, and changes
+in scene configuration. We adopt a single-view configuration for EgoDex, EgoSuite Standard, and the six
+first-person video subsets collectively referred to as Egocentric Video in our training mixture.
+Multi-view video generation. Given a task instruction and synchronized initial observations from mul-
+tiple cameras, the model jointly predicts future observations across all views. This formulation encourages
+spatial consistency across viewpoints and temporal coherence throughout the interaction. At each timestamp,
+we spatially concatenate the camera views into a single composite frame, maintaining a fixed layout across the
+initial observation and all future frames. We use three camera views for AgiBot, AgileX, and RoboTwin 2.0.
+For EgoSuite Pro, the three views comprise one head-mounted camera and two wrist-mounted cameras.
+Unified frame layout. To accommodate both single-view and multi-view observations within a unified
+representation, we adopt a fixed spatial layout with a resolution of 320 × 384 pixels (width × height). Each
+camera image is padded to the target aspect ratio before resizing to preserve its original geometry. The
+primary view occupies the upper 320 × 256 region of the canvas, while two auxiliary views, each with a
+resolution of 160 × 128, are arranged side by side in the lower region. Missing views are filled with black
+pixels. For single-view samples, only the primary view is populated, leaving both auxiliary regions black.
+This layout gives the model a consistent input format across camera configurations.
+Temporal sampling and alignment. Each training sample consists of a nine-frame temporal window
+comprising one initial observation and eight future frames. We adopt dataset-specific sampling strides to
+accommodate differences in the native frame rates of individual data sources. For example, RoboTwin 2.0
+videos are recorded at 15 Hz and sampled with a stride of three, resulting in an effective frame rate of 5 Hz
+and a prediction horizon of 1.6 s.
+To align temporal representations across heterogeneous frame rates, we parameterize temporal rotary po-
+sitional embeddings (RoPE) using physical time. Specifically, each frame is assigned a temporal position
+corresponding to its elapsed time in seconds relative to the initial observation. These temporal positions are
+computed from recorded timestamps when available, or derived from frame offsets and the native frame rate
+otherwise. This formulation establishes a common physical time scale across datasets while preserving the
+flexibility of dataset-specific temporal sampling.
+Semantic conditioning. We employ our fine-tuned embodied vision-language model (VLM) as the multi-
+modal encoder for video generation. The VLM jointly encodes the initial visual observation and a textual
+prompt constructed from the available annotations, providing the video branch with semantic representations
+that integrate visual observations and task semantics.
+To improve robustness to variations in annotation completeness and semantic granularity, we adopt a stochas-
+tic prompt construction strategy involving three templates. With probability 10%, we omit all assistant-side
+annotation fields. The default template is sampled with probability 40%, while the remaining 50% of samples
+use an enriched template that incorporates additional descriptions of the scene, objects, actions, and motion
+43
+
+
+whenever available. For the enriched template, we randomly discard two or three eligible optional fields to
+increase prompt diversity and mitigate over-reliance on individual annotation fields.
+C.2
+Training Recipe
+Training data and schedule. Our video pretraining corpus comprises egocentric human videos, real-world
+robot demonstrations, and simulated robot trajectories. These complementary data sources cover a broad
+range of embodiments, manipulation behaviors, object interactions, and environmental dynamics.
+Pretraining follows a two-phase curriculum. The first phase jointly optimizes single-view video and text-
+to-image generation at a 95:5 ratio, using the latter as an auxiliary task to preserve visual fidelity and
+fine-grained text–image alignment. The second phase focuses on multi-view video generation.
+The pretraining datasets include six first-person video subsets in addition to EgoSuite (Pro and Standard)
+and EgoDex, as well as RoboDojo, ABC-130K, DROID, RoboTwin 2.0, RoboCasa, AgileX, and AgiBot.
+Training objective. We optimize the flow-matching objective over the target video latents, following the
+formulation in Section 2.3. We update only the video diffusion transformer (DiT), with the video and action
+loss weights set to λvideo = 1 and λaction = 0, respectively. The resulting Stage 2 video checkpoint initializes
+the video branch in Stage 3.
+Noise scheduling. We adopt a shifted timestep sampling strategy for flow-matching training. For each
+video sample, we first draw a scalar u uniformly from [0, 1) and transform it into a noise level σ using a shift
+factor of s = 2.8:
+σ =
+su
+1 + (s −1)u,
+tmodel = 1000 σ.
+(8)
+This transformation increases the sampling density at higher noise levels. We apply no additional timestep-
+dependent weighting to the flow-matching loss.
+Optimization. We apply a weight decay of 0.01 to all trainable parameters except biases and normalization
+parameters. The learning rate is fixed at 2 × 10−5 throughout training without warmup. We clip the global
+gradient norm to 1.0 and maintain an exponential moving average (EMA) of the model parameters with a
+decay rate of 0.9999.
+Training infrastructure. Training is conducted on 64 NVIDIA B300 GPUs with a per-device batch size of
+64, yielding a global batch size of 4,096. We employ BF16 mixed-precision training and ZeRO-2 distributed
+optimization for computational and memory eﬀiciency.
+44
+
+
+D
+Unified World-Action Mid-Training
+Stage 3 initializes the video branch from Stage 2 and trains it jointly with a newly initialized action branch.
+The Stage 1 VLM remains frozen and conditions both branches. We first train on a mixture of human,
+real-robot, and simulated interactions, then continue on real and simulated robot data alone.
+D.1
+Model Configuration
+Table 18 summarizes the shared architecture. The video and action DiTs together contain 5.035B parameters.
+Including the VLM brings the total to 7.248B. We count the video VAE separately and exclude embodiment-
+specific projections and heads (Section E.2).
+Table 18. HWM-0 model configuration. Shared parameter counts (B) and Stage 3 prediction settings.
+Component
+Configuration
+Understanding branch (2.213B)
+VLM architecture
+Qwen3.5 2B
+Vision encoder
+24 blocks, width 1,024, 16 heads
+Language backbone
+24 blocks, width 2,048, feed-forward width 6,144
+Language attention
+Full attention every fourth layer, linear attention elsewhere
+Video DiT (4.083B) and separate video VAE (0.705B)
+Video transformer
+32 blocks, width 2,560, feed-forward width 10,240
+Video autoencoder
+Wan 2.2 TI2V-5B causal VAE, 48 latent channels
+VAE compression (t, h, w)
+4 × 16 × 16
+Latent patch size (t, h, w)
+1 × 2 × 2 for current and future latents
+History kernels (t, h, w)
+1 × 2 × 2, 2 × 4 × 4, and 4 × 8 × 8
+Positional encoding
+3D RoPE over relative time in seconds and spatial coordinates
+Action DiT (0.952B)
+Action transformer
+32 blocks, width 1,024, feed-forward width 4,096
+Input sequence
+One clean state token followed by 48 noisy action tokens
+Shared action space
+20D total (3D position, 6D rotation, and opening per side)
+Positional encoding
+1D RoPE over action steps
+Joint world-action modeling
+Dot-product attention
+20 heads × 128 dimensions in both DiTs (2,560 total)
+Prediction horizon
+1.6 s, with 8 future frames at 5 Hz and 48 actions at 30 Hz
+Training objective
+Equally weighted masked video and action flow-matching losses
+The video DiT has eight groups of four blocks. Each group uses sliding-window attention twice, followed
+by dilated sliding-window attention and then Gated DeltaNet. In the 24 windowed attention blocks, action
+queries attend jointly to action tokens and to current and future video tokens from the same depth. We align
+video keys to the action time axis using RoPE. Packed history tokens influence action prediction through the
+video branch but are excluded from the keys and values passed to the action branch. In every fourth block,
+action self-attention uses only the action sequence. Both DiTs cross-attend to the frozen VLM’s hidden
+states in all 32 blocks.
+D.2
+World-Action Data Preparation
+From the observation at time t, we predict eight video frames at 5 Hz and 48 action steps at 30 Hz through
+t + 1.6 s; we input the current EEF state separately, with future poses in the main camera frame at t.
+We define the shared EEF origin at the human wrist or the base of the robot end effector so that its position
+is independent of finger length and joint layout (Figure 15). Closing a hand or gripper moves its fingertips
+45
+
+
+EgoSuite: human hands
+ABC-130K: real robot
+RoboTwin 2.0 (clean): simulation
+Figure 15: EEF label alignment. Red, green, and blue mark the measured local x, y, and z axes (8 cm)
+projected into the main camera view. The model receives the images without overlays.
+even when the wrist stays still. A wrist-centered frame keeps this change in opening separate from the motion
+of the hand as a whole. For human hands, the initial x direction points from the wrist toward the centroid
+of the index, middle, and ring knuckles; z is the cross product of the wrist-to-index and wrist-to-little-finger
+knuckle vectors. We reverse both directions for the left hand, then orthonormalize the frame. We align robot
+gripper frames to the same axis convention.
+For human hands, opening is the 3D thumb–index fingertip distance, clipped to 6.45–132.38 mm (left) or 5.55–
+114.75 mm (right) and mapped linearly from closed (−1) to open (+1). Parallel grippers use jaw separation
+on the same scale. Each side contributes a standardized position (3 channels), the first two rotation-matrix
+columns (6), and opening (1). A dexterous hand can reuse the shared pose while an embodiment-specific
+head predicts individual finger joints (Section 2.4). We mask missing channels and padded steps.
+Action normalization. We apply per-channel z-score normalization to the translational components of
+the shared action representation, leaving the 6D rotation unchanged. Normalization statistics are computed
+jointly across all mid-training datasets and retained during downstream adaptation.
+Newly introduced
+embodiment-specific control channels, such as joint targets, are normalized using statistics from the corre-
+sponding downstream dataset.
+D.3
+Training Recipe
+We train for approximately 188,000 steps (Table 19), adding RoboLab demonstrations for the final 6,500.
+We sample main-camera observations at 1 Hz, drawing 0–8 seconds of observation history initially and 0–20
+seconds thereafter. Some sources use the full available history, up to the start of the episode.
+Table 19. Stage 3 training recipe. Steps are per phase, rounded to the nearest thousand. Human share is the
+fraction of samples drawn from human video at the end of each phase.
+Training phase
+Steps
+Human share
+Observation history
+Human and robot
+113,000
+48%
+0–8 s
+Human and robot, extended history
+25,000
+48%
+0–20 s
+Robot only
+50,000
+0%
+0–20 s
+Global batch size: 4,096 samples (64 per GPU). EMA decay: up to 0.999.
+Learning rate after warmup: 10−5 (video), 10−4 (action).
+We train on 64 NVIDIA B300 GPUs across eight nodes using BF16 mixed precision and DeepSpeed ZeRO-2.
+We use AdamW (β1 = 0.9, β2 = 0.95) with constant learning rates after warmup. We clip the gradient norm
+to 1 and give the masked video and action losses equal weight.
+For the scaling experiments (Section 4.2.2), all five models use the same Stage 2 video checkpoint to initialize
+the video branch.
+46
+
+
+Instruction dropout for classifier-free guidance. We train with and without task text while retaining
+the visual observations, embodiment, and camera description. In extended-history training, 10% of samples
+omit the task and subtask, providing the task-unconditioned prediction for classifier-free guidance (CFG).
+We sample the task alone for 40%, the task and current subtask for 40%, and a richer prompt with optional
+scene, object, or motion annotations for 10%. For example, the utensil-sorting task in Figure 15 (left) has
+the subtask Align the silver spoons on the shelf. We sample alternative phrasings where available and join
+successive subtasks in temporal order when a sample spans a transition.
+D.4
+Inference Recipe
+HWM-0 supports different inference modes through the same world-action architecture.
+We distinguish
+explicit world prediction, joint world-action prediction, and robot control.
+For robot control, the video
+branch provides predictive features without requiring RGB decoding.
+World prediction. We iteratively denoise future video latents conditioned on the observation context and
+task instruction, and decode the resulting latents into video frames.
+Joint world-action prediction. We iteratively denoise future video latents and action chunks, with the
+action branch attending to intermediate video features. Both the predicted video and action trajectory are
+returned.
+Robot control. We use two modes that trade off inference eﬀiciency and manipulation precision. In the
+fast mode, we adopt one-pass future conditioning [68]: predictive visual features are extracted in a single
+video denoising step and reused throughout action denoising. In the iterative mode, the video and action
+branches are iteratively denoised, allowing the action branch to attend to progressively refined predictive
+visual features. The fast mode reduces inference cost, while the iterative mode is preferred for precision-
+sensitive manipulation. Neither control mode requires decoding the predicted video.
+E
+Simulation Benchmark Protocols
+E.1
+Benchmark Tasks and Evaluation Protocols
+RoboDojo.
+RoboDojo [25] uses a bimanual ARX X5 in Isaac Sim for 42 tasks: 12 Generalization, 8
+Precision, 8 Long-Horizon, 6 Memory, and 8 Open tasks.
+We evaluate all five categories in simulation.
+Each of the 12 Generalization tasks is tested with both standard layouts and randomized objects, clutter,
+backgrounds, and lighting. The reference protocol uses three seeds with 50 episodes per task and seed. For
+each Generalization task, it splits these into 25 standard and 25 randomized episodes. The benchmark sets
+task-specific horizons from the 90th percentile of demonstration length, with a multiplier of 1.2 for most
+tasks and 1.5 for short automatically generated tasks. Progress score (PS) gives partial credit and success
+rate (SR) counts episodes that complete the task. Overall PS and SR weight the five categories equally.
+Mind2Act World. Mind2Act World [27] uses a bimanual ARX X5 in Isaac Sim and defines 30 tasks, with 10
+each for history-dependent reasoning (Mind), physical execution (Act), and their combination (Mind2Act).
+We follow the full end-to-end evaluation protocol.
+For each task and each of three diﬀiculty levels, we
+evaluate the same 50 instances in both Clean and Random scenes. Random adds clutter and varies surface
+materials and lighting while preserving the task instance. Each policy runs 4,500 episodes per setting, for a
+total of 9,000 episodes. Both settings use a time limit of 1.2× the 90th percentile of demonstration durations.
+The task scorer awards partial credit on a 0–100 scale and checks task-specific conditions for success. We
+average Clean and Random results equally within each category. The overall score weights Mind, Act, and
+Mind2Act by 0.25, 0.25, and 0.50, respectively. Overall SR pools all 9,000 episodes.
+RoboLab-120. RoboLab-120 [28] uses a Franka Panda with a Robotiq 2F-85 gripper in Isaac Sim for 120
+language-conditioned manipulation tasks. We evaluate the Default instruction setting on all 64 simple, 39
+moderate, and 17 complex tasks. We run ten trials per task, for 1,200 trials in total. Task-specific time limits
+47
+
+
+range from 20 to 300 seconds of simulated time. A rollout succeeds if it meets the task’s goal condition. We
+pool trials within each diﬀiculty and across all tasks to compute the corresponding SRs. The completion
+score gives a successful rollout full credit and otherwise uses its recorded subtask score.
+RoboCasa365. RoboCasa365 [30] evaluates household manipulation in simulated kitchens with a Franka
+Panda mounted on an Omron mobile base. We evaluate a multi-task policy on 50 tasks in the pretraining
+kitchens. The task set comprises 18 Atomic-Seen, 16 Composite-Seen, and 16 Composite-Unseen tasks. The
+seen and unseen split names refer to the benchmark’s Human300 task split. The oﬀicial protocol uses 50
+rollouts per task and task-specific horizons. A rollout is successful when it satisfies the task’s completion
+predicate within its horizon. We average task SRs within each split and across all 50 tasks.
+RoboTwin 2.0. RoboTwin 2.0 [33] evaluates bimanual manipulation on Aloha-AgileX across 50 simulated
+tasks. In the co-train track, we post-train HWM-0 on Clean demonstrations and evaluate the same check-
+point on both the Clean and Random splits. Random varies the visual environment, clutter, and camera
+viewpoints. We run 100 trials per task per split, for 5,000 trials per split and 10,000 in total. Task-specific
+limits range from 400 to 1,700 control steps. SR counts episodes that satisfy the task success condition. We
+report the split-level SRs and their arithmetic mean.
+LIBERO-Plus.
+LIBERO-Plus [37] applies controlled perturbations to the Spatial, Object, Goal, and
+Long suites of the simulated Franka manipulation benchmark LIBERO [35]. The test set comprises 10,030
+perturbed instances across seven categories: camera viewpoint, robot initialization, language, lighting, back-
+ground, sensor noise, and object layout. The categories contain different numbers of instances. We evaluate
+HWM-0 out of the box using the shared Stage 3 mid-training checkpoint, without benchmark-specific post-
+training. SR counts rollouts that satisfy the task goal. In Table 8, Reported preserves the aggregate from
+the original source, and Mean gives each of the seven category rates equal weight for comparison.
+LIBERO-Pro.
+LIBERO-Pro [36] extends the Spatial, Object, Goal, and Long suites of LIBERO [35],
+which use a simulated Franka arm. We evaluate four types of perturbations. Object changes the objects
+to manipulate, Position changes their initial arrangement, Semantic rephrases the instruction, and Task
+changes the goal. The reference protocol uses 50 evaluation episodes per task. SR records whether the robot
+completes the goal under the perturbed setting. Avg. is the arithmetic mean of the four displayed SRs,
+rounded to two decimal places.
+DexJoCo. DexJoCo [42] uses Franka Panda arms with Allegro hands in MuJoCo for six single-arm and five
+bimanual tasks spanning tool use, articulated-object manipulation, and bimanual coordination. We report
+the randomized object placement setting, with separate means over all 11 tasks and over the 10 tasks that
+exclude Unlock iPad. The benchmark’s reference protocol uses 50 episodes per task and random seed, with
+three evaluation seeds. A trial succeeds when it meets the task-specific completion condition. Both reported
+means weight the included tasks equally.
+HandsOn. HandsOn [41] evaluates dexterous manipulation in PhysX with ROKAE AR5-08 arms and first-
+generation Wuji Hands. We use the 50-task split covering primitive, functional, and contact-rich interactions.
+The multi-task protocol specifies 100 trials per task. The full evaluation horizon is three times the 75th-
+percentile expert duration for each task. We also score success at the unscaled 75th-percentile limit. A
+rollout succeeds if it meets the task’s success condition within the specified time budget. The aggregate SR
+weights all 50 tasks equally at each horizon.
+Bench2Dex. Bench2Dex [39] evaluates bimanual tasks such as assembly, packing, and tool use across 26
+task–embodiment settings and 12 robot embodiments that pair different arms and dexterous hands. We use
+the vision-only multi-task track. Its four channels are None, Equivariance (geometric changes), Invariance
+(visual changes), and Full (both). The reference protocol uses 50 episodes per task–embodiment setting and
+channel with task-partitioned seeds, for 5,200 episodes per policy. It sets the horizon to 1.5× the recorded
+expert horizon for each task. A rollout succeeds when the terminal predicate holds for the configured dwell
+time. Overall SR gives equal weight to all settings within each channel and then averages the four channels
+equally. Latched stage completion rate (LSCR) credits intermediate stages even when a rollout fails. The
+composite score combines SR, LSCR, and eﬀiciency on successful trials.
+48
+
+
+Table 20. Additional action dimensions for each robot embodiment. For each robot, we count the scalar
+outputs predicted at each step beyond the shared EEF pose and gripper opening. Zero indicates no extra output.
+Benchmark
+Mind2Act
+RoboLab-120
+RoboCasa365
+RoboTwin 2.0
+DexJoCo
+HandsOn
+Bench2Dex
+Arm model
+ARX X5
+Panda
+Panda
+AgileX
+Panda
+AR5-08
+Multiple
+Arm count
+2
+1
+1
+2
+1 or 2
+2
+2
+End effector
+Gripper
+2F-85
+Gripper
+Gripper
+Allegro
+Wuji
+Multiple
+Arm signal
+Joints
+Joints
+EEF
+Joints
+EEF
+EEF
+EEF
+Hand signal
+Opening
+Opening
+Opening
+Opening
+Joints
+Joints
+Joints
+Arm dim.
+12
+7
+6
+12
+0
+0
+0
+Hand dim.
+0
+0
+1
+0
+16 or 32
+40
+12–44
+Base dim.
+0
+0
+4
+0
+0
+0
+0
+Total added
+12
+7
+11
+12
+16 or 32
+40
+12–44
+E.2
+Embodiment-Specific Adaptation and Policy Execution
+During unified world-action mid-training, HWM-0 learns task-space motion patterns from human, robot,
+and simulated interactions through a shared action representation (Section 2.4). Our goal in downstream
+adaptation is to transfer these motion patterns to each robot while learning the controls needed to execute
+them.
+To keep the motion prediction objective consistent across embodiments, we retain shared action
+supervision when fine-tuning the Stage 3 mid-training checkpoint (Section 3). We add policy outputs only
+as required by the robot’s control interface.
+E.2.1
+Reusing the Shared Action Representation
+On RoboDojo, LIBERO-Plus, and LIBERO-Pro, the action space remains unchanged from mid-training.
+For each active arm, the policy predicts a sequence of wrist-centered EEF poses and gripper openings. We
+express all poses in an action chunk in the camera frame Ct of the current observation (Section 2.4).
+For execution, we transform the predicted poses into the controller’s reference frame and account for the
+offset between the wrist and the gripper’s control point. The controller can use these poses directly or apply
+inverse kinematics (IK) to compute joint angle targets.
+E.2.2
+Extending the Action Space for Embodiment-Specific Control
+EEF motion and gripper opening alone cannot capture individual finger movements during in-hand manip-
+ulation or mobile base motion. We train the policy to predict these additional actions where needed and to
+output arm joint targets for direct joint-space control.
+During fine-tuning, an embodiment-specific input projection maps the robot’s proprioceptive state to a
+state token. The cross-embodiment action adapter adds embeddings of the native control signals to the
+corresponding shared action tokens (Section 2.4). A shared action head predicts shared actions from the
+action transformer’s hidden states, while an embodiment-specific head predicts native actions from the same
+states.
+Table 20 summarizes the action space used across the remaining seven benchmarks. Arm dim. counts arm
+outputs beyond the nine values per EEF pose (three translation and six rotation), excluding joint targets
+computed by IK. Hand dim. counts outputs beyond gripper opening, and Base dim. counts mobile-base
+outputs.
+On Mind2Act and RoboTwin 2.0, the policy predicts six joint targets per arm (12 in total),
+while on RoboLab-120 it predicts seven joint targets for the Panda arm; these policies retain the shared
+gripper-opening representation. On RoboCasa365, the policy outputs 11 native task-space and mobile-base
+commands alongside the shared representation (six relative EEF components, one gripper command, and
+49
+
+
+four base-motion values). On DexJoCo, HandsOn, and Bench2Dex, EEF poses suﬀice for arm control while
+the policy predicts finger joint targets: 16 per hand on DexJoCo (16 single-arm, 32 bimanual), 20 per hand
+on HandsOn (40 total), and 12–44 across the bimanual embodiments in Bench2Dex.
+E.3
+Benchmark Post-Training
+Where downstream adaptation is used, we post-train HWM-0 from the unified world-action mid-training
+checkpoint on robot demonstrations using the action representation described in Section E.2. LIBERO-
+Plus and LIBERO-Pro require no benchmark-specific post-training. Table 21 summarizes the post-training
+settings for the simulation benchmarks. The RoboLab-120 comparison, InstructMove policy comparison,
+and real-world DROID evaluation use a shared HWM-0 checkpoint post-trained on DROID for 20,000 steps.
+Table 21.
+Benchmark-specific post-training settings for HWM-0. A dash (–) indicates that a setting is
+not used; LIBERO-Plus and LIBERO-Pro are evaluated directly with Stage 3 mid-training checkpoints without
+benchmark-specific post-training.
+Benchmark
+Global batch size
+Training steps
+Image augmentation
+RoboDojo
+768
+50,000
+Color jitter
+Mind2Act World
+256
+50,000
+–
+RoboLab-120
+2048
+20,000
+Crop + jitter
+RoboCasa365
+1024
+30,000
+–
+RoboTwin 2.0
+2048
+10,000
+Color jitter
+LIBERO-Plus
+–
+OOB (Stage 3)
+–
+LIBERO-Pro
+–
+OOB (Stage 3)
+–
+DexJoCo
+256
+50,000
+–
+HandsOn
+256
+50,000
+–
+Bench2Dex
+256
+80,000
+–
+E.3.1
+HWM-E2E Post-Training on RoboDojo
+Many RoboDojo tasks require coordinating multiple subtasks over extended horizons. We therefore adopt
+HWM-E2E (Section 3.4) for benchmark-specific post-training, jointly training the internal VLM planner and
+the world-action policy using robot demonstrations. The planner operates with a given task procedure and
+visual observations, without an external agent.
+F
+Real-World Manipulation Protocols
+We compare five policies on the same DROID tasks and evaluate task-specific HWM-0 checkpoints on a
+bimanual robot with dexterous hands.
+F.1
+Generalist Manipulation on DROID
+Setup and trials. The 7-DoF Franka Emika Panda uses a Robotiq 2F-85 parallel-jaw gripper, two external
+ZED 2 stereo cameras, and one wrist-mounted ZED Mini. We use HWM-0 after 20,000 post-training steps
+on DROID and public DROID checkpoints for the baselines. We reset the arm before every trial and match
+the ten initial layouts per task across policies. Retries share the trial’s time limit; timeouts count as failures.
+Scoring. PS averages the share of available milestone credit earned (including partial credit) over ten trials.
+SR is the share of trials completed in time. Overall weights all eight tasks equally (Table 22).
+50
+
+
+Task instructions. The atomic tasks are Place A2B, Spatial Pick, Open Drawer, and Color-Cued Stacking.
+Stacking uses “Put the red block on the green block” or “Put the green block on the red block.” Of the three
+compositional tasks, Dish Clearing (“Put both cups and the bowl into the bin”) and Object Sorting (“Pack
+the red objects in right container and blue object in the left container”) allow any placement order. Place
+and Close requires placement before drawer closure. Marker to Mug is the basic reference.
+Results by task group. HWM-0 leads on mean PS for atomic (72.81%) and compositional tasks (74.67%).
+Its atomic SR is 47.50% (19/40), behind Cosmos3-Edge at 50.00% (20/40).
+On compositional tasks,
+GR00T 1.7 leads at 26.67% (8/30); HWM-0 reaches 13.33% (4/30), all on Dish Clearing (4/10). HWM-0
+records 0/10 successes each on Object Sorting (72% mean PS) and Place and Close (73%).
+Table 22. Physical DROID trials by task and policy. Cells give progress score (PS, gray; 0–100) / success rate
+(SR, black; %) over ten trials. Overall weights the eight tasks equally. Bold and underlining mark the two highest
+distinct values per metric and row, including ties. Artic.: articulated object manipulation; IF: instruction following.
+Category
+Task
+π0.5
+MolmoAct2 GR00T 1.7 Cosmos3-Edge
+HWM-0
+Atomic IF
+Place A2B
+84.90/50
+88.40/60
+98.30/90
+100.00/100
+96.60/80
+Spatial Pick
+20.00/20
+20.00/20
+20.00/20
+30.00/30
+53.33/50
+Open Drawer (Artic.)
+40.00/20
+25.00/0
+43.00/10
+38.00/0
+48.00/10
+Color-Cued Stacking
+85.60/20
+88.10/40
+90.70/50
+94.90/70
+93.30/50
+Compositional IF Dish Clearing
+45.00/10
+67.00/20
+61.00/30
+28.00/0
+79.00/40
+Object Sorting
+72.00/10
+77.00/50
+77.00/40
+53.00/0
+72.00/0
+Place and Close (Artic.)
+77.00/30
+70.00/0
+60.00/10
+67.00/30
+73.00/0
+Basic (reference)
+Marker to Mug
+77.49/40
+69.15/20
+89.10/50
+92.40/60
+90.80/50
+Overall
+62.75/25.00 63.08/26.25 67.39/37.50
+62.91/36.25
+75.75/35.00
+F.2
+Dexterous Physical Interactions
+Platform and task adaptation. Each 7-DoF Tianji arm carries a 20-DoF Wuji Hand 2. Both arms
+and hands receive joint angle targets at deployment. We fine-tune HWM-0 for 20,000 steps per task on
+teleoperated demonstrations collected on this platform: three hours for ironing and folding, six for clothes
+hanging, and six for bulb installation.
+Ironing and folding. A trial begins with ironing and continues with folding the same garment. We run
+ten trials on test-set garments and ten on garments of different colors and sizes that were absent from both
+training and adaptation.
+Clothes hanging. The robot picks up a hanger, uses both hands to insert it into the garment, and hangs
+the garment on a rack. Ten trials use a single garment; ten require the robot to hang a specified target from
+among several garments.
+Bulb installation. The robot must select the target bulb, align it with the socket, screw it in, and turn
+on the switch to light it. Ten trials use medium bulbs. The varied condition combines five trials with small
+bulbs and five with large bulbs.
+Stage scores and aggregation. Each clothing trial has six stages; each bulb trial has five. We score each
+stage as 1 for a pass and 0 for a failure. For PS, we calculate the percentage of stages passed in each trial
+and average these percentages, giving clothing and bulb trials equal weight. SR is the percentage of trials
+in which every stage scores 1 (Table 16).
+51

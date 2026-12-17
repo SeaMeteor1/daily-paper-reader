@@ -1,0 +1,489 @@
+{
+  "date": "20261208-20261217",
+  "date_label": "2026-12-08 ~ 2026-12-17",
+  "generated_at": "2026-12-17 17:55:34 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.12289v1",
+      "route": "20261208-20261217/2612.12289v1-agentmimic-cross-embodiment-transfer-for-humanoid-whole-body-control-with-agentic-weight-editing",
+      "title": "AgentMimic: Cross-Embodiment Transfer for Humanoid Whole-Body Control with Agentic Weight Editing",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "通过权重编辑将预训练人形机器人全身控制策略跨具身迁移",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.17745v1",
+      "route": "20261208-20261217/2612.17745v1-laxe-learning-a-unified-latent-action-space-across-embodiments",
+      "title": "LAXE: Learning a Unified Latent Action Space across Embodiments",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "统一跨具身潜在动作空间，对齐不同机器人与人类视频的动作空间",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.17761v1",
+      "route": "20261208-20261217/2612.17761v1-mapless-asynchronous-coordination-of-heterogeneous-robot-teams-via-multi-agent-reinforcement-learning",
+      "title": "Mapless Asynchronous Coordination of Heterogeneous Robot Teams via Multi-Agent Reinforcement Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 10.0,
+      "evidence": "面向异构机器人团队，采用多智能体强化学习实现无地图异步协调",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.13011v1",
+      "route": "20261208-20261217/2612.13011v1-mobridge-learning-transferable-latent-actions-for-cross-embodiment-world-modeling",
+      "title": "MoBridge: Learning Transferable Latent Actions for Cross-Embodiment World Modeling",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "跨具身世界建模与操作迁移的可迁移潜在动作",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.14139v1",
+      "route": "20261208-20261217/2612.14139v1-gaia-vla-a-geometric-spatial-adaptive-vision-language-action-model",
+      "title": "Gaia-VLA: A Geometric Spatial-Adaptive Vision-Language-Action Model",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "分层视觉-语言-动作模型，通过几何空间引导将视觉观测映射到末端执行器动作",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.14599v1",
+      "route": "20261208-20261217/2612.14599v1-geoact-explicit-geometric-action-decoding-for-vision-language-action-models",
+      "title": "GeoAct: Explicit Geometric Action Decoding for Vision-Language-Action Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "改进视觉-语言-动作模型的显式几何动作解码",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.15199v1",
+      "route": "20261208-20261217/2612.15199v1-dejaworld-scaling-action-conditioned-world-models-through-in-context-dynamics-grounding",
+      "title": "DejaWorld: Scaling Action-Conditioned World Models through In-Context Dynamics Grounding",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "通过上下文动力学锚定，使共享动作条件世界模型能跨异构机器人具身与环境学习",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.17072v2",
+      "route": "20261208-20261217/2612.17072v2-from-my-robot-to-yours-turning-local-experience-into-transferable-robot-skills",
+      "title": "From My Robot to Yours: Turning Local Experience into Transferable Robot Skills",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "跨异构机器人平台的技能迁移，无需新数据或重训",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.17748v1",
+      "route": "20261208-20261217/2612.17748v1-netvla-networked-vision-language-action-models-for-coordinated-multi-robot-manipulation",
+      "title": "NetVLA: Networked Vision-Language-Action Models for Coordinated Multi-Robot Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向多机器人协同操作的网络化VLA模型",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.19892v2",
+      "route": "20261208-20261217/2612.19892v2-ego-mint-learning-generalist-manipulation-policies-from-ego-centric-human-and-robot-data",
+      "title": "Ego-MINT: Learning Generalist Manipulation Policies from Ego-Centric Human and Robot Data",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "用多具身异构人机数据训练通用操作策略",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.21757v1",
+      "route": "20261208-20261217/2612.21757v1-get-vla-grounded-execution-tokens-for-compact-vision-language-action-policies",
+      "title": "GET-VLA: Grounded Execution Tokens for Compact Vision-Language-Action Policies",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "紧凑视觉-语言-动作策略中的接地执行令牌接口",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.21781v1",
+      "route": "20261208-20261217/2612.21781v1-vision-grounded-metric-primitives-for-precise-and-compositional-robotic-manipulation",
+      "title": "Vision-Grounded Metric Primitives for Precise and Compositional Robotic Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "视觉语言动作模型结合物体几何重建实现精确操作",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.22208v1",
+      "route": "20261208-20261217/2612.22208v1-ka-vla-a-kinematics-aware-vision-language-action-model-for-cross-embodiment-transfer",
+      "title": "KA-VLA: A Kinematics-Aware Vision-Language-Action Model for Cross-Embodiment Transfer",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "运动学感知的视觉-语言-动作模型，以机器人形态为条件实现跨具身泛化",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.23701v1",
+      "route": "20261208-20261217/2612.23701v1-0-from-human-interaction-and-motion-to-humanoid-loco-manipulation",
+      "title": "$Σ_0$: From Human Interaction and Motion to Humanoid Loco-Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "从第一人称人类视频学习交互与协调先验，用于人形机器人移动操作",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.24804v1",
+      "route": "20261208-20261217/2612.24804v1-identifying-embodiment-gaps-as-context-for-cross-embodiment-robotic-policy-learning",
+      "title": "Identifying Embodiment Gaps as Context for Cross-Embodiment Robotic Policy Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "以系统辨识上下文条件化共享策略实现跨具身操作学习",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.24933v1",
+      "route": "20261208-20261217/2612.24933v1-hwm-0-technical-report-scaling-robot-learning-through-unified-world-modeling",
+      "title": "HWM-0 Technical Report: Scaling Robot Learning through Unified World Modeling",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "利用人类、机器人和仿真经验及共享任务空间动作训练通用机器人世界模型",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.25745v1",
+      "route": "20261208-20261217/2612.25745v1-web-vla-pretraining-generalist-vision-language-action-models-on-in-the-wild-internet-videos",
+      "title": "Web-VLA: Pretraining Generalist Vision-Language-Action Models on In-the-Wild Internet Videos",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "利用互联网视频预训练通用VLA模型并支持跨具身迁移",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.26898v1",
+      "route": "20261208-20261217/2612.26898v1-waim-scaling-cross-embodiment-manipulation-with-world-action-image-models",
+      "title": "WAIM: Scaling Cross-Embodiment Manipulation with World Action Image Models",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "通过共享动作图像运动目标实现跨具身机器人操作学习",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.12251v1",
+      "route": "20261208-20261217/2612.12251v1-superdynamics-learning-implicit-policies-as-continuous-time-action-functions",
+      "title": "SuperDynamics: Learning Implicit Policies as Continuous-Time Action Functions",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "视觉语言模型通过超网络和可微ODE构造连续时间动作函数形式的局部隐式策略",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.12717v1",
+      "route": "20261208-20261217/2612.12717v1-a-portable-data-collection-system-with-human-gaze-toward-coarse-to-fine-imitation-learning",
+      "title": "A Portable Data Collection System with Human Gaze toward Coarse-to-Fine Imitation Learning",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "便携式数据采集系统记录人类注视示范，用于由粗到细的模仿学习",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.13002v1",
+      "route": "20261208-20261217/2612.13002v1-pivot-policy-improvement-via-trust-region-optimization-from-deployment-experience",
+      "title": "PIVOT: Policy Improvement via Trust-Region Optimization from Deployment Experience",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "利用部署经验对机器人基础模型进行强化学习后训练",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.13239v1",
+      "route": "20261208-20261217/2612.13239v1-physguide-steering-robotic-actions-through-active-physical-perception",
+      "title": "PhysGuide: Steering Robotic Actions through Active Physical Perception",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "以主动物理感知增强视觉-语言-动作模型的操作决策",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.12760v1",
+      "route": "20261208-20261217/2612.12760v1-vitacdex-visuo-tactile-policy-learning-for-dexterous-in-hand-object-reorientation",
+      "title": "ViTacDex: Visuo-Tactile Policy Learning for Dexterous In-hand Object Reorientation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "融合视觉与触觉感知表征的机器人灵巧操作感知控制",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.12818v1",
+      "route": "20261208-20261217/2612.12818v1-roboact-worldvla-reinforcing-action-generation-with-a-latent-action-understanding-world-model",
+      "title": "RoboAct-WorldVLA: Reinforcing Action Generation with a Latent Action-Understanding World Model",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "以潜在动作理解世界模型强化视觉语言动作生成",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.12919v1",
+      "route": "20261208-20261217/2612.12919v1-preflight-agent-review-and-inference-time-guidance-for-frozen-vision-language-action-policies",
+      "title": "PreFlight: Agent Review and Inference-Time Guidance for Frozen Vision-Language-Action Policies",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "面向冻结VLA策略的推理时引导接口",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.13060v1",
+      "route": "20261208-20261217/2612.13060v1-grounded-automated-and-explainable-a-neurosymbolic-framework-for-robot-affordance-reasoning",
+      "title": "Grounded, Automated, and Explainable: A Neurosymbolic Framework for Robot Affordance Reasoning",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "融合硬件接地与多智能体解释的机器人可供性推理神经符号框架",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.13247v1",
+      "route": "20261208-20261217/2612.13247v1-task-conditioned-generative-design-of-robotic-hands-with-simulation-in-the-loop",
+      "title": "Task-conditioned Generative Design of Robotic Hands with Simulation in the Loop",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "多模态大模型生成手部设计并由仿真在环强化学习优化",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.14474v1",
+      "route": "20261208-20261217/2612.14474v1-parameter-efficient-domain-adaptive-object-detection-via-noise-guided-layer-selection",
+      "title": "Parameter Efficient Domain Adaptive Object Detection via Noise-Guided Layer Selection",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "在域偏移下通过选择骨干层实现目标检测适配",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.14489v1",
+      "route": "20261208-20261217/2612.14489v1-h2-detr-hierarchical-hybrid-vision-transformer-for-real-time-object-detection",
+      "title": "H2-DETR: Hierarchical Hybrid Vision Transformer for Real-Time Object Detection",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "可用于机器人视觉系统的实时目标检测骨干",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    },
+    {
+      "paper_id": "2612.14682v1",
+      "route": "20261208-20261217/2612.14682v1-loss-goes-down-the-robot-picks-the-wrong-bowl-embodied-priors-make-coding-agents-lifelong-robot-learners",
+      "title": "Loss Goes Down, the Robot Picks the Wrong Bowl: Embodied Priors Make Coding Agents Lifelong Robot Learners",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "x-embodiment"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "利用具身先验引导编码智能体进行视觉-语言-动作策略持续学习",
+      "first_seen_at": "2026-12-17 17:55:34 UTC",
+      "updated_at": "2026-12-17 17:55:34 UTC"
+    }
+  ]
+}
