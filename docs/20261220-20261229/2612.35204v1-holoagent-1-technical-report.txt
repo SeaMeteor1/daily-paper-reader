@@ -1,0 +1,939 @@
+Title: HoloAgent-1 Technical Report
+
+URL Source: https://arxiv.org/pdf/2612.35204v1
+
+Published Time: Tue, 22 Dec 2026 07:46:37 GMT
+
+Number of Pages: 27
+
+Markdown Content:
+# HoloAgent-1 Technical Report 
+
+Xiaolin Zhou , Tingyang Xiao , Pengna Li , Jialiang Han , Boyang Yu , Zhijie Ni , Liu Liu ,
+
+Yucheng Wang , Zhizhong Su ∗
+
+Horizon Robotics HoloAgent Team 
+
+∗Corresponding author. 
+
+HoloAgent-0 demonstrated how large language models can orchestrate expert skills and learned policies for long-horizon robotic tasks. However, the model focused on initial planning, leaving most subsequent decisions to predefined workflows. We introduce HoloAgent-1, a unified Robot-Use Agent (RUA) framework for navigation and manipulation. Throughout execution, the model uses obser-vations, tool feedback, and task memory to decide whether to advance to the next subtask, recover from failure, or replan. In heterogeneous teams, a main agent assigns subtasks according to robot capabilities and task dependencies, while robot subagents manage local execution. Shared tools and environment adapters support the same Harness in simulation and real-world deployment. Execution records enable offline recursive self-improvement (RSI) of the Harness. On navigation benchmarks, HoloAgent-1 with HoloNav-0 achieves 93% success on the R2R-CE Rand100 development set and 70.83% on HM3D-OVON-120 at 0.25 m, comparable overall to human performance. On the full 2,100-episode RoboDojo benchmark, HoloAgent-1 with HWM-0 raises the five-dimension mean suc-cess rate from 41.72% to 51.18% and the mean progress score from 48.41 to 58.24 over standalone HWM-0. In a complex real-world laundry workflow, HoloAgent-1 coordinates five robots of three types across 15 interdependent subtasks, dynamically scheduling parallel execution and cross-robot handoffs based on execution evidence. 
+
+Code: https://github.com/HorizonRobotics/HoloAgent 
+
+Webpage: horizonrobotics.github.io/robot_lab/holoagent_1 
+
+Correspondence: Zhizhong Su at zhizhong.su@horizon.auto User Instruction 
+
+Task goal & workflow 
+
+Cloud LLM / VLM Services 
+
+Reasoning & visual grounding 
+
+Unified RUA Harness 
+
+Main Agent Team orchestration Task DAG Parallel subtasks Dependency-aware scheduling 
+
+Understand & Plan 
+
+Build a task dependency graph 
+
+Orchestrate & Schedule 
+
+Match ready subtasks to robot skills 
+
+Monitor Progress 
+
+Track progress and robot availability 
+
+Subtask Capabilities & progress 
+
+Robot Subagent A 
+
+Humanoid 
+
+Locomotion & manipulation 
+
+Subtask Capabilities & progress 
+
+Robot Subagent B 
+
+Wheeled dual-arm robot 
+
+Navigation & manipulation 
+
+Subtask Capabilities & progress 
+
+Robot Subagent C 
+
+Fixed dual-arm robot 
+
+Arm & gripper control 
+
+Per-Robot Execution Loop 
+
+Understand & Plan 
+
+Use task and spatial context 
+
+Schedule & Invoke Tools 
+
+Select tools for the subtask 
+
+Inspect Execution 
+
+Check observations and results 
+
+Task Control 
+
+Continue, recover or stop 
+
+Execution evidence & replanning 
+
+Memory Layer 
+
+Spatial Memory 
+
+Geometry, topology & occupancy Robot pose & localization 3D semantic map 
+
+> Hierarchical multimodal scene graph
+
+Floor Room View Object 
+
+Task Memory 
+
+Plan state 
+
+Goals, subtasks and progress 
+
+Observations 
+
+Sensor data and tool results 
+
+Execution history 
+
+Actions, failures and recovery 
+
+Tool calls Tool feedback 
+
+Shared Tool Layer 
+
+Memory Interaction 
+
+Build and update memory 
+
+Retrieve relevant context 
+
+Voice Interaction 
+
+Speech recognition 
+
+Speech synthesis 
+
+Observation and Perception 
+
+Capture and grounding 
+
+Segmentation and mapping 
+
+State Estimation 
+
+LiDAR / visual localization 
+
+Simulation state 
+
+Navigation 
+
+HoloNav-0 · MapVLN 
+
+Relative motion & backtracking 
+
+Manipulation 
+
+HoloBrain-0.5 · HWM-0 
+
+Arm & gripper tools 
+
+Locomotion 
+
+HoloMotion-2 · Native control 
+
+Sparse & whole-body tracking 
+
+Code as Policy 
+
+Generate new tools 
+
+Compose existing tools 
+
+Motion commands Observations, state & feedback 
+
+Environment Adaptation Layer 
+
+Unified observation, state and execution interfaces 
+
+Simulation 
+
+Task 
+
+Navigation Manipulation 
+
+Simulator 
+
+Habitat Isaac Sim 
+
+Benchmarks 
+
+R2R, OVON RoboDojo 
+
+Real-World Deployment 
+
+Heterogeneous robot platforms 
+
+Onboard sensing & motion control 
+
+Offline Harness RSI 
+
+Recursive self-improvement 
+
+Analyze Execution Records 
+
+Inspect trajectories and failure cases 
+
+Refine the Harness 
+
+Update tools, policies and memory 
+
+Validate Revisions 
+
+Re-evaluate under the same protocol 
+
+> Validated revisions
+
+Figure 1: HoloAgent-1 unifies navigation and manipulation within a single RUA framework. 1arXiv:2612.35204v1 [cs.RO] 21 Dec 2026 1 Introduction 
+
+Vision–language–action models (VLAs) [1, 2, 3] and world action models (WAMs) [4] generate robot actions from instructions and observations. Long-horizon tasks often require a robot to combine these learned policies with specialized algorithms for localization, navigation, and motion planning. A user typically specifies the desired outcome, leaving the robot to infer intermediate goals, select the skills needed to achieve them, and decide when to move from one step to the next. With HoloAgent-0 [5], we showed how a large language model could orchestrate these skills in the real world. The model used persistent 3D spatial memory to connect instructions to objects and places, then organized expert skills and learned policies into an executable graph. We demonstrated object search, mobile manipulation, and coordination across robots. In one demonstration, a robot carried a laundry basket to a worktable, removed the garments, and folded them. HoloAgent-0 monitored task progress and could replan when a skill failed. Yet predefined workflows still governed much of the execution, limiting the model’s ability to adjust the next action or redistribute work across robots as conditions changed. To give the model this flexibility, we introduce HoloAgent-1 , a unified Robot-Use Agent (RUA) framework for navigation and manipulation. In the RUA paradigm [6], the model delegates subtasks to tools, inspects the results, and decides how to proceed. Our key insight is that task-level reasoning can generalize across embodiments even when their skills are highly specialized. The agent checks whether the outcome enables the next step, even if another robot takes it. Figure 1 shows how the unified RUA Harness applies this principle. The main agent builds a task dependency graph from the instruction and assigns ready subtasks to robot subagents based on their capabilities. Each subagent selects tools from the shared tool layer and uses feedback, observations, and memory to decide whether to proceed, recover, or replan. The environment adaptation layer provides common observation and control interfaces for simulation and real-world deployment. Subagents report progress and execution evidence to the main agent. In the laundry workflow, for example, the main agent schedules folding once the fixed station confirms receipt of the laundry and the wheeled robot reports that it has cleared the area. We use execution records to refine the Harness offline and evaluate each revision before adopting it. On navigation benchmarks, HoloAgent-1 with HoloNav-0 [7] achieves 93% success on the R2R-CE Rand100 development set [8, 9] and 70.83% on HM3D-OVON-120 [10, 11] at 0.25 m, comparable overall to human performance. On all 2,100 RoboDojo manipulation episodes [12], HoloAgent-1 with HWM-0 [4] raises the five-dimension mean success rate from 41.72% to 51.18% and the mean progress score from 48.41 to 58.24 relative to standalone HWM-0. In a complex real-world laundry workflow, HoloAgent-1 schedules 15 interdependent subtasks for a team of five robots of three types. Either station can handle a basket. While the assigned station folds the laundry, the mobile robot returns the empty basket. To our knowledge, HoloAgent-1 is the first RUA system to unify navigation and manipulation for individual robots and heterogeneous robot teams in a single framework spanning simulation and real-world deployment . We make three contributions. • A unified RUA framework for navigation and manipulation. A single Harness plans subtasks, invokes HoloNav-0 for navigation or HWM-0 for manipulation, and checks progress. It improves success rates in both domains without retraining either policy. The Harness supports offline recursive self-improvement (RSI), which raised success from 80% to 93% on the R2R-CE Rand100 development set [8, 9] by refining task control and planner selection. • Scaling from individual robots to heterogeneous teams. We extend the same progress checks to dependencies between robots. A subagent can recover locally, while the main agent uses reports from multiple robot subagents to decide when a handoff is complete, which assignments must change, and which tasks can proceed in parallel. • A shared tool layer for simulation and real-world deployment. We standardize tool calls and feedback for perception, mapping, localization, navigation, manipulation, and motion control. Through these interfaces, the same Harness invokes HWM-0 [4] in simulation and in the real world, HoloBrain-0.5 [13] for laundry tasks, and HoloMotion-2 [14] for humanoid whole-body control. 22 Related Work 
+
+## 2.1 Robot-Use Agents for Navigation and Manipulation 
+
+Navigation. One line of work develops agent harnesses specifically for vision-and-language navigation. AgenticNav gives the model tools to query depth, recall past views, and move toward a selected point [15]. NavRSI refines its navigation harness by analyzing trajectories and diagnosing failures [16]. 
+
+Manipulation. A parallel line of RUA research focuses on object manipulation. OpenRUA lets a coding agent control the robot through its native ROS 2 interface [17]. PyRUA-Lean combines motion primitives and learned policies in programs that check and retry individual actions [18]. 
+
+Cross-task evaluation. Few studies evaluate a single RUA Harness on navigation and manipulation as distinct tasks. MobileRUA evaluates household tasks that combine cross-room search with bimanual manipulation [19]. Uni-Robot-Agent reports quantitative results for manipulation [6] and demonstrates navigation in simulation [20]. We evaluate the same HoloAgent-1 Harness separately on route following, open-vocabulary object search, and manipulation. 
+
+## 2.2 From Individual Robots to Heterogeneous Teams 
+
+Single-robot RUAs. RUA evaluations typically focus on one robot at a time. Uni-Robot-Agent evaluates real-world manipulation on a single dual-arm platform [6]. MobileRUA evaluates two mobile manipulator platforms in separate settings [19]. 
+
+Multi-robot coordination. SMART-LLM and EMOS assign subtasks according to robot capabilities [21, 22]. RoboOS pairs a humanoid with a dual-arm robot for meal service [23]. CoMuRoS coordinates three robots to recover a dropped object and resume delivery [24]. In a team of three, Genie Master-Harness redirects two robots to a joint task and then restores their previous assignments [25]. 
+
+Scaling RUA to heterogeneous teams. Few RUA studies examine how to coordinate successive handoffs across robot types while independent tasks proceed in parallel. In HoloAgent-1, the main agent uses reports from robot subagents to determine which handoffs are complete and which tasks can start. The main agent can assign each basket to either of two fixed dual-arm stations, coordinating the selected station with two humanoids and a wheeled dual-arm robot. 
+
+## 2.3 Shared Tool Interfaces Across Simulation and Real-World Deployment 
+
+Observation and action interfaces. HomeRobot provides a common observation and action interface for Habitat and the Stretch robot [26, 27]. Uni-Robot-Agent standardizes tool arguments, units, and return values across environments [6]. HoloAgent-1 exposes learned policies, expert algorithms, and native sensing and control through one tool layer. In simulation and in the real world, the same Harness can delegate an entire subtask to a policy or interleave policy execution with individual tool calls. 
+
+Execution feedback. Uni-Robot-Agent excludes simulator-provided depth and task-verifier feedback to keep observations consistent with real-world deployment [6]. Genie Master-Harness checks observations against task completion criteria to revise policy guidance or replan [25]. HoloAgent-1 combines tool feedback, observations, and task memory to check whether the outcome of one subtask satisfies the prerequisites of the next. If a check fails, a subagent can retry locally while the main agent defers the handoff and lets independent work proceed. 33 System Architecture 
+
+## 3.1 Unified RUA Harness 
+
+Figure 1 presents the architecture of HoloAgent-1. The unified RUA Harness coordinates execution at two levels. The main agent manages the overall task and schedules work across robots. Each robot subagent plans and executes its assigned subtasks through the shared tool layer. Cloud-based language and vision–language models provide reasoning and visual grounding. 
+
+Task planning and scheduling. The main agent interprets the user instruction and organizes the resulting subtasks into a directed acyclic graph (DAG). Nodes represent subtasks, and edges encode dependencies between them. Each subagent registers its robot’s capabilities and reports its progress. The main agent uses these reports, the dependency graph, and robot availability to assign ready subtasks, schedule independent work in parallel, and revise assignments as execution proceeds. 
+
+Per-robot execution. Figure 2 expands the execution loop at the center of Figure 1. The subagent interprets its assignment in the current scene, selects and invokes tools, inspects the results, and decides how to proceed. It combines tool feedback, current observations, and relevant records from task memory to assess progress. It can continue with the current plan, initiate recovery, switch tools, replan, or end the subtask. The subagent reports progress and supporting evidence to the main agent. Per-Robot Execution Loop Assigned Subtask    
+
+> Inputs to Execution Inspection
+> Tool feedback Observations Task Memory End Task
+> Understand & Plan
+> Use task and spatial context
+> Schedule & Invoke Tools
+> Select and call tools
+> Inspect Execution
+> Assess execution evidence
+> Task Control
+> Decide how to proceed
+> Continue, initiate recovery, or switch tools Replan
+
+Figure 2: The per-robot execution loop within the RUA Harness. The agent inspects each result before selecting the next tool, initiating recovery, revising the plan, or ending the task. 
+
+Shared tools and environment adaptation. The shared tool layer groups expert algorithms, learned policies, and native robot capabilities under common calling conventions. The Code as Policy capability in Figure 1 lets the agent write code to define new tools or compose existing ones. The environment adaptation layer routes commands to the simulator or robot controller and returns observations and state updates. The tool layer passes the results back to the calling subagent for inspection. 
+
+Memory. Spatial memory organizes geometry, occupancy, and semantic information. A hierarchical scene graph links floors, rooms, views, and objects. Task memory tracks goals, subtask status, observations, tool results, and the history of actions and recovery attempts. Through Memory Interaction tools, the subagent builds and updates these records and retrieves relevant context for planning and execution inspection. 
+
+Offline Harness improvement. The bottom of Figure 1 shows the offline recursive self-improvement (RSI) process. We analyze execution records to locate failures, revise tool configurations, memory use, or task control, and reevaluate the updated Harness. Validated revisions inform subsequent runs. 43.2 Shared Tool Layer 
+
+The shared tool layer organizes capabilities by function. Expert algorithms, learned policies, and robot-native interfaces follow common tool invocation and feedback conventions, allowing the Harness to compose them within a task. Each subagent registers the tools available for its environment and embodiment. Returned results are associated with the task step that issued the call. Table 1: Capabilities and their implementations in the shared tool layer.          
+
+> Capability Implementations in HoloAgent-1 Memory Interaction Map construction, task logging, memory updates, and retrieval of relevant observations and past actions. Voice Interaction Speech recognition and synthesis. Observation and Perception Image capture, object grounding, segmentation, and occupancy mapping. State Estimation Real-world pose estimation from LiDAR or vision, or simulator state where permitted. Navigation HoloNav-0, relative motion, observation retrieval, trajectory backtracking, and endpoint checks in simulation; MapVLN and Nav2 for real-world navigation. Manipulation HWM-0 in simulation and in the real world (Figure 10), HoloBrain-0.5 in the laundry application, and direct arm and gripper tools. Locomotion HoloMotion-2 or robot-native control interfaces, depending on the embodiment. Code as Policy The agent generates code to define new tools and combine existing tools for a subtask.
+
+## 3.3 Environment Adaptation Layer 
+
+The environment adaptation layer provides common interfaces for observations, state queries, and control in simulation and in the real world. It maps requests to the native backend for each environment and embodiment. Simulation uses Habitat for navigation [27] and RoboDojo for manipulation in Isaac Sim [12, 28]. In real-world deployment, ROS 2 connects sensing, localization, and motion control components [29]. The same Harness executes task logic with tools selected for the available environment and embodiment. For an arrival check, for example, simulation can supply position under the evaluation protocol, whereas a deployed robot estimates its pose through localization. The Harness checks the arrival condition against the available execution evidence before deciding what to do next. 
+
+## 3.4 Heterogeneous Multi-Robot Coordination 
+
+The main agent assigns subtasks across a heterogeneous robot team based on the capabilities each robot subagent registers. Subagents inspect outcomes and handle local recovery. When an interruption affects another robot’s assignment, the main agent revises the team schedule. The main agent organizes subtasks into a directed acyclic graph (DAG). In Figure 3 (left), Subagent D controls station 1 and Subagent E controls station 2. The main agent assigns the entire basket to one station. After the handoff (8), that station folds the T-shirts and shorts (9–10) while the mobile robot returns the basket and prepares a bag (11–12). The same station bags the folded garments (13) once the mobile robot holds the bag open in position. Execution evidence guides scheduling (Figure 3, right). Folding starts once the assigned station confirms receipt and the mobile robot reports that it has cleared the work area. At pickup (14), the bag goes directly to the rack if the customer is ready or into temporary storage otherwise. Both paths lead to order verification and delivery (15) once the bag is on the rack and the area is clear. 5Task DAG 
+
+The main agent schedules tasks for a team of five robots. 
+
+Task dependency 
+
+Workflow Request, assignment or handoff Status or execution evidence 
+
+Customer 
+
+> Drop-off
+> and pickup
+
+Subagent A 
+
+> Humanoid
+> Reception
+
+Subagent B 
+
+> Humanoid
+> Intake and delivery
+
+Main Agent 
+
+> Team
+> orchestration
+
+Subagent C 
+
+> Wheeled
+> dual-arm
+> Transport
+
+Subagent D 
+
+> Fixed
+> dual-arm
+> Station 1
+
+Subagent E 
+
+> Fixed
+> dual-arm
+> Station 2
+
+Washer 
+
+> & Operator
+> Wash cycle
+
+Customer arrival 
+
+> 1 Greet customer
+> Subagent A
+> 2 Register order
+> Subagent B
+
+3 Stage laundry 
+
+> Subagent B
+
+4 Fill basket 
+
+> Subagent C
+
+5 Load washer 
+
+> Subagent C
+
+6 Track wash cycle 
+
+> Main Agent
+
+7 Unload washer 
+
+> Subagent C
+
+One station per basket  
+
+> Subagent D Subagent E or
+
+8 Hand over the laundry 
+
+> Subagent C and the selected station
+> Selected station
+
+9 Fold T-shirts 10 Fold shorts 
+
+> 11 Return basket
+> Subagent C
+
+12 Open bag 
+
+> Subagent C
+> AND
+
+13 Bag the folded laundry 
+
+> Subagent C and the selected station
+
+14 Prepare for pickup 
+
+> Subagent C
+
+Customer ready Customer not ready 
+
+14a 
+
+> Hang the bag on the pickup rack
+
+14b.1 
+
+> Store the bag in the holding cabinet
+> Customer arrives or is ready
+
+14b.2 
+
+> Retrieve and hang
+> the bag on the rack
+> OR
+
+15 Verify order and deliver bag 
+
+> Subagent B
+
+Reception, Laundry Transfer & Washing Subtasks 1–7 
+
+1 Greet the customer 
+
+2 Request service and hand over the laundry Order registered 
+
+3 Laundry bag in place and handoff area clear 
+
+4 Transfer the laundry to the basket after operator approval 
+
+5 Load the washer and leave the area Washer loaded and work area clear 
+
+6 Wash cycle started for this order Wash cycle complete and unloading authorized 
+
+7 Unload the washer and transport the basket 
+
+Laundry Handoff, Folding & Bagging Subtasks 8–13 
+
+Subagent D/E 
+
+Station 1/2 
+
+In parallel 
+
+8 Hand over the laundry Laundry received Mobile robot clear of the folding area 
+
+9, 10 Fold T-shirts and shorts 
+
+11 Return the empty basket 
+
+12 Hold the bag open at the folding station All garments folded Bag open and in position 
+
+13 Place the folded laundry in the bag Laundry bagged and arms clear 
+
+Pickup & Customer Handoff Subtasks 14–15 
+
+Customer ready Customer not ready 
+
+14 Prepare the bag for pickup 
+
+14a Hang the bag on the pickup rack 
+
+14b.1 Store the bag in the holding cabinet Bag stored and location recorded Request pickup when ready or on arrival Pickup request matches the stored order 
+
+14b.2 Retrieve the bag and hang it on the rack Bag on the rack and pickup area clear 
+
+15 After operator approval, verify the order and deliver the bag Hand the bag to the customer Customer received the bag Figure 3: Coordination of a five-robot team. The task DAG (left) shows dependencies across 15 subtasks. In the workflow (right), Subagent D/E denotes the station selected for one basket. That station receives, folds, and bags the entire load (8–13). Both pickup paths lead to order verification and delivery (15). Table 10 lists the dependencies and execution evidence. 
+
+63.5 Offline Recursive Self-Improvement (RSI) for the Harness 
+
+Execution records link tool calls, observations, decisions, and outcomes to each Harness version. We use these records to identify failures and refine tool settings, memory use, and task control. Offline RSI also guides our choice of planner model and reasoning effort. For example, to prevent premature stops in navigation, we added an arrival check and limited each final approach segment to one waypoint. We retest each change on the same tasks and record the results and the configuration selected for the next round. 
+
+# 4 Navigation 
+
+For navigation, the RUA Harness selects tools to move and observe, then checks the resulting views and motion against the route or search goal. In Habitat, HoloAgent-1 combines the HoloNav-0 waypoint policy with observation, episode memory, and direct motion tools. At mapped real-world sites, the navigation subagent instead combines MapVLN’s persistent spatial memory with on-robot localization and Nav2. These configurations share the execution and feedback conventions while using navigation capabilities and state sources appropriate to each environment. 
+
+## 4.1 HoloAgent-1 + HoloNav-0 in Habitat 
+
+A robot instructed to cross a hallway may turn and walk down it. In object search, the target may come into view while the robot is still too far away to stop. To catch route deviations and avoid premature stops, HoloAgent-1 lets a multimodal planner review progress after short segments while a local policy selects individual waypoints. We expose the frozen HoloNav-0 policy (System 1) [7] as a tool in the RUA Harness. The planner (System 2) can delegate a segment to this policy or move directly (Figure 4). The environment adapter (System 0) translates motion requests into Habitat actions and returns observations [27]. User Instruction 
+
+> Route or object goal
+
+Per-Robot Execution Loop Navigation in Habitat 
+
+> Understand & Plan
+> Set the navigation goal
+> Schedule & Invoke Tools
+> Call navigation tools
+> Inspect Execution
+> Check route progress
+> Task Control
+> Choose next step
+
+Shared Tool Layer Task Control   
+
+> Observation and Perception Memory Interaction Navigation Episode Checks Inspect the scene
+> observe_forward observe_panorama observe_visual
+> Read the episode map
+> observe_map
+> Review visited nodes
+> Annotate a node
+> annotate_node
+> Log landmarks and progress
+> Delegate to HoloNav-0
+> navigate_by_instruction
+> Move directly
+> navigate_relative navigate_to_node navigate_visual_point
+> Check displacement
+> reconcile_execution
+> Request termination
+> terminate_episode
+> Tool calls
+
+Tool feedback 
+
+> Updated views, actual displacement, and the reason the navigation segment ended.
+
+End Task 
+
+> Stop request accepted
+> Execution evidence
+
+Figure 4: HoloAgent-1 + HoloNav-0 in Habitat. The RUA Harness registers the tools available for each task. After each segment, the planner uses visual and motion feedback to decide whether to continue, change course, or stop. 7Observation and spatial memory. The planner inspects forward views and panoramas for landmarks and passages. It can annotate a map of visited positions with landmarks and task progress. The map covers only the current episode and helps the planner backtrack to earlier junctions. 
+
+Policy delegation and direct motion. The planner calls navigate_by_instruction with a route instruction or search objective. HoloNav-0 proposes waypoints from panoramic RGB-D observations. Given views marked with these candidates, the instruction, and the local observation history, its Qwen3-VL selector chooses a waypoint or issues a local STOP [7, 30]. In our experiments, each routine segment covers up to three waypoints. It ends early if HoloNav-0 issues STOP or cannot proceed. The Harness returns new views, the actual displacement, and the reason the segment ended. If the outcome is unclear, the planner can query the environment before moving again. For direct motion, the planner specifies a relative displacement or a visited position. In HM3D-OVON, it can also select an image point. The navigation tool uses depth and Habitat’s traversability data to approach a reachable position near that point. 
+
+Progress monitoring and recovery. In R2R-CE route following [8], the planner gives HoloNav-0 the full route instruction for the first segment. At each handoff, it checks observed landmarks and actual motion against the instruction. For subsequent segments, it describes the remaining route from the current position. Near the goal, it can limit each segment to one waypoint to inspect the resulting view. In HM3D-OVON object search [10], the planner uses surrounding views and visited positions to choose where to search next. Before requesting a stop, it checks the object’s category and the robot’s viewing position. Figure 5 illustrates how the planner uses spatial memory and execution feedback to correct a route deviation in R2R-CE (a) and resume object search after a local STOP in HM3D-OVON (b). 
+
+Task-level stop verification. A local STOP ends only the segment. To end the episode, the planner calls 
+
+terminate_episode with evidence tied to the current observation. For R2R-CE, this includes route progress, landmark identity, and final position. The Harness checks that the required evidence is present and current. After a rejection, the planner can observe or move again. Upon acceptance, Habitat executes STOP and the benchmark evaluator scores the endpoint. The planner has no access to the reference route, hidden goal annotations, or benchmark distances. Section 6.1 reports the results. 
+
+## 4.2 Real-World Navigation 
+
+The navigation subagent combines spatial-memory goal retrieval with on-robot localization, obstacle avoid-ance, and motion execution. The sensing and localization configuration depends on the robot; goal submission and execution feedback use the same tool interface. 
+
+Mapping, localization, and obstacle avoidance. The system supports laser–inertial and visual–inertial lo-calization through a shared pose interface. FastLIVO2 [31] provides mapping and localization for the laser configuration. For wheeled platforms, wheel odometry adds a motion constraint in settings such as long corridors, where scene geometry alone may be less informative. A Pocket2 handheld scanner can be used to collect point clouds and poses before deployment; offline tools prepare the localization map and the two-dimensional occupancy grid used by Nav2. StereoVINS extends the open-source VINS-Fusion implementation [32] with wheel odometry constraints for stereo visual–inertial estimation. In the LiDAR-free configuration, StereoVINS supplies the pose and Fast-FoundationStereo estimates stereo disparity for depth estimation. For occupancy mapping, parametric surface segmentation of the disparity map provides local obstacle observations for avoidance. The system also integrates GeoFlow-SLAM [33], which supports RGB-D input and can be selected as an alternative 8HoloAgent-1 + HoloNav-0 R2R-CE | Route following 
+
+(a) Correcting a route deviation. On R2R-CE route 1139, the planner checks its map and discovers that the robot followed the hallway instead of crossing it. It redirects HoloNav-0 across the hallway as instructed.   
+
+> HoloAgent-1 + HoloNav-0 HM3D-OVON | Object navigation
+
+(b) Resuming the search after a local stop. In HM3D-OVON, HoloNav-0 issues a local STOP without moving. The planner keeps the episode active and later directs the robot back to a junction to search another room for the dresser. 
+
+Figure 5: Planner decisions in two navigation episodes with HoloAgent-1 + HoloNav-0. The inset in (a) shows the map consulted by the planner. The floor maps on the right of each panel are replay overlays added for visualization and are unavailable to the planner during execution. 9localization backend through the same pose interface. Figures 6 and 7 show representative outputs from the LiDAR and stereo configurations.  
+
+> (a) RGB image (b) LiDAR depth (c) 3D point cloud (d) Map and trajectory
+
+Figure 6: LiDAR-based localization. The depth projection aligns LiDAR returns with the camera view. The 3D point cloud and top-down map show the robot’s path.  
+
+> (a) Stereo feature tracking (b) Estimated depth (c) Traversable area (d) Estimated trajectory
+
+Figure 7: Stereo-based localization and obstacle avoidance. StereoVINS tracks the robot’s pose. The green overlay marks traversable floor space inferred from stereo depth. 
+
+Spatial-memory goal retrieval and navigation execution. For long-horizon navigation at mapped real-world sites, HoloAgent-1 retains HoloAgent-0’s spatial-memory approach [5] and uses MapVLN, the FSR-VLN implementation [34]. Its hierarchical scene graph links rooms, views, and objects. For a query such as finding a coffee machine, MapVLN first identifies candidate rooms and then uses the associated views and objects to retrieve a destination. The selected goal is passed to the navigation executor; the localization backend provides a pose in the map frame and Nav2 [35] plans and executes motion through the native base interface (Figure 8). Language maps and open-vocabulary scene graphs provide related approaches to representing semantic information in navigable space [36, 37]. Unlike this deployment, the simulated navigation evaluations in Section 6.1 do not use prebuilt scene memory. On HexFellow, the navigation subagent submits the retrieved map-frame goal through a registered motion tool. The robot environment adapter binds goal submission and cancellation to Nav2 and returns the resulting pose and navigation status through the tool interface. The subagent evaluates that feedback against the task goal before advancing or selecting a recovery action. The configured localization backend can change without altering how the subagent submits goals or receives execution feedback. 10 Offline RGB-D Mapping 
+
+> Hierarchical scene graph
+
+Semantic Goal Query 
+
+> Floor, room, or object
+
+Memory Interaction 
+
+> Build and query the scene graph
+
+State Estimation 
+
+> Robot pose in the map frame
+
+Observation and Perception 
+
+> Occupancy map and local obstacles
+
+Navigation 
+
+> MapVLN goal retrieval Path planning and obstacle avoidance
+
+Locomotion 
+
+> Native base control interface
+
+Figure 8: Real-world navigation. MapVLN retrieves a goal from spatial memory. The navigation tools use the robot pose and obstacle map to plan a path. The native base controller executes the motion. 
+
+# 5 Manipulation 
+
+A manipulation instruction describes a desired change in the scene. The robot may need to maintain a grasp during transport, align two objects before contact, or leave an object in a target region after release. Each of these objectives calls for different tools and different evidence of success. HoloAgent-1 applies the same per-robot execution loop to navigation and manipulation (Figures 4 and 9). For each manipulation subtask, the agent chooses which actions to delegate to a learned policy and which to control directly. It then checks the resulting scene against the subtask objective and uses that assessment to guide the next decision. User Instruction 
+
+> Manipulation goal
+
+Per-Robot Execution Loop Manipulation with HWM-0 
+
+Understand & Plan 
+
+> Plan or revise subtasks
+> Schedule & Invoke Tools
+> Call manipulation tools
+
+Inspect Execution 
+
+> Check subtask outcome
+
+Task Control 
+
+> Choose next step
+
+Shared Tool Layer Task Control 
+
+> Observation and Perception
+
+Code as Policy Manipulation Subtask Outcome Generate new tools 
+
+> Compute approach poses from the target position
+
+Compose existing tools 
+
+> Combine perception, motion, and policy calls
+
+Capture the scene 
+
+> capture_scene
+
+Locate the target 
+
+> object_grounding
+
+Delegate to HWM-0 
+
+> Predict an action chunk
+
+Control arms and grippers 
+
+> move_to grasp, release home_return
+
+Success 
+
+> Select the next subtask
+
+Retry 
+
+> Adjust and repeat
+
+Skip 
+
+> Log failure at retry limit
+> Tool calls
+
+Tool feedback 
+
+Updated camera views, arm and gripper states, motion summaries, and execution receipts. 
+
+End Task 
+
+> No feasible subtask remains or the budget is exhausted
+> Execution evidence
+
+Figure 9: HoloAgent-1 + HWM-0 for manipulation. In Policy Delegation, the agent assigns subtasks to HWM-0. Hybrid Execution also lets the agent combine HWM-0 with perception and direct motion tools in a generated program. Both configurations use the same execution checks. 11 5.1 Understand and Plan 
+
+Execution context. At decision step t, the agent interprets the instruction T using the available observa-tions, memory, and robot capabilities. Its context is 
+
+Xt = {T , Ot, St, Msp  
+
+> t
+
+, Mtask  
+
+> t
+
+, Drobot , U} , (1) Here, Ot contains camera views and St describes the robot’s proprioceptive state. Spatial memory Msp 
+
+> t
+
+records object locations and spatial relations. Task memory Mtask  
+
+> t
+
+tracks the active plan, past attempts, and their outcomes. The robot descriptor Drobot supplies arm kinematics, camera layouts, and calibrations. The registry U lists the tools available on this robot and their calling conventions. 
+
+Subtask dependencies. The agent organizes intermediate objectives into a directed acyclic graph 
+
+Pt = ( Vt, Et), (2) where each node τi ∈ V t specifies a subtask objective and each edge in Et encodes a dependency. The agent uses the current scene and recorded outcomes to select a subtask whose prerequisites hold. If an action changes those prerequisites, the agent revises the remaining plan. 
+
+## 5.2 Schedule and Invoke Tools 
+
+The agent consults the tool registry to determine which capabilities can achieve the selected objective. Each entry describes a tool’s purpose, accepted inputs, and execution interface. The agent can call a tool directly or generate a program when later calls depend on intermediate measurements. The shared tool layer in Figure 9 groups the relevant capabilities into three categories. 
+
+Code as Policy. Following the Code as Policies approach [38], the agent generates a program Ct conditioned on the selected subtask τi and the information available at step t.
+
+Ct = πcode (T , τ i, Xt, U) . (3) The program can define new tools and compose existing ones. A generated function can compute approach poses from a target position and the current robot state. The program can then pass those poses to a motion tool, check the returned state, and choose the next call. Such branches allow local recovery within a single program. 
+
+Observation and Perception. The agent calls capture_scene to obtain camera views. It then calls 
+
+object_grounding to locate the object specified in the instruction. When multiple calibrated views are available, the agent can triangulate a 3D position from corresponding image points. The resulting estimate provides a geometric target for arm motion and a reference for checking the object’s subsequent displacement. 
+
+Manipulation. The agent can delegate a subtask to HWM-0 [4] by specifying the immediate objective in language. Conditioned on the overall instruction, the selected subtask, the latest observations, and the robot state, HWM-0 predicts an action chunk 
+
+At = πHWM (T , τ i, Ot, St) . (4) 12 For motions with known targets, the agent can also command the arms and grippers directly through tools such as move_to , grasp , and release . The agent can interleave direct commands with policy calls within a subtask. When a direct motion changes the robot’s configuration, the next policy call uses fresh observations and the updated robot state. 
+
+Scheduling and execution. Direct calls and calls inside generated programs follow the same invocation and feedback conventions [6]. The Harness can schedule independent calls in parallel. It executes calls sequentially when one requires the output of another or when both require exclusive access to the same hardware. Environment adapters route observation requests and control commands to the simulator or robot controller. 
+
+## 5.3 Inspect Execution 
+
+Execution evidence. Each call returns a combination of camera views, arm and gripper states, motion summaries, and execution receipts. The agent selects the evidence relevant to the active objective. Arm state can confirm that the end effector reached a requested pose. Verifying a placement also requires observing the object’s position relative to the target after the gripper opens. 
+
+Updating the context. The agent records the result in task memory and updates its estimate of the scene. It can reuse a previously estimated object position while the object remains stationary and request new views after motion or contact. Following PyRUA-Lean [18], the agent retains useful intermediate results across programs and selects the views and summaries needed for its next decision. 
+
+## 5.4 Task Control 
+
+The Harness uses the inspection result to update the plan. A generated program may retry individual operations locally. At the subtask level, the Harness counts each execution attempt and uses an attempt limit to decide when to move on. Let ri denote the number of attempts at subtask τi so far, including the current one, and Rmax the maximum number allowed. The decision rule is Outcome (τi) = 
+
+
+
+Success , if the observed state satisfies the subtask objective ,
+
+Retry , if the objective is unmet and ri < R max ,
+
+Skip , if the objective is unmet and ri ≥ Rmax .
+
+(5) 
+
+Success. The agent marks the objective complete and checks which dependent subtasks are now feasible. It uses the observed end state as the starting point for the next subtask. 
+
+Retry. The agent keeps the current objective and uses the failure evidence to adjust its approach. It can refresh a target estimate, change a tool argument, switch tools, or revise the instruction passed to HWM-0. 
+
+Skip. Once the attempt limit is reached, the agent records the failure and its supporting evidence in task memory. It selects the next feasible subtask, leaving the skipped objective marked as unmet. Execution ends when no feasible subtask remains or the episode budget is exhausted. The final assessment accounts for all required objectives. Algorithm 1 shows how one subtask attempt combines tool calls, execution inspection, and task control. The program returns the decision and the updated task memory to the agent. 13 Algorithm 1 One attempt at key insertion 
+
+Input: Instruction T , subtask τi, context Xt, prior attempts ri, attempt limit Rmax 
+
+Output: Subtask decision and updated task memory Mtask 
+
+1: ri ← ri + 1 
+
+2: I ← synchronized views of the lock from Xt
+
+3: p ← triangulate the lock position from I
+
+4: (gL, g R) ← compute approach poses from p and the robot state 5: Move both arms together to their respective approach poses (gL, g R)
+
+6: (O, S) ← observe the scene and robot state after the approach 7: A ← πHWM (T , τ i, O, S)
+
+8: Execute the insertion actions A and release the key 9: E ← collect fresh observations, robot state, and motion feedback 10: Update Mtask with (τi, r i, E )
+
+11: if E confirms that the key remains in the lock then 
+
+12: return Success , Mtask 
+
+13: else if ri < R max then 
+
+14: return Retry , Mtask 
+
+15: else 
+
+16: return Skip , Mtask 
+
+17: end if 
+
+## 5.5 Agent Configurations in RoboDojo 
+
+We evaluate HoloAgent-1 with HWM-0 on RoboDojo (Section 6.3). 
+
+Hybrid Execution. HoloAgent-1 generates programs that combine HWM-0 calls with perception, geo-metric computation, and direct arm and gripper commands. On the 210-episode subset, Hybrid Execution improves on both standalone checkpoints, reaching a progress score of 60.18 and a success rate of 53.33% with post-trained HWM-0 (Table 5). 
+
+## 5.6 Real-World Manipulation 
+
+The agent selects tools according to the policies, sensors, and controllers available on each platform. Figure 10 shows two tasks that use HWM-0 for pick-and-place actions. For object organization, the agent groups objects by semantic category and chooses a destination for each one. For tic-tac-toe, it reads the board and selects a move. In both tasks, it gives HWM-0 a natural-language instruction specifying what to move and where to place it. In the laundry application (Section 6.4), the robot subagents use HoloBrain-0.5 for manipulation and mobile manipulation [13]. The locomotion tools expose HoloMotion-2 for humanoid whole-body control [14] and native motion interfaces for the other platforms. Each subagent reports its progress and execution evidence to the main agent, which uses these reports to schedule the next handoff. 14 Object Organization Tic-Tac-Toe Figure 10: Agent-guided manipulation in the real world. The agent selects a sorting destination (left) or a board position (right) and delegates the corresponding pick-and-place action to HWM-0. 
+
+# 6 Evaluation and Real-World Deployment 
+
+## 6.1 Navigation in Simulation 
+
+We evaluate HoloAgent-1 with HoloNav-0 in the Habitat simulator. On R2R-CE Rand100, the robot follows written directions [8, 9]. In each of 120 HM3D-OVON episodes selected by MTU3D, it searches for a named object [10, 11]. Baselines include AgenticNav, SuperNav-1.5 [15, 39], and two systems that refine their harnesses through recursive self-improvement, NavGPT-3 and NavRSI [40, 16]. HoloAgent-1 delegates short segments to the frozen HoloNav-0 waypoint policy [7]. After each segment, the planner reviews new observations and decides whether to continue, change course, or stop. We run HoloNav-0 alone to measure the joint contribution of the planner, RUA Harness, and tools. 
+
+R2R-CE route following. Open-Nav sampled Rand100 from the R2R-CE validation-unseen split [8, 9]. The agent follows an instruction and succeeds if it issues STOP within 3 m of the goal. We allow 500 primitive actions per episode on both benchmarks and 1,500 s for planning on R2R-CE. We report success rate (SR) and success weighted by path length (SPL) [41]. SPL penalizes detours and assigns zero to failures. Navigation error (NE) is the mean final distance to the goal. Oracle success rate (OSR) measures how often the agent enters the goal region at any point. 
+
+Planner comparison. With GPT-6.2 Sol at high reasoning effort (Sol/high), HoloAgent-1 raises HoloNav-0’s SR from 68% to 86% and SPL from 61.58% to 69.53% (Table 2). With tools, waypoint limits, and stopping rules fixed, switching to Astra/high adds three successes. Raising Astra’s reasoning effort to max adds four more, reaching 93% SR and 71.08% SPL. Astra/max leads the agents in SR and has the lowest NE (1.65 m). Among agents, NavRSI with Sol leads in SPL (78.90%) and OSR (94.30%). We used Rand100 for development. NavRSI reports three-run means on these held-out routes [16]. 
+
+Human comparison. On Rand100, HoloAgent-1 with Astra/max achieves 93% SR and 71.08% SPL. The MIP human tester achieves 94% SR and 80.80% SPL [42, 43]. On the original discrete R2R task, participants achieved 86.40% SR across 1,390 unseen test instructions by clicking between connected viewpoints [44]. 15 Table 2: R2R-CE Rand100 with a discrete R2R-DE human reference (SPL from Gu et al. [45]). Bold and underlining mark the top two agent scores. Dashes denote unused models or unreported values.                                                                                                                 
+
+> Method LLM/VLM VLA/WAM SR (%) ↑SPL (%) ↑NE (m) ↓OSR (%) ↑
+> Human (R2R-DE) [44] ––86.40 76.00 1.61 90.20 Human (R2R-CE, MIP) [42, 43] ––94.00 80.80 ––HarnessVLN [46] GPT-5.5 –58.00 35.80 4.24 77.00 AgenticNav [15] Gemini 3.7 Flash –76.00 66.50 3.48 78.00 Astra direct navigation [47] GPT-6 Astra (ultra) –81.30 71.50 2.90 83.70 NavGPT-3 [40] GPT-6 Astra NavGPT VLA (8B) 82.00 69.12 3.34 84.00 NavGPT-3 [40] GPT-6 Astra –83.00 69.04 2.55 87.00 ScoutNav [48] GPT-6 Astra (max) Qwen3.8-27B (scout) –86.00 66.10 2.80 88.00 MIP Minimal [42] Fable-5.1 –83.00 71.25 2.70 86.70 MIP Hybrid + SLAM [42] Opus-5.5 –88.00 75.38 2.09 91.70 MIP Minimal [43] Fable-5.2 –88.30 78.21 2.45 90.30 NavRSI [16] GPT-6.2 Sol –89.00 78.90 2.18 94.30
+> NavRSI [16] GPT-6.2 Astra –91.70 78.30 1.92 93.00 HoloNav-0 –HoloNav-0 (4B) 68.00 61.58 4.93 70.00 HoloAgent-1 + HoloNav-0 GPT-6.2 Sol (high) HoloNav-0 (4B) 86.00 69.53 3.55 86.00 HoloAgent-1 + HoloNav-0 GPT-6.2 Astra (high) HoloNav-0 (4B) 89.00 70.78 1.99 89.00 HoloAgent-1 + HoloNav-0 GPT-6.2 Astra (max) HoloNav-0 (4B) 93.00 71.08 1.65 93.00
+
+HM3D-OVON open-vocabulary object search. The agent searches for an object of the requested category. We score each of the 120 validation-unseen trajectories twice, measuring the geodesic distance from the final 
+
+STOP position to the nearest valid goal viewpoint, a benchmark-defined location from which the object is visible. Success requires a distance below 1 m or, under the stricter criterion, 0.25 m [49]. Reaching either limit (500 actions or 600 s) without issuing STOP counts as a failure. 
+
+Human evaluation. We adapted the MIP protocol [42] for object search. Three participants each attempted all 120 episodes under the same action limits, time limits, and scoring rules as HoloAgent-1. They viewed four camera feeds as a panorama centered on the forward view. They could advance 0.25 m, turn 30 ◦ left or right, or stop. We report all four metrics for the participant with the highest SR at 1 m. 
+
+Comparison with the human baseline. HoloAgent-1 with Sol/xhigh leads the selected participant in both SR and SPL at both thresholds (Table 3). At 1 m, the agent completes 92 episodes versus 86 for the participant, a gap of 5.00 percentage points. At 0.25 m, the gap widens to 17.50 points (85 versus 64). Tightening the threshold excludes seven of the agent’s successful stops and 22 of the participant’s. The SPL advantage grows from 7.07 to 14.07 points. 
+
+Comparison with other agents. Sol/xhigh completes 21 more episodes than standalone HoloNav-0 at 1 m and 35 more at 0.25 m. SPL rises from 33.84% to 47.69% and from 24.63% to 44.74%, respectively. Sol/xhigh completes one more episode than Astra/xhigh at each threshold. At 1 m under a 500-step cap, SuperNav-1.5 achieves higher SR (78.33% versus 76.67%), while HoloAgent-1 achieves higher SPL (47.69% versus 43.54%) [39]. At 0.25 m, HoloAgent-1 leads in SR (70.83%) and SPL (44.74%). 
+
+Failure analysis on HM3D-OVON. We inspected the final observations from all 28 Sol/xhigh episodes that failed at 1 m. The target category was clearly visible in 20 cases (71.43%), ambiguous in four, and absent in four. MIP reports a similar gap between target visibility and benchmark success [42]. An object can come into view while the robot is still outside the required stopping distance from a valid goal viewpoint. 16 Table 3: HM3D-OVON-120. Both thresholds use the top participant by SR at 1 m. Sol/xhigh allows 50 local waypoints. See Table 2 and Appendix A.1 for details. 
+
+< 1 m < 0.25 mMethod LLM/VLM VLA/WAM Budget SR (%) ↑ SPL (%) ↑ SR (%) ↑ SPL (%) ↑
+
+Human (our study) – – 500 steps, 600 s 71.67 40.62 53.33 30.67 MTU3D [11] – – – – – 40.80 12.10 SoftNav [50] – SoftNav (3B) 500 steps – – 66.70 25.70 OmniNav (slow + CoT) [51] – OmniNav (3B) 500 steps 59.20 33.20 – –AstraNav-Memory [52] – AstraNav-Memory (3B) 500 steps 62.50 34.90 – –HarnessVLN [46, 49] GPT-5.6 Terra – 3,600 s 53.33 29.41 – –SuperNav [49] GPT-5.6 Terra (high) – 3,600 s 73.33 41.05 68.33 38.37 SuperNav-1.5 [39] GPT-5.6 Terra – 500 steps 78.33 43.54 – –SuperNav-1.5 [39] GPT-5.6 Terra – 3,600 s 80.00 43.17 – –HoloNav-0 – HoloNav-0 (4B) 500 steps, 600 s 59.17 33.84 41.67 24.63 HoloAgent-1 + HoloNav-0 GPT-6.2 Astra (xhigh) HoloNav-0 (4B) 500 steps, 600 s 75.83 46.27 70.00 42.84 HoloAgent-1 + HoloNav-0 GPT-6.2 Sol (xhigh) HoloNav-0 (4B) 500 steps, 600 s 76.67 47.69 70.83 44.74 
+
+## 6.2 Offline RSI for Navigation 
+
+Figure 11 shows ten selected rounds of offline RSI on the same Rand100 routes. Early configurations tested longer delegations, individual waypoint selection, retrieval of observed nodes, and explicit arrival and progress checks. Round 1 increased the planner’s turn limit from 40 to 120, capped requests at 40 images, and fixed the VLA seed. Round 4 used adaptive per-route budgets and paired landmark observations with measured motion to tell when the robot had crossed a doorway. In round 5, Sol/high delegated up to three waypoints and reviewed progress at each handoff. When a request exceeded 50 images, it kept the first four, the most recent 18, and 28 from the intervening history. Round 6 added a STOP audit and limited final-approach segments to one waypoint. The combined configuration completed 86 routes, up from 80 in round 5. Round 7 tested a 0.25–1 m docking adjustment followed by a fresh observation before stopping and completed 84 routes. We retained the round 6 execution rules for the next two rounds. Switching the planner from Sol/high to Astra/high raised the count to 89 in round 8. Increasing Astra’s reasoning effort to max brought it to 93 in round 9. Success Rate (%) HoloAgent-1 + HoloNav-0 Human (R2R-CE, MIP) 94% Human (R2R-DE) 86.4%    
+
+> 75 80 85 90 95
+> Delegate Route
+> Up to 20 waypoints
+> Raise Turn Limit
+> 40 to 120 turns
+> Select Waypoints
+> One at a time
+> Verify Arrival
+> Retrieve route memory
+> Check Progress
+> Use landmarks
+> Shorten Segments
+> Sample prior views
+> Audit STOP
+> One final waypoint
+> Test Local Docking
+> Adjust by 0.25–1 m
+> Switch Planner
+> Sol/high to Astra/high
+> Tune Reasoning
+> Astra/high to Astra/max
+> 79% 84% 82% 83% 83% 80% 86% 84% 89%
+
+93%          
+
+> 0123456789
+
+RSI Round 
+
+Figure 11: Offline RSI on R2R-CE Rand100. Success rose from 80% in round 5 to 93% in round 9. Dashed lines show human success rates on the same routes (R2R-CE, MIP, 94%) and on the discrete R2R task (R2R-DE, 86.4%) from Table 2. 17 6.3 Manipulation in Simulation 
+
+We evaluate HoloAgent-1 + HWM-0 on RoboDojo [12] against standalone HWM-0. We report progress score (PS, 0–100) and success rate (SR, %). 
+
+Full Agent+WAM evaluation. Across all 2,100 episodes, HoloAgent-1 improves PS and SR in each of the five dimensions (Table 4). Including Open, mean PS increases from 48.41 to 58.24 and mean SR from 41.72% to 51.18%. The largest gains are in Open and Memory. Excluding Open, the four-dimension mean reaches 61.11 PS and 53.98% SR. Table 4: Full RoboDojo Agent+WAM evaluation. The overall rows are equally weighted means of the included dimensions, not episode-weighted averages. 
+
+Standalone HWM-0 HoloAgent-1 + HWM-0 Dimension Episodes PS SR (%) PS SR (%) Generalization 600 44.48 37.67 53.96 47.00 Precision 400 40.55 32.75 46.98 39.75 Long-Horizon 400 60.83 47.00 63.46 50.50 Memory 300 65.93 65.67 80.05 78.67 Open 400 30.25 25.50 46.76 40.00 Overall (excluding Open) 1,700 52.95 45.77 61.11 53.98 
+
+Overall (including Open) 2,100 48.41 41.72 58.24 51.18 
+
+210-episode subset. To compare both HWM-0 checkpoints with and without Hybrid Execution, we use the first five episodes of each of the 42 tasks (Section 5.5). Table 5: RoboDojo subset (210 episodes, first five per task). Each cell reports PS / SR (%). Both HoloAgent-1 rows use Hybrid Execution.                                             
+
+> Method LLM/VLM VLA/WAM Generalization Precision Long-Horizon Memory Open Mean
+> ICL ( 1×) [53] GPT-6.2 Astra (max) –34.92 / 28.33 28.62 / 15.00 41.37 / 20.00 73.67 / 70.00 17.63 / 15.00 39.24 / 29.67 Standalone –HWM-0 (mid-trained) 41.17 / 33.33 26.13 / 20.00 34.13 / 20.00 37.67 / 36.67 22.88 / 17.50 32.39 / 25.50 HoloAgent-1 GPT-6 Astra (medium) 43.42 / 35.00 31.88 / 25.00 43.88 / 22.50 70.00 / 70.00 50.75 / 45.00 47.98 / 39.50 Standalone –HWM-0 (post-trained) 52.17 / 45.00 39.63 / 32.50 59.13 / 47.50 70.67 / 70.00 29.50 / 22.50 50.22 / 43.50 HoloAgent-1 GPT-6.2 Astra (medium) 66.08 / 56.67 51.63 / 47.50 58.25 / 45.00 80.17 / 80.00 44.75 / 37.50 60.18 / 53.33
+
+Note. Following RoboDojo [12], we weight all five dimensions equally for every method. 
+
+On the 210-episode subset (Table 5), Hybrid Execution improves PS by 15.59 points and SR by 14.00 percentage points with mid-trained HWM-0. With post-trained HWM-0, it reaches 60.18 PS and 53.33% SR, gaining 9.96 points and 9.83 percentage points, respectively. Compared with GPT-6.2 Astra (max) using in-context learning (ICL) at the standard step limit, the post-trained configuration scores higher on both metrics in every dimension. 18 Token usage. The full Agent+WAM run averages 479,467 tokens per episode in the reported usage statistics (Table 6). The episode counts include runs recorded as errors. Table 6: Average token usage per episode for HoloAgent-1 + HWM-0 in the full RoboDojo evaluation. Input, output, and total averages are rounded independently.                             
+
+> Dimension Episodes Input Output Total Generalization 600 551,241 2,320 553,561 Precision 400 400,363 1,919 402,282 Long-Horizon 400 509,572 2,110 511,682 Memory 300 393,615 1,682 395,297 Open 400 474,523 2,056 476,578
+> Overall 2,100 477,405 2,062 479,467
+
+Separately, on the first episode of each task (Table 7), HoloAgent-1 succeeds on 23 of 42 episodes versus 24 of 42 for Uni-Robot-Agent. It uses 0.48M versus 9.26M tokens per episode on average, a reduction of approximately 94.8% in this 42-episode comparison. Table 7: Success rate and average token consumption per episode on the first episode (seed 0, layout 0) of each of the 42 RoboDojo tasks.             
+
+> Method LLM/VLM VLA/WAM Successes Tokens/episode (M) Uni-Robot-Agent [6] GPT-6.2 Astra (medium) –24/42 9.26 HoloAgent-1 (Hybrid Execution) GPT-6.2 Astra (medium) HWM-0 (post-trained) 23/42 0.48
+
+## 6.4 Real-World Multi-Robot Coordination 
+
+Deployment setup. The laundry team comprises five robots of three types. Two G1 humanoids share front-desk duties, one greeting customers and the other accepting and returning laundry. A HexFellow wheeled dual-arm robot transports laundry and loads and unloads the washer. Two fixed Piper-X dual-arm stations have separate subagents, D and E. The main agent assigns each basket to one of them. 
+
+Real-world execution. Figures 3 and 12 show the 15-subtask workflow and key stages of the demonstration. A G1 accepts the laundry. HexFellow transfers it to a basket, loads the washer, and delivers the clean laundry to the assigned Piper-X station. That station folds the T-shirts and shorts while HexFellow returns the basket and prepares the bag. If the customer is ready, HexFellow hangs the packed bag on the pickup rack. Otherwise, it stores the bag in a cabinet until the customer is ready, then retrieves it and hangs it on the rack. The G1 that accepted the laundry verifies the order and hands over the bag. 
+
+Figure 12: Real-world laundry service. A G1 humanoid accepts a customer’s laundry (left), HexFellow transports the laundry (center), and a Piper-X station folds a garment (right). 19 6.4.1 Harness Development in Simulation 
+
+We use the laundry simulation to test how the Harness responds to changes in equipment timing. Delaying the end of a wash cycle lets us check whether the main agent keeps unloading on hold while other robots continue independent work. We also replay individual subtasks in Isaac Sim [28] to examine which observations support each execution check. Figure 13 shows a replay of basket transport and washer loading. By comparing the views before loading and after the robot withdraws, the Harness can check whether the garments reached the washer. The real-world demonstration and simulation replay provide qualitative evidence of how the team coordinates handoffs and verifies outcomes. 
+
+Figure 13: Washer loading in Isaac Sim. The mobile robot transports the basket, loads the washer, and withdraws so the Harness can inspect the result. 
+
+# 7 Conclusion and Future Work 
+
+HoloAgent-1 unifies navigation and manipulation in a single RUA framework. Shared tools and environment adapters let the same Harness operate in simulation and in the real world. The language model uses execution evidence to guide planning, tool selection, and recovery. In heterogeneous teams, the main agent uses reports from robot subagents to coordinate handoffs and parallel work. With HoloNav-0, HoloAgent-1 achieves navigation success rates comparable overall to human performance. Offline RSI raised success from 80% to 93% on the R2R-CE Rand100 development set. On HM3D-OVON-120, success reaches 70.83% at 0.25 m. On the full 2,100-episode RoboDojo benchmark, HoloAgent-1 raises the five-dimension mean success rate from 41.72% to 51.18% and the mean progress score from 48.41 to 58.24 over standalone HWM-0. In the 210-episode subset comparison, Hybrid Execution improves success at both HWM-0 checkpoints. In a real-world laundry workflow, HoloAgent-1 schedules 15 interdependent subtasks for a team of five robots of three types. One of two folding stations handles each basket from receipt through bagging. 
+
+## Future Work 
+
+Continual RSI across deployments. Our current offline RSI relies on a fixed collection of execution records. Yet each revision to the Harness changes the behaviors and failure modes encountered in subsequent deployments. We plan to investigate how the agent can continuously identify emerging weaknesses, determine when to initiate another round of RSI, and accumulate improvements without degrading previously acquired capabilities. 
+
+Closing the sim-to-real gap for more efficient RSI. We plan to narrow the sim-to-real gap along three dimensions: adaptability to variations in environments and robot embodiments, consistency of tool 20 execution and feedback across backends, and transferability of the Harness’s closed-loop decisions on progress assessment, failure recovery, and replanning. These advances would enable the agent to reproduce real-world failures in simulation, evaluate candidate revisions in parallel, and transfer improvements to physical robots with fewer real-world trials. 
+
+Expanding the shared tool layer through RSI. We plan to incorporate online execution trajectories, tool feedback, and policy evaluation results into the context for RSI. The agent could autonomously identify capability gaps, consolidate successful recovery procedures into reusable tools, or initiate policy training from verified trajectories. These newly acquired capabilities would, in turn, expand the range of problems that subsequent rounds of RSI can address. 21 Appendix A Evaluation and Deployment Details 
+
+## A.1 Navigation Protocols 
+
+In the Habitat simulator, we limit HoloAgent-1 with HoloNav-0 to 500 primitive actions per episode. We keep the Harness and waypoint policy fixed across planner settings. For R2R-CE, we use the 100 validation-unseen routes sampled by Open-Nav [8, 9] and a planner timeout of 1,500 s. Success requires an explicit 
+
+STOP within 3 m of the goal. Navigation error (NE) is the final distance to the goal. Oracle success rate (OSR) measures how often the robot enters the goal region at any point along its trajectory. For HM3D-OVON, we use the 120 validation-unseen episodes selected by MTU3D [10, 11] and a 600 s episode timeout. We measure the geodesic distance from the robot’s position at STOP to the nearest valid goal viewpoint. We score each trajectory at two thresholds, d < 1 m and d < 0.25 m [49]. 
+
+Run aggregation. We count each episode once per configuration. We used separate evaluation runs for the default configurations on R2R-CE (Sol/high) and HM3D-OVON (Sol/xhigh). For Astra/max, we combined parallel runs with a resumed run covering the remaining routes and replaced one timed-out attempt. For HM3D-OVON Sol/xhigh, we used retry results for four designated episodes. 
+
+Model roles. LLM/VLM lists separately invoked models for reasoning or observation. VLA/WAM lists action policies. Parentheses give the backbone size for SoftNav, OmniNav, and AstraNav-Memory [50, 51, 52] and the waypoint selector size for HoloNav-0 [7]. ScoutNav pairs a local scout with a decision model [48]. MIP Hybrid adds waypoint proposals and SLAM [42]. 
+
+Comparison protocols. Each row retains the reported interface and budget. We used Rand100 during development. NavRSI reports three-run means on Rand100 as a held-out set [16]. The 3,600 s OVON runs use GPT-5.6 Terra, including the HarnessVLN reevaluation [49, 39]. Sol/xhigh allows 50 policy waypoints. Navigation profiles connect the simulator and policy server to the Harness (Table 8). Table 8: Configuration items for a comparable navigation run.       
+
+> Item What to retain with the run Episode identity Dataset release, split, fixed route or episode identifiers, and the scene assets used. Planner and policy Planner identifier and reasoning setting, local policy checkpoint, prompt profile, and registered navigation tool set. Budgets Navigation action and time limits. The reported OVON runs use up to 500 steps and 600 seconds per episode. Native scoring Official stop and success conventions, goal distance thresholds, path lengths where available, and termination reason. Execution trace Delegated segment, relevant observations, resulting pose or motion record, and final task decision.
+
+Metrics. If success is represented by Si ∈ { 0, 1}, the success rate is N −1 ∑ 
+
+> i
+
+Si. SPL weights each episode’s success indicator by ℓi/ max (pi, ℓ i) before averaging, with pi the executed path length and ℓi the shortest reference length under the benchmark convention [41]. The result tables express both metrics as percentages. For diagnosis, it is useful to retain unsuccessful and interrupted episodes alongside successful ones. A timeout is a termination outcome, not evidence that the final landmark was wrong. A policy service error is distinct from a navigation action that reached the wrong branch. A local stop can be inspected as a tool result, while an explicit task stop can be scored by the native benchmark. Keeping those cases separate makes the next Harness experiment actionable. 22 A.2 Target Visibility and Failure Analysis on HM3D-OVON 
+
+Motivation. The HM3D-OVON evaluator measures the geodesic distance from the agent’s final position to the nearest valid goal viewpoint. An agent may approach an object of the requested category and still receive a failure if the observed instance is missing from the annotations or if the annotated viewpoints do not cover the agent’s approach direction. Similar discrepancies between visual observations and benchmark outcomes have been reported in recent embodied navigation studies [42]. To investigate these cases, we manually review the unsuccessful episodes of HoloNav-1 with GPT-6.2 Sol (xhigh) on the 120-episode HM3D-OVON subset. 
+
+Manual review protocol. We inspect the final RGB observations of all 35 episodes that fail under the 0.25 m criterion, including the 28 episodes that also fail under the 1 m criterion. When the final views are insufficient to identify an object, we additionally examine preceding observations to establish its identity and assess the agent’s approach. We classify each episode into one of three categories. Visible and nearby indicates that an instance of the requested category is clearly identifiable and that the agent appears to be within approximately 1 m of it. 
+
+Uncertain indicates ambiguity in object identity or proximity. Not visible indicates that the requested object cannot be identified in the final observations. We restrict the manual proximity assessment to 1 m because reliably distinguishing distances at the 0.25 m scale from RGB observations alone is difficult. Table 9: Manual review of unsuccessful HM3D-OVON episodes for HoloNav-1 with GPT-6.2 Sol (xhigh). The visibility assessment considers both target identity and apparent proximity. The last row aggregates the two preceding groups. 
+
+Benchmark outcome Episodes Explicit STOP Visible and nearby Uncertain Not visible Failed at both thresholds 28 26 20 4 4Passed at 1 m only 7 7 7 0 0All failures at 0.25 m 35 33 27 4 4
+
+Results and analysis. As shown in Table 9, among the 28 episodes that fail under the 1 m criterion, 20 (71.43%) show a clearly identifiable target within an estimated distance of 1 m. Four cases remain ambiguous, and the requested object is absent from the final views in the remaining four. All seven episodes that succeed at 1 m but fail at 0.25 m also show a clearly visible target nearby. The discrepancy is particularly apparent for spatially extended objects such as stairs, carpets, and handrails. For these categories, an agent can stand on or immediately beside the requested object while remaining outside the accepted regions around the annotated viewpoints. We also observe cases involving compact objects, including vases, guitars, and dressers, where the target is clearly visible at close range despite a negative benchmark outcome. 
+
+Supplementary human assessment. Combining the 92 benchmark successes at 1 m with the 20 additional episodes judged to have reached the vicinity of the requested object yields 112 out of 120 episodes (93.33%) with either benchmark-confirmed or visually assessed arrival. This supplementary result provides an estimate of the agent’s ability to locate and approach objects under human inspection. Visual inspection alone cannot establish the exact geodesic distance to an annotated viewpoint or determine whether every observed instance is included in the benchmark annotations. We therefore retain the original SR and SPL in Table 3 for all benchmark comparisons. The supplementary assessment is used only to characterize the discrepancy between visually apparent arrival and benchmark success. 23 A.3 RoboDojo Protocol 
+
+Use HWM-0 as the policy-only baseline. For HoloAgent-1 + HWM-0 on the Agent+WAM track, record the configuration (Policy Delegation or Hybrid Execution), tool registry, prompt, observations, and action budget. Match the checkpoint, simulator release, layouts, seeds, and native evaluator within each compari-son. Follow the simulator’s control and coordinate conventions. Exclude training and debugging runs from benchmark scores. Score outcomes through the native task verifier. For development runs, use the number of scheduled episodes as the denominator and keep initialization errors, execution failures, and completed verdicts distinct. An action receipt can help explain a failed episode, but it does not change the native verdict. For example, after a placement, the agent may have measured the arm opening and retracted successfully while the native verifier still finds the target object misplaced. An inspection tool can be designed to catch the discrepancy, but it cannot count as success merely by returning a confident judgment. 
+
+## A.4 Real-World Deployment 
+
+The main agent and the robot subagents are logical roles. A single robot can host both roles. In a team, one participating robot also hosts the main agent. Each robot retains control of its own tools and reports the outcome of each assignment to the main agent. 
+
+Robot capabilities. The G1 humanoids use speech and mobile manipulation tools at the front desk. The reception subagent can also bring water to a waiting customer on request. This service can proceed indepen-dently of laundry processing. HexFellow uses navigation and manipulation tools to move laundry, operate at the washer, and deliver the clean laundry to the assigned station. Each Piper-X station independently registers tools for receiving, folding, and bagging garments. 
+
+Tool and workstation configuration. Before a run, we check each robot’s pose source, control interface, work area, and feedback sources together. The main agent associates the basket with the assigned station throughout the order. Only that station can confirm receipt of the laundry. HexFellow reports when it has cleared the station’s work area. For bagging, HexFellow holds the bag open until Piper-X confirms that all garments are inside and both arms are clear. 
+
+Order and equipment state. A wash cycle belongs to a specific order. The washer remains reserved for that order during the cycle, while the mobile robot can take other assignments that do not require the reserved equipment. At pickup, the order links the customer’s request to the bag and, when applicable, its storage location. 
+
+Execution records. For each handoff, the execution record should identify the order, subtask, reporting robot, and relevant workstation or device. It should also include the observations and tool feedback behind each decision to proceed, wait, or recover. Matching each report to the active assignment prevents a delayed wash notification or a duplicate station update from releasing a resource for the wrong order. Table 10 lists the evidence required at each step. 24 A.5 Task Dependencies and Execution Evidence 
+
+In Figure 3, A and B are the G1 subagents for reception and order handling. C controls HexFellow. D and E control Piper-X stations 1 and 2, respectively. The main agent selects one station per basket and keeps that assignment through bagging. Table 10 lists the 15 subtasks and their immediate predecessors. Bagging (13) requires all three listed predecessors. Delivery (15) follows either pickup path within subtask 14. Table 10: Task dependencies and execution evidence for the laundry workflow in Figure 3. 
+
+ID Subtask Agent Dependencies Completion evidence 
+
+Reception, laundry transfer, and washing 
+
+1 Greet the customer A – A reports that the greeting is complete. 2 Register the order B – The order links the customer to the bag. 3 Stage the laundry B 2 B has placed the bag at the handoff point and cleared the area. 4 Fill the basket C 3 The loaded basket is ready for transport. 5 Load the washer C 4 The washer is loaded and C has moved clear. 6 Track the wash cycle Main agent 5 The wash cycle for this order has ended and the operator has authorized unloading. 7 Unload the washer C 6 C has brought the basket of clean laundry to the assigned station. 
+
+Laundry handoff, folding, and bagging 
+
+8 Hand over the laundry C with D or E 7 The selected station confirms receipt and C has cleared the area. 9 Fold T-shirts D or E 8 The station has folded the T-shirts. 10 Fold shorts D or E 8 The same station has folded the shorts. 11 Return the basket C 8 C has returned the empty basket. 12 Open the bag C 11 C holds the bag open at the assigned station. 13 Bag the laundry C with D or E 9, 10, 12 The station has bagged all garments and withdrawn both arms. 
+
+Pickup and customer handoff 
+
+14 Prepare for pickup C 13 Customer readiness determines the pickup path. 14a Hang the bag directly C 14 The customer is ready. C has hung the bag on the pickup rack and cleared the area. 14b.1 Store the bag C 14 The customer is not ready. C has stored the bag in the cabinet and recorded its location. 14b.2 Retrieve and hang the bag C 14b.1 C has retrieved the stored bag, hung it on the pickup rack, and cleared the area. 15 Verify the order and deliver the bag B 14a or 14b.2 B has verified the order and confirmed that the customer received the bag. 
+
+Handoff checks. The operator authorizes basket loading (4) and final delivery (15). For deferred pickup, C waits until the customer arrives or confirms readiness. B matches the pickup request to the stored order before C retrieves the bag (14b.2). 25 References 
+
+[1] Zitkovich et al. RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control. CoRL , 2023. arXiv:2307.15818. [2] Kim et al. OpenVLA: An Open-Source Vision-Language-Action Model. arXiv preprint arXiv:2406.09246 , 2024. [3] Black et al. π0: A Vision-Language-Action Flow Model for General Robot Control. arXiv preprint arXiv:2410.24164 ,2024. [4] Horizon Robotics World Model Team. HWM-0 Technical Report: Scaling Robot Learning through Unified World Modeling, 2026. [5] Xiaolin Zhou, Liu Liu, Tingyang Xiao, Wei Feng, Fa Fu, Xinrui Meng, Xinjie Wang, Jialiang Han, Boyang Yu, Yun Du, Wei Sui, and Zhizhong Su. HoloAgent-0: A Unified Embodied Agent Framework with 3D Spatial Memory. arXiv preprint arXiv:2606.23565 , 2026. [6] Jiarui Yuan, Yuxin Zuo, Xiaoyu Huang, Wenbo Zhang, Kwanyoung Park, Junlin Yang, Tianxiang Zhang, Ruoqu Chen, Yutao Ouyang, Bingxiang He, Xingtai Lv, Hongjin Wu, Jiajun Liu, Jiahao Zhao, Tianwei Luo, Haozhan Li, Cheng Qian, Jiaxin Ge, Huan ang Gao, Kaisen Yang, Jiaqi Deng, Qixin Xu, Siqiao Huang, Bowen Zhou, Mengdi Xu, Zhiyuan Liu, Pieter Abbeel, and Ning Ding. Democratizing Robot-Use Agents: A Unified Harness with Open Models. arXiv preprint arXiv:2611.01560 , 2026. [7] Pengna Li, Kangyi Wu, Yucheng Wang, Xiaolin Zhou, Kailin Lyu, Xihan Ma, Yance Fang, Zhizhong Su, and Nanning Zheng. HoloNav-0: Specialist Foundation Models as Tools for Generalist Navigation. arXiv preprint arXiv:2611.36834 ,2026. [8] Krantz et al. Beyond the Nav-Graph: Vision-and-Language Navigation in Continuous Environments. ECCV , 2020. arXiv:2004.02857. [9] Open-Nav: Fixed R2R-CE Evaluation Subset. Official project repository . https://github.com/YanyuanQiao/ Open-Nav#dataset .[10] Yokoyama et al. HM3D-OVON: A Dataset and Benchmark for Open-Vocabulary Object Goal Navigation. IROS , 2024. [11] MTU3D: HM3D-OVON Evaluation Selection. Official project repository . https://github.com/MTU3D/MTU3D ,arXiv:2507.04047. [12] RoboDojo: A Unified Sim-and-Real Benchmark for Comprehensive Evaluation of Generalist Robot Manipulation Poli-cies. arXiv preprint arXiv:2607.04434 , 2026. [13] Xuewu Lin, Jiahao Wang, Jiawei Li, Mengdi Li, Zhengmao Sun, Yiwei Jin, Hongyu Xie, Zhengyang Feng, Kun Wu, Zihao Chen, Lianzhou Zhang, Lichao Huang, and Zhizhong Su. HoloBrain-0.5 Technical Report. arXiv preprint arXiv:2611.34449 , 2026. [14] Horizon Robotics. HoloMotion-2 Technical Report. arXiv preprint arXiv:2611.41643 , 2026. [15] Yijian Li, Changze Li, Han Zheng, Jiyuan Cai, Tong Qin, and Ming Yang. AgenticNav: Zero-shot vision-and-language navigation as a tool-calling harness. arXiv preprint arXiv:2606.10577 , 2026. https://agenticnav-vln.github.io/ .[16] Guangzhao Dai, Guoxin Lian, Shuo Wang, Shengbin Yue, Qianru Sun, Xiangbo Shu, and Bin Zhu. NavRSI: Recursive harness self-improvement for vision-and-language navigation. arXiv preprint arXiv:2611.27499 , 2026. https://arxiv. org/html/2611.27499v1 .[17] Zhaoyang Chu, Earl T. Barr, Claire Le Goues, Peter O’Hearn, Mark Harman, Federica Sarro, and He Ye. OpenRUA: Robot-use agents are zero-shot visuomotor policies. arXiv preprint arXiv:2610.02459, 2026. [18] Ruiyang Si, Jianxin Bi, Shunyu Yang, Rui Ni, Wenbo Huang, Qiang Wang, Shulong Jiang, Yintianrun Zhang, Feixiang Ruan, Kewei Zhang, Duomin Wang, Xiuyu Li, Haiwen Feng, Zhen Dong, and Daquan Zhou. Fewer tokens, better action: Gpt-6 astra robot agents with 14% higher success rate but 65% fewer tokens, 2026. [19] Zetian Song et al. MobileRUA: An agent framework for household mobile manipulation. arXiv preprint arXiv:2612.14377, 2026. [20] Open-RUA. Uni-Robot-Agent: Hybrid control demonstrations. https://openrua.ai/uni-robot-agent , 2026. [21] Kannan et al. SMART-LLM: Smart Multi-Agent Robot Task Planning using Large Language Models. arXiv preprint arXiv:2309.10062 , 2023. [22] Chen et al. EMOS: Embodiment-Aware Heterogeneous Multi-Robot Operating System with LLM Agents. arXiv preprint arXiv:2410.22662 , 2024. [23] Tan et al. RoboOS: A Hierarchical Embodied Framework for Cross-Embodiment and Multi-Agent Collaboration. arXiv preprint arXiv:2505.03673 , 2025. [24] Suraj Borate, Bhavish Rai B, Vipul Pardeshi, and Madhu Vadali. CoMuRoS – an LLM-based generalizable hierarchical task planning and execution framework for heterogeneous robot teams with event-driven re-planning. Frontiers in Robotics and AI , 13:1843313, 2026. https://doi.org/10.3389/frobt.2026.1843313 .[25] JianHeng Song et al. Genie Master-Harness: An embodied continual harness for persistent multi-robot work. arXiv preprint arXiv:2612.06958, 2026. [26] Sriram Yenamandra et al. HomeRobot: Open-vocabulary mobile manipulation. arXiv preprint arXiv:2306.11565, 2023. [27] Savva et al. Habitat: A Platform for Embodied AI Research. ICCV , 2019. arXiv:1904.01201. [28] NVIDIA. Isaac Sim Documentation. https://docs.isaacsim.omniverse.nvidia.com/ .[29] Macenski et al. Robot Operating System 2: Design, Architecture, and Uses in the Wild. Science Robotics , 2022. 
+
+https://doi.org/10.1126/scirobotics.abm6074 .
+
+26 [30] Shuai Bai, Yuxuan Cai, Ruizhe Chen, Keqin Chen, Xionghui Chen, Zesen Cheng, Lianghao Deng, Wei Ding, Chang Gao, Chunjiang Ge, Wenbin Ge, Zhifang Guo, Qidong Huang, Jie Huang, Fei Huang, Binyuan Hui, Shutong Jiang, Zhaohai Li, Mingsheng Li, Mei Li, Kaixin Li, Zicheng Lin, Junyang Lin, Xuejing Liu, Jiawei Liu, Chenglong Liu, Yang Liu, Dayiheng Liu, Shixuan Liu, Dunjie Lu, Ruilin Luo, Chenxu Lv, Rui Men, Lingchen Meng, Xuancheng Ren, Xingzhang Ren, Sibo Song, Yuchong Sun, Jun Tang, Jianhong Tu, Jianqiang Wan, Peng Wang, Pengfei Wang, Qiuyue Wang, Yuxuan Wang, Tianbao Xie, Yiheng Xu, Haiyang Xu, Jin Xu, Zhibo Yang, Mingkun Yang, Jianxin Yang, An Yang, Bowen Yu, Fei Zhang, Hang Zhang, Xi Zhang, Bo Zheng, Humen Zhong, Jingren Zhou, Fan Zhou, Jing Zhou, Yuanzhi Zhu, and Ke Zhu. Qwen3-VL technical report. arXiv preprint arXiv:2511.21631 , 2025. https: //arxiv.org/abs/2511.21631 .[31] Zheng et al. FAST-LIVO2: Fast, Direct LiDAR-Inertial-Visual Odometry. arXiv preprint arXiv:2408.14035 , 2024. [32] HKUST Aerial Robotics Group. VINS-Fusion. Open-source software . https://github.com/HKUST-Aerial-Robotics/ VINS-Fusion .[33] Xiao et al. GeoFlow-SLAM: A Robust Tightly-Coupled RGBD-Inertial and Legged Odometry Fusion SLAM for Dynamic Legged Robotics. IROS , 2025. arXiv:2503.14247. [34] Zhou et al. FSR-VLN: Fast and Slow Reasoning for Vision-Language Navigation with Hierarchical Multi-modal Scene Graph. arXiv preprint arXiv:2509.13733 , 2025. [35] Macenski et al. The Marathon 2: A Navigation System. IROS , 2020. arXiv:2003.00368. [36] Huang et al. Visual Language Maps for Robot Navigation. ICRA , 2023. arXiv:2210.05714. [37] Gu et al. ConceptGraphs: Open-Vocabulary 3D Scene Graphs for Perception and Planning. ICRA , 2024. arXiv:2309.16650. [38] Liang et al. Code as Policies: Language Model Programs for Embodied Control. ICRA , 2023. arXiv:2209.07753. [39] Jiarui Guo, Jinkai Zhang, Yuanhong Yu, Yongchen Zai, Futang Zhu, Ruizhen Hu, Sida Peng, and Xiaowei Zhou. SuperNav-1.5: Structured spatial memory for agentic navigation systems. arXiv preprint arXiv:2611.29912 , 2026. 
+
+https://zju3dv.github.io/SuperNav-1.5/ .[40] Gengze Zhou, Yicong Hong, Jiazhao Zhang, Xunyi Zhao, Jian Zhou, Zixing Lei, Zun Wang, Chongyang Zhao, Xionghui Chen, Stephen Gould, Anton van den Hengel, and Qi Wu. NavGPT-3: Harnessing context in a hierarchical navigation runtime. arXiv preprint arXiv:2610.10787 , 2026. https://arxiv.org/abs/2610.10787 .[41] Anderson et al. On Evaluation of Embodied Navigation Agents. arXiv preprint arXiv:1807.06757 , 2018. [42] Jian Zhou, Xunyi Zhao, Gengze Zhou, Zerui Li, Sihao Lin, Jiajun Liu, and Qi Wu. Embodied agents take control: Minimal-interface zero-shot agents rival industrial-scale policies in vision-and-language navigation. arXiv preprint arXiv:2607.26148 , 2026. https://arxiv.org/abs/2607.26148 .[43] Jian Zhou, Xunyi Zhao, Gengze Zhou, Zerui Li, Sihao Lin, Jiajun Liu, and Qi Wu. MIP live leaderboard: R2R-CE rand100. https://jianzhou0420.github.io/mip/ , 2026. Source data, snapshot dated December 12, 2026. [44] Peter Anderson, Qi Wu, Damien Teney, Jake Bruce, Mark Johnson, Niko Sünderhauf, Ian Reid, Stephen Gould, and Anton van den Hengel. Vision-and-Language Navigation: Interpreting Visually-Grounded Navigation Instructions in Real Environments. In CVPR , 2018. arXiv:1711.07280. [45] Jing Gu, Eliana Stefani, Qi Wu, Jesse Thomason, and Xin Wang. Vision-and-Language Navigation: A Survey of Tasks, Methods, and Future Directions. In ACL , pages 7606–7623, 2022. ACL Anthology. [46] Yang Chen, Lirong Che, Zhenyu Huang, Wenbo Fu, Chuang Wang, Xu Cao, Daqi Liu, Yuzhe Yang, Jian Su, and Lan-Zhe Guo. HarnessVLN: Unifying training-free embodied navigation through an agent harness. arXiv preprint arXiv:2609.15195 , 2026. https://arxiv.org/html/2609.15195v3 .[47] Guangzhao Dai, Qianru Sun, Qi Wu, and Bin Zhu. GPT-6-Astra lights up embodied navigation: Evaluation in zero-shot vision-and-language navigation in continuous environments. arXiv preprint arXiv:2609.29861 , 2026. https: //arxiv.org/abs/2609.29861v2 .[48] Bin Wang, Zihao Xin, Tuo Chen, Weihao Luo, Lianyu Hu, Runmin Cong, Wentong Li, Wei Zhang, and Xudong Jiang. ScoutNav: Look-act decoupling for cost-efficient agentic vision-and-language navigation. arXiv preprint arXiv:2611.41535 , 2026. https://arxiv.org/abs/2611.41535 .[49] Jinkai Zhang, Jingyi Xu, Yuanhong Yu, Jiarui Guo, Ruizhen Hu, Hujun Bao, Xiaowei Zhou, and Sida Peng. SuperNav: An agentic navigation system for any task in any scene. arXiv preprint arXiv:2610.12126 , 2026. https://zju3dv. github.io/SuperNav/ .[50] Yi Wu, Junjie An, Xiao Liu, Yiqun Zhou, Yuechen Wu, Xiaoqing Guan, Shuyang Yu, You Wang, and Guang Li. SoftNav: Injecting 3D scene tokens into VLMs for embodied navigation. arXiv preprint arXiv:2607.14586 , 2026. 
+
+https://arxiv.org/abs/2607.14586 .[51] Xinda Xue, Junjun Hu, Minghua Luo, Shichao Xie, Jintao Chen, Zixun Xie, Kuichen Quan, Wei Guo, Zedong Chu, Mu Xu, and Zhengzhou Zhu. OmniNav: A unified framework for prospective exploration and visual-language naviga-tion. In International Conference on Learning Representations , 2026. https://proceedings.iclr.cc/paper_files/ paper/2026/hash/ad6363efb7af02f7db13d087c7e649bd-Abstract-Conference.html .[52] Botao Ren, Junjun Hu, Xinda Xue, Minghua Luo, Jintao Chen, Haochen Bai, Liangliang You, and Mu Xu. AstraNav-Memory: Contexts compression for long memory. arXiv preprint arXiv:2512.21627 , 2025. https://arxiv.org/abs/ 2512.21627 .[53] Team SenseNova, Joint Research Team, et al. Has GPT-6-Astra achieved embodied intelligence? arXiv preprint arXiv:2610.22471v3, 2026. 
+
+27

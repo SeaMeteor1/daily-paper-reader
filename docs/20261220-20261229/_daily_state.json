@@ -1,0 +1,473 @@
+{
+  "date": "20261220-20261229",
+  "date_label": "2026-12-20 ~ 2026-12-29",
+  "generated_at": "2026-12-29 14:06:58 UTC",
+  "recommend_exists": true,
+  "run_count": 1,
+  "papers": [
+    {
+      "paper_id": "2612.32937v2",
+      "route": "20261220-20261229/2612.32937v2-target-vla-mask-guided-visual-retrieval-for-robotic-manipulation",
+      "title": "TARGET-VLA: Mask-Guided Visual Retrieval for Robotic Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向机器人感知的掩码引导物体级视觉特征检索",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.33800v1",
+      "route": "20261220-20261229/2612.33800v1-scaling-robotic-problem-solving-agents-through-rl-in-programmable-physical-worlds",
+      "title": "Scaling Robotic Problem Solving Agents through RL in Programmable Physical Worlds",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "通过可编程物理世界中的多轮强化学习训练机器人控制智能体",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.34176v1",
+      "route": "20261220-20261229/2612.34176v1-dribench-a-benchmark-for-distributed-robot-interaction-in-manipulation",
+      "title": "DRIBench: A Benchmark for Distributed Robot Interaction in Manipulation",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向双机器人分布式交互与去中心化策略协调的基准",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.34892v1",
+      "route": "20261220-20261229/2612.34892v1-pilot-parallel-domain-critics-for-efficient-online-multitask-reinforcement-learning-across-robots",
+      "title": "PILOT: Parallel Domain Critics for Efficient Online Multitask Reinforcement Learning across Robots",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向多机器人在线多任务强化学习的离策略演员-评论家框架",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.35592v3",
+      "route": "20261220-20261229/2612.35592v3-scaling-reinforcement-learning-in-world-models-for-generalist-embodied-agents",
+      "title": "Scaling Reinforcement Learning in World Models for Generalist Embodied Agents",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "在世界模型中扩展强化学习以训练机器人操作策略",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.37085v1",
+      "route": "20261220-20261229/2612.37085v1-forcesteer-force-guided-noise-and-compliance-steering-for-real-world-vla-reinforcement-learning",
+      "title": "ForceSteer: Force-Guided Noise and Compliance Steering for Real-World VLA Reinforcement Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "力引导噪声与柔顺性调节用于真实世界VLA强化学习操作",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.37736v1",
+      "route": "20261220-20261229/2612.37736v1-close-encounters-decentralized-multi-agent-policy-learning-for-contact-rich-embodied-interaction",
+      "title": "Close encounters: decentralized multi-agent policy learning for contact-rich embodied interaction",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向双智能体接触丰富交互的去中心化多智能体强化学习协调",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.38679v1",
+      "route": "20261220-20261229/2612.38679v1-agent-guided-reinforcement-learning-for-robot-policy-improvement",
+      "title": "Agent-Guided Reinforcement Learning for Robot Policy Improvement",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "利用智能体提供动作级指导的强化学习，用于改进机器人操作策略",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.39169v1",
+      "route": "20261220-20261229/2612.39169v1-marple-large-language-models-are-scalable-robot-policy-learners",
+      "title": "MARPLE: Large Language Models Are Scalable Robot Policy Learners",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "通过下一路点预测从专家演示中学习机器人操作策略的统一框架",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.39232v1",
+      "route": "20261220-20261229/2612.39232v1-learning-to-dynamically-ground-human-demonstrations-for-in-context-robot-learning",
+      "title": "Learning to Dynamically Ground Human Demonstrations for In-Context Robot Learning",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "从单段人类示范视频进行上下文机器人学习",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.39252v1",
+      "route": "20261220-20261229/2612.39252v1-ego2dex-learning-dexterous-manipulation-through-shared-human-robot-hand-latents",
+      "title": "Ego2Dex: Learning Dexterous Manipulation through Shared Human-Robot Hand Latents",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "通过共享人-机手部潜空间从第一人称人类示范中学习灵巧操作策略",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.39984v1",
+      "route": "20261220-20261229/2612.39984v1-o2rflow-object-to-robot-flow-for-embodiment-agnostic-one-shot-imitation-from-human-video",
+      "title": "O2RFlow: Object-to-Robot Flow for Embodiment-Agnostic One-Shot Imitation from Human Video",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "从单段人类视频示范进行单样本模仿学习",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.40531v1",
+      "route": "20261220-20261229/2612.40531v1-constrained-chunking-online-policy-optimization-for-contact-rich-manipulation-via-inference-time-refinement",
+      "title": "Constrained Chunking: Online Policy Optimization for Contact-Rich Manipulation via Inference-Time Refinement",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向接触丰富机器人操作的在线强化学习与推理时细化",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.41437v1",
+      "route": "20261220-20261229/2612.41437v1-rua-r1-scaling-reinforcement-learning-across-heterogeneous-simulators-for-robot-use-agents",
+      "title": "RUA-R1: Scaling Reinforcement Learning across Heterogeneous Simulators for Robot-Use Agents",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "跨异构仿真器的在线强化学习训练机器人使用智能体",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.42910v1",
+      "route": "20261220-20261229/2612.42910v1-coordinated-multi-arm-action-chunks-with-factorized-actors-and-joint-critics",
+      "title": "Coordinated Multi-Arm Action Chunks with Factorized Actors and Joint Critics",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "以因子化演员与联合评论家强化学习控制多机械臂协同",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.43279v1",
+      "route": "20261220-20261229/2612.43279v1-value-sim-to-real-simulation-values-for-efficient-real-world-rl",
+      "title": "Value Sim-to-Real: Simulation Values for Efficient Real-World RL",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "用仿真学习的状态价值函数为真实世界强化学习提供密集奖励",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.43639v1",
+      "route": "20261220-20261229/2612.43639v1-pointmapvla-scaling-robot-learning-with-robot-centric-pointmaps",
+      "title": "PointmapVLA: Scaling Robot Learning with Robot-Centric Pointmaps",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "以机器人中心点图实现三维空间场景理解与操作控制",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.44017v1",
+      "route": "20261220-20261229/2612.44017v1-whole-body-safety-in-multiagent-manipulation-via-reciprocal-barrier-allocation-and-graph-neural-networks",
+      "title": "Whole-Body Safety in Multiagent Manipulation via Reciprocal Barrier Allocation and Graph Neural Networks",
+      "section": "deep",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 9.0,
+      "evidence": "面向多机械臂智能体的互惠障碍分配与图神经网络分布式安全框架",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.32859v1",
+      "route": "20261220-20261229/2612.32859v1-density-aware-policy-adaptation-for-reference-guided-whole-body-loco-manipulation",
+      "title": "Density-Aware Policy Adaptation for Reference-Guided Whole-Body Loco-Manipulation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "利用人-物交互演示数据作为全身移动操作策略的参考",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.32974v1",
+      "route": "20261220-20261229/2612.32974v1-free-rua-training-free-robotic-manipulation-via-action-conditioned-3d-grounding",
+      "title": "Free-RUA: Training-Free Robotic Manipulation via Action-Conditioned 3D Grounding",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "利用视觉语言模型预测进行动作条件三维定位，服务于机器人感知与路径点计算",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.33052v1",
+      "route": "20261220-20261229/2612.33052v1-clear-combining-scene-changes-and-action-trajectories-for-robot-control",
+      "title": "CLEAR: Combining Scene Changes and Action Trajectories for Robot Control",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "结合场景变化视觉表征与动作轨迹用于机器人控制",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.33186v1",
+      "route": "20261220-20261229/2612.33186v1-reasoning-about-human-behaviour-in-robotic-systems",
+      "title": "Reasoning about Human Behaviour in Robotic Systems",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "面向人机交互机器人系统的设计与验证方法",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.33305v1",
+      "route": "20261220-20261229/2612.33305v1-an-empirical-study-of-nonparametric-replay-for-few-shot-robot-manipulation",
+      "title": "An Empirical Study of Nonparametric Replay for Few-Shot Robot Manipulation",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 8.0,
+      "evidence": "通过检索与回放示教动作实现上下文模仿学习",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.33998v1",
+      "route": "20261220-20261229/2612.33998v1-where-thought-meets-the-world-anatomy-of-embodied-agent-harnesses",
+      "title": "Where Thought Meets the World: Anatomy of Embodied Agent Harnesses",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "支撑具身机器人智能体的运行时框架统一架构视角",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.35204v1",
+      "route": "20261220-20261229/2612.35204v1-holoagent-1-technical-report",
+      "title": "HoloAgent-1 Technical Report",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "主智能体在异构多机器人团队中向机器人子智能体分配子任务",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.36440v1",
+      "route": "20261220-20261229/2612.36440v1-pivot-reference-calibrated-progress-from-vision-language-action-representations",
+      "title": "PIVOT: Reference-Calibrated Progress from Vision-Language-Action Representations",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "利用单次成功演示构造细粒度进度反馈",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.36781v2",
+      "route": "20261220-20261229/2612.36781v2-mira-action-canonical-visual-action-maps-for-robotic-world-models",
+      "title": "Mira-Action: Canonical Visual Action Maps for Robotic World Models",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 7.0,
+      "evidence": "用像素对齐规范坐标图作为机器人世界模型的视觉动作表征",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.37604v1",
+      "route": "20261220-20261229/2612.37604v1-body-of-thought-benchmarking-agentic-programming-with-whole-body-physical-reasoning",
+      "title": "Body-of-Thought: Benchmarking Agentic Programming with Whole-body Physical Reasoning",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "面向机器人操作中LLM编码智能体整体身体物理推理的基准与部署框架",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    },
+    {
+      "paper_id": "2612.44153v1",
+      "route": "20261220-20261229/2612.44153v1-real-time-action-chunking-for-relative-action-robot-policies",
+      "title": "Real-Time Action Chunking for Relative-Action Robot Policies",
+      "section": "quick",
+      "tags": [
+        {
+          "kind": "query",
+          "label": "robotics-ai"
+        }
+      ],
+      "score": 6.0,
+      "evidence": "相对动作机器人策略的实时执行，属于机器人学习部署的核心环节",
+      "first_seen_at": "2026-12-29 14:06:58 UTC",
+      "updated_at": "2026-12-29 14:06:58 UTC"
+    }
+  ]
+}

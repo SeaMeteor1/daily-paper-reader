@@ -1,0 +1,1233 @@
+Title: Scaling Reinforcement Learning in World Models for Generalist Embodied Agents
+
+URL Source: https://arxiv.org/pdf/2612.35592v3
+
+Published Time: Tue, 29 Dec 2026 06:29:02 GMT
+
+Number of Pages: 42
+
+Markdown Content:
+# Scaling Reinforcement Learning in World Models for Generalist Embodied Agents 
+
+Zhilong Zhang 1,∗, Yihao Sun 1,∗, Longfei Li 1, Hao Luo 1, Da Peng 1, Yucheng Wang 1
+
+Guanghao Li 1, Juncheng Mu 1, Heyuan Yao 1, Yang Yu 2, Ceyuan Yang 1,†, Qian Wang 1,†,‡
+
+> 1
+
+ByteDance Seed , 2Nanjing University 
+
+> ∗
+
+Equal contribution , †Corresponding authors , ‡Project lead 
+
+## Abstract 
+
+We investigate whether scaling reinforcement learning (RL) in a world model improves robot pol-icy generalization to unseen real-world tasks. We begin by fine-tuning  Omni , a pretrained unified multimodal model, on egocentric human video, UMI recordings, and real-robot trajectories to predict multi-view observations from visual histories and robot actions for closed-loop rollouts on novel tasks. To supply diverse training tasks at scale, we build an agent-driven task construction pipeline that grounds manipulation tasks in recorded robot videos, expands initial-scene diversity through image editing, and validates candidates via world-model rollouts. Across this task pool, our model-based RL system collects parallel rollouts in the world model and optimizes an autore-gressive vision-language-action (VLA) policy with PPO using feedback from a VLM reward model. Scaling from 16 to 64, 256, and 1,024 tasks with 16,384 initial scenes yields consistent gains on 228 unseen real-robot tasks, raising success from 41.58% before RL to 70.70%. Beyond higher success rates, RL improves instruction following and accelerates execution, making the VLA a more reliable low-level controller for long-horizon embodied agents.  
+
+> Date:
+
+December 29, 2026  
+
+> Correspondence:
+
+ceyuan.yang@bytedance.com , wangqian.0@bytedance.com  
+
+> Project Page:
+
+https://mbrl-scaling.org/ 
+
+## 1 Introduction 
+
+Reinforcement learning (RL) improves robot policies directly through interaction and task feedback [35, 36, 39, 41, 70]. When trained across diverse tasks and environments, RL has the potential to produce policies that generalize beyond the conditions seen during training [11, 42, 49, 58]. Collecting such diverse experience on physical robots, however, is slow and expensive: every rollout occupies hardware, exploratory actions carry safety risks, and scene resets often require human intervention [30, 32, 56, 57, 101]. Physics-based simulators support fast, parallel interaction, but visual and physical discrepancies between simulation and reality make sim-to-real transfer difficult [1, 8, 33, 66, 78]. World models offer an appealing alternative by predicting future visual observations in response to robot actions. Alternating policy actions with predicted observations enables closed-loop rollouts without running on physical hardware at every step [26, 73, 90, 96, 97, 100]. Recent work has used such models to evaluate robot policies [96] and to improve real-robot performance through model-based RL [3, 73, 90, 97]. Yet these 1arXiv:2612.35592v3 [cs.RO] 28 Dec 2026 1 World-model training 2 Agent-driven task construction 3 Model-based RL 
+
+Real Robot 
+
+UMI 
+
+Ego Centric 
+
+SFT 
+
+mni                      
+
+> World model
+> Action-conditioned prediction
+> Task pool Skills
+> Grasp Handover Place Insert Stack Push
+> Pull Press Rotate Flip Straighten Topple
+> Fold Wipe Close Drop Visual Prompt
+> Initial-scene augmentation 4 types
+> Source
+> Background Object Placement Combined
+> Same task, varied initial scenes
+> Sample from the pool
+> Fold Insert
+> Handover
+> Task + scene + rubric
+> Policy
+> Trainable
+> World model
+> Frozen
+> Actions Views
+> Parallel rollouts
+> Fold
+> Insert
+> Handover
+> Rubric reward PPO
+> Update policy
+> 1,024 tasks 16,384 scenes
+> Task grounding
+> Select scenes + write tasks
+> Scene augmentation
+> Edit images + update text
+> Validation
+> Check scenes + rollouts
+
+Figure 1 Overview of our world-model RL framework. Left: we fine-tune pretrained  Omni  on egocentric human video, UMI [10] recordings, and real-robot trajectories to predict future multi-view observations from robot actions. Middle: a VLM agent constructs manipulation tasks and augments their initial scenes, scaling up to 1,024 tasks and 
+
+16,384 initial scenes . Right: the VLA policy collects closed-loop world-model rollouts on sampled tasks, receives feedback from a VLM reward model, and is updated with PPO [72]. 
+
+studies focus on a small number of training tasks, leaving open a central question: does scaling tasks during model-based RL improve generalization to unseen tasks on real robots? In this work, we investigate this question by scaling model-based RL across a massive training pool (Figure 1). Doing so requires both a world model capable of simulating novel manipulations and an automated pipeline for constructing diverse tasks and validating their initial scenes. We summarize our system and findings below: 1. Scalable model-based RL system (Sections 3 and 5). We fine-tune  Omni  [89] on egocentric human video, UMI recordings, and real-robot trajectories to jointly predict multi-view observations from visual histories and robot actions. In this world model, we train an autoregressive vision-language-action (VLA) policy with PPO [72], using a VLM reward model to score each rollout against the task’s completion criteria. 2. Agent-driven task construction (Section 4). To scale beyond manually curated tasks, we develop an automated pipeline driven by multimodal agents. An agent grounds manipulation tasks in recorded robot videos, expands initial-scene diversity through image synthesis, and filters candidates by verifying scene validity and world-model rollouts. 3. Real-world scaling and long-horizon capabilities (Sections 6 and 7). We scale the training pool from 16 to 64, 256, and 1,024 tasks with 16,384 initial scenes and evaluate every policy on 228 unseen real-robot tasks spanning objects, layouts, backgrounds, and grasp-then-manipulate compositions. Real-world success improves consistently with scale, rising from 41.58% before RL to 70.70% at 1,024 tasks. RL also reduces instruction-following errors and cuts successful completion time by 40.5%, making the VLA a more reliable low-level controller for hierarchical embodied agents on long-horizon tasks. 22 Problem Formulation 
+
+We formulate generalist robotic manipulation as a goal-conditioned reinforcement learning problem. Each task specifies a natural-language instruction g and begins from an initial observation o0. At interaction step t, the observation ot consists of one head-camera image and two wrist-camera images, and the action chunk at specifies end-effector pose increments and gripper commands for both arms. Conditioned on the instruction g and its available observation–action history hπt ending at ot, the policy selects actions according to at ∼ πθ (· | hπt , g ).Given a task-specific reward rt reflecting observed execution, we optimize πθ to maximize expected cumulative discounted return across tasks and initial scenes: 
+
+J(θ) = E[︄  
+
+> T−1
+
+∑︂ 
+
+> t=0
+
+γtrt]︄ , (1) where T is the episode horizon, γ ∈ [0 , 1) is the discount factor, and the expectation is taken over tasks, initial observations, and interaction trajectories. Because collecting large-scale RL rollouts directly on physical robots is impractical, we approximate real-world dynamics with a learned world model pϕ that predicts the next multi-view observation: 
+
+ˆot+1 ∼ pϕ(· | hwm  
+
+> t
+
+, a t), (2) where hwm  
+
+> t
+
+denotes the world model’s observation–action history. Starting from an initial observation o0,alternating policy actions at with predicted observations ˆot+1 produces closed-loop rollouts for RL training without physical execution at every step. While the policy is trained exclusively on world-model rollouts across a pool of training tasks, our objective is for improvements to transfer to unseen tasks on real robots. 
+
+## 3 World Model for Robot Interaction 
+
+Scaling model-based RL across diverse tasks requires a world model that can simulate robot–object interac-tions beyond a narrow set of demonstrations. To this end, we fine-tune the pretrained unified multimodal model  Omni  [89] for action-conditioned visual prediction and keep it frozen throughout RL training. 
+
+3.1 Model Architecture  
+
+> Model structure.
+
+Unified multimodal models (UMMs) natively couple visual understanding with image generation [13, 14, 76, 82, 88], making them a natural backbone for predicting future observations from visual history. Building on a pretrained UMM, we adapt  Omni  to take a text prefix and an interleaved sequence of past observations and actions, and generate the next visual observation (Figure 2). Rather than predicting camera views independently, we place the head-camera image above the two wrist-camera images on a single composite canvas so that all three views are generated jointly.  
+
+> Action representation.
+
+To feed robot controls directly into the multimodal backbone without adding a separate action encoder, we discretize the delta end-effector pose (delta EEF) and gripper state for both arms and map the discrete bins to tokens in the model’s existing vocabulary. Each control follows a fixed left-arm/right-arm order, and successive controls between two observations are grouped into an action chunk. Appendix B.1.1 gives the full encoding details. 
+
+3.2 Training  
+
+> Training data.
+
+To generalize across diverse objects, motions, and failure modes, we continue training pre-trained  Omni  on three complementary data sources (Appendix B.1.2). Egocentric human videos from Mecka [59] provide broad coverage of everyday bimanual manipulation along with wrist-motion trajecto-ries. Handheld UMI recordings [10, 22, 51, 98] further expand scene and object diversity; beyond successful demonstrations, we deliberately mix in failed trajectories so that the world model learns to accurately sim-ulate failure modes. Finally, real-robot trajectories align the model to the target embodiment and camera 3Architecture Autoregressive interleaved decoding   
+
+> Next observation  ̂ ot+ 1
+
+mni 
+
+Mul ti modal MoE     
+
+> Uni fi ed understanding and genera ti on Text Ac ti ons Three-view observa ti on Ac ti on-condi ti oned fi ne-tuning Context: text + observa ti on –ac ti on history Text
+
+o0 a0̂ o1  
+
+> append Policy
+> Text
+
+o0 a0̂ o1 a1̂ o2  
+
+> append Policy
+> Text
+
+o0 a0̂ o1 a1̂ o2 a2̂ o3        
+
+> Text = system prompt + op ti onal scene cap ti on
+> Ac ti ons as text ΔEEF + grippers →quan ti ze →Le ft a A zero …; Right …
+
+Figure 2 World-model architecture and closed-loop interleaved rollout. Left: the pretrained multimodal MoE backbone is fine-tuned to predict future multi-view observations from a text prefix, past observations, and tokenized actions. Right: during closed-loop rollouts, each predicted observation is appended to a bounded history window and passed to the policy to produce the next action chunk; the world model predicts observations only, not policy actions. 
+
+layout. By combining teleoperated demonstrations with freestyle interactions and both successful and failed policy evaluation rollouts, these trajectories expose the world model to the exploratory actions and execution errors that arise during RL. 
+
+Data processing. We convert recordings from all three sources into interleaved sequences of camera obser-vations and action chunks, extracting relative motion in each source’s native frame. For egocentric human videos, actions encode only the relative motion of both wrists in a gravity-aligned frame that follows the head camera’s heading; we segment trajectories by motion and randomly subdivide segments with large dis-placements. For UMI demonstrations, we compute relative end-effector motion from successive gripper poses while retaining the recorded gripper state. For real-robot trajectories, we compute delta EEF poses in the robot frame paired with the corresponding gripper state. Across all three sources, we vary the temporal span over which controls are aggregated into action chunks, exposing the model to multiple prediction intervals. 
+
+Visual prediction objective. We supervise future observations with latent flow matching [48], conditioned on text, recorded observations, and encoded actions. Let z⋆ denote the continuous representation of a recorded target observation and C its conditioning context. Given Gaussian noise ϵ and flow time τ ∈ [0 , 1] (distinct from the interaction step t), we form the noisy latent zτ and minimize 
+
+zτ = (1 − τ )z⋆ + τ ϵ, Limage = E[︂ ∥vϕ(zτ , τ ; C) − (ϵ − z⋆)∥22]︂ , (3) where the expectation averages over supervised future observations, training examples, noise ϵ, and flow time τ . At inference, we integrate the predicted velocity vϕ from noise at τ = 1 to τ = 0 to obtain the predicted observation representation. To make high-throughput RL rollouts practical, we subsequently apply distribution matching distillation (DMD), reducing sampling from 25 to 4 steps (Appendix B.1.3). 
+
+3.3 Closed-loop Inference 
+
+During RL, each rollout starts from an environment’s initial observation o0. At interaction step t, the world model conditions on a text prefix ctext , the retained observation–action history hwm  
+
+> t
+
+, and the policy’s encoded action chunk Enc( at) to predict the next observation: 
+
+ˆot+1 ∼ pϕ(︁ · | ctext , h wm  
+
+> t
+
+, Enc( at))︁ . (4) Here, ctext specifies the embodiment, camera layout, action format, quantization convention, and temporal aggregation, along with an optional scene caption. For each call, the model generates a composite canvas via latent flow matching, splits it into the three camera views, and returns them to the policy. Appending the executed action chunk and predicted observation to the context and repeating this loop produces the closed-loop sequence o0, a 0, ˆo1, a 1, ˆo2, . . . : generation is 4autoregressive across interaction steps and flow-based within each observation. To keep context length and inference latency bounded over an episode, the model retains a fixed window of recent history rather than the entire trajectory. 
+
+## 4 Agent-Driven Task Construction 
+
+A general world model alone is not enough to scale model-based RL; we also need a large, diverse pool of tasks that cannot be curated manually at scale. To construct this pool, we develop an agent-driven pipeline powered by VLMs (Figure 3). Starting from recorded robot videos, an agent selects valid initial frames and writes structured task descriptions, expands each task into diverse initial scenes through image synthesis, and verifies visual consistency and world-model rollouts before admitting candidates into the training pool. 
+
+4.1 Task Definition 
+
+We define a manipulation task as 
+
+T = ( dobj , d act , d con , d rub , S), S = {o(i)0 }Ni=1 , (5) with the following components: • Objects ( dobj ): the target object(s) and their identifying visual attributes. • Action ( dact ): the requested manipulation, its target object(s), and the executing physical hand. • Constraints ( dcon ): the required contact region and restrictions on execution, such as avoiding contact by the other hand. • Success rubric ( drub ): the visual criteria for deciding whether the task has been completed as instructed. • Scenes ( S): a set of N initial observations, each consisting of a head image and two wrist images. The first four fields form a structured text description specifying what the robot must do and how completion is judged; together, they serve as the goal g passed to the policy and reward model. Each scene in S supplies 1 Task grounding 2 Scene augmentation 3 Validation            
+
+> Demonstration Selected scene
+> Rim contact
+> Plan edits Edit images Check views
+> Revise edits
+> Background Object
+> Placement Combined Head-to-wrist
+> Left wrist Right wrist
+> Initial-scene review
+> Head Left wrist Right wrist Target, reset, view consistency
+> Rollout review
+> Policy World model
+> Dynamics and task completion
+> Admit Revise Reject
+> Task pool
+> Revise images / text
+> Task description
+> Objects
+> Basket on the table.
+> Action
+> Grasp its rim with the left gripper.
+> Constraints
+> Avoid corners; keep right hand clear.
+> Success rubric
+> Left gripper securely holds the rim.
+
+Figure 3 Agent-driven task construction pipeline. (1) A VLM agent selects an initial scene from recorded robot data and writes a structured task description specifying the manipulation and completion criteria. (2) It plans scene variants, edits the head-camera image, synthesizes matching wrist views with a head-to-wrist model, and updates the task description accordingly. (3) An independent agent reviewer inspects both initial scenes and world-model rollouts to accept, revise, or reject each candidate. 
+
+5a corresponding initial observation o0. Across scenes within the same task, object appearance, placement, and background can vary while the requested manipulation remains unchanged. 
+
+4.2 Ground Tasks from Demonstrations  
+
+> Scene selection.
+
+We draw candidate initial scenes from recorded real-robot demonstrations and execution trajectories. The agent inspects video frames and selects one in which the target object is identifiable, the relevant contact regions are visible, the robot is in a plausible initial configuration, and the proposed task has not yet been completed.  
+
+> Task grounding.
+
+Given a selected frame, the agent writes the four text fields specifying the target object(s), requested manipulation, execution constraints, and visual completion criteria. A single scene can support multiple distinct tasks: for example, a cup on a table can ground either a grasping task or a pushing task. Where both arms are suitably positioned, the same frame can also yield paired tasks that differ only in the designated physical hand. Grounding multiple tasks in one scene both expands task diversity and encourages the policy to follow the language instruction rather than relying solely on visual cues. 
+
+4.3 Broaden Scene Coverage within Tasks  
+
+> Plan initial-scene variants.
+
+Training on a single initial scene risks overfitting to a specific object appearance or layout. For each grounded task, the agent therefore plans additional initial scenes by varying the background, object appearance, object placement, or combinations of these factors. Every planned edit preserves the target object’s role, requested manipulation, executing hand, contact region, and success criteria.  
+
+> Synthesize and review initial views.
+
+For each planned variant, the agent sends the source head-camera image and an edit description to an image-editing model, then checks the output for the intended edits, object identity, and an unaltered, plausible robot configuration. Because editing only the head view leaves the wrist observations unmatched, we train a head-to-wrist model, building on prior work in novel-view and wrist-view synthesis for robotic manipulation [69, 93, 99], to synthesize both wrist views once the edited head image passes review. The agent then checks all three views together for agreement on the target object and task-relevant contacts before proceeding to rollout validation.  
+
+> Update task description.
+
+Because image edits can change visual attributes or object placement, the agent updates the task description to match each synthesized scene. As shown below, recoloring a yellow cup to red updates only its color reference while keeping the requested grasp, executing hand, contact region, and success criteria unchanged. Each generated scene is then stored together with its matching task description.     
+
+> Task description after recoloring the target
+> [Objects] The yellow red cup on the table.
+> [Action] Grasp the cup with the left gripper.
+> [Constraints] Grasp the sidewalls. The right gripper must not touch the cup.
+> [Success rubric] The left gripper holds the cup by its sidewalls.
+
+4.4 Agent Review and Admission 
+
+Before any candidate environment enters the RL training pool, an independent agent reviewer verifies both its static initial views and its interactive dynamics in the world model, deciding whether to accept, revise, or reject the candidate.  
+
+> Inspect the initial scene.
+
+The reviewer first checks all three camera views against the task description, verifying that the target object, designated hand, and contact region agree across views and text, and that the scene depicts a plausible initial configuration with the task still unfinished.  
+
+> Generate and review a rollout.
+
+Static image checks alone do not guarantee that the world model can simulate a scene faithfully during interaction. If the world model fails to produce a physically plausible trajectory on a candidate environment, subsequent RL is likely to exploit model errors rather than learn transferable skills. For each candidate that passes initial-scene inspection, we therefore run a closed-loop rollout in the 6world model with a VLA policy. From the resulting trajectory, the reviewer inspects temporal and cross-view dynamics, including object persistence, geometry, and contacts, while separately judging task completion against the success rubric. Dynamics fidelity is evaluated independently of policy success: a physically plausible attempt supports admission even when the policy fails, whereas faulty dynamics warrant further review or rejection even if the task appears complete.  
+
+> Revise and admit.
+
+Based on the initial scene and rollout evidence, the reviewer accepts the candidate, requests a revision, or rejects it. When revision is requested, the generation agent corrects the images or task description without altering the intended manipulation, and the revised candidate goes through the same checks before admission. Appendix A.3 details the screening criteria. 
+
+## 5 Model-Based RL Training 
+
+With the world model (Section 3) supplying environment dynamics and the constructed task pool (Section 4) providing diverse tasks and initial scenes, we now describe how we train our robot policy via model-based RL. Throughout training, the world model remains frozen while the policy interacts with sampled environments, receives task-completion feedback from an independent VLM reward model, and is updated alongside a learned value model using PPO [72]. 
+
+5.1 Policy, Reward, and Value Models  
+
+> Policy model.
+
+We adapt a pretrained MoE VLM into an autoregressive VLA for robot control while retaining its general vision-language capabilities. Given a system prompt ssys , a task instruction g, and an interleaved history hπt of camera observations and past action chunks, the policy predicts the next action chunk at:t+k =(at, a t+1 , . . . , a t+k−1). We represent each action as 14 query–value pairs specifying the changes in end-effector pose and gripper commands for both arms. Each query identifies a control dimension, and its corresponding value encodes a quantized bin. For example, Lx a denotes a displacement of +1 bin along the left arm’s 
+
+x-axis. We also introduce a parallel decoding scheme, which is motivated by a simple observation: actions within a chunk have a natural temporal ordering, whereas the dimensions of a single action have no inherent ordering. Although these dimensions can be strongly coupled, a fixed serialization imposes an arbitrary asymmetry in their conditional dependencies. For example, decoding translation before rotation allows rotation predictions to condition on sampled translations, but not vice versa. We therefore preserve autoregression across time while decoding all dimensions of each action in parallel (Figure 4). This decoding scheme also enables efficient inference. We reuse the KV cache across control cycles, so that each observation update requires prefilling only the visual tokens from the three incoming camera views. For each action, we evaluate all 14 queries against the same cached prefix in a single parallel decoding step, then incorporate the completed action into the KV cache in a single batched prefill pass before decoding the next action. This design requires only one decoding step per action, enabling high-frequency robot control with modest inference resources even for a large MoE policy.  
+
+> Reward model.
+
+To evaluate rollout outcomes, we use an independent VLM as a reward model. Given the task description, its refined success rubric (Appendix A.1), and the rollout observation history, it checks whether the robot executed the requested action with the designated hand and contact region. Its judgment supplies the sparse task-outcome reward used for RL updates (Appendix B.2.2).  
+
+> Value model.
+
+While the reward model scores observed task completion, a separate value model estimates the expected discounted return from the current state. We initialize the value model from the supervised fine-tuned (SFT) VLA checkpoint and subsequently optimize it with separate parameters and its own optimizer. Starting from the VLA checkpoint retains both the VLM’s visual–language understanding and representa-tions learned from robot data, giving value learning a strong starting point. Given the current three-view observation and task instruction ut = ( ot, g ), we retain the language-model output head and formulate value prediction as next-token classification over discrete return bins [17, 68]. 7(a) Generate actions autoregressively 
+
+> System prompt
+
+ssys 
+
+> Task instruction
+
+g  
+
+> Past observations & action chunks Current observation & actions Next action
+
+ot−2k at−2k:t−k ot−k at−k:t ot at at+1 at+2 
+
+> Cached prefix
+
+(b) Decode 14 values in parallel   
+
+> Query Value
+> Rrz
+
+vi 
+
+> Lx
+
+vj 
+
+> Lgrip
+
+vl
+
+> Complete action
+
+at+2 
+
+> Append to prefix
+
+Figure 4 Temporal autoregression with parallel action decoding. Top: conditioned on the system prompt, task instruction, and interleaved history of observations and action chunks, the policy generates actions autoregressively within each action chunk. Bottom: within each action, all queries share the same cached prefix and are evaluated in one parallel decoding step, and the completed action is then appended to the prefix before generating the next action. 
+
+Specifically, we discretize the return range into K uniformly spaced bin centers, 
+
+vk = vmin + kK − 1 (vmax − vmin ), k = 0 , . . . , K − 1, (6) and associate each vk with a dedicated vocabulary token bk. Each scalar return target ˆGt is clipped to 
+
+[vmin , v max ] and rounded to its nearest bin index q( ˆGt), giving the cross-entropy loss 
+
+LV (ψ) = −Et log pψ(︁ bq( ˆGt) | ut)︁ . (7) To obtain a scalar value, we take the probability-weighted mean over a selected subset of value bins It:
+
+Vψ (ut) = ∑︂ 
+
+> k∈I t
+
+exp( ℓk/T v )∑︁  
+
+> j∈I t
+
+exp( ℓj /T v ) vk, (8) where ℓk is the logit of token bk and Tv is the readout temperature. Training uses full-vocabulary next-token probabilities, whereas scalar readout renormalizes probabilities over the selected value bins. 
+
+5.2 Policy Optimization with PPO 
+
+Each training round samples tasks and initial scenes from the task pool and collects closed-loop trajectories in the world model using the current policy πold . A success-rate-based curriculum [2, 18] prioritizes partially mastered tasks while ensuring that every task receives rollouts in each round. Once collected, the trajectories are scored by the reward model, and we compute generalized advantage estimation (GAE) [71] from the rewards and value estimates: 
+
+δt = rt + γ(1 − dt)Vψ (ut+1 ) − Vψ (ut),
+
+ˆAt = δt + γλ (1 − dt) ˆAt+1 , ˆGt = ˆAt + Vψ (ut), (9) where dt indicates true episode termination and λ controls the GAE trace. The return targets ˆGt provide supervision for updating the value model. We optimize the policy with clipped PPO [72]. Because our AR VLA generates discrete action tokens through a language-model head, we can evaluate each action token’s exact conditional likelihood under both the current policy πθ and the rollout policy πold . Let yt,j denote a trainable action token and ct,j its conditioning context, which includes the visual observations, task instruction, and decoder prefix for that field. The token probability ratio is 
+
+ρt,j (θ) = πθ (yt,j | ct,j )
+
+πold (yt,j | ct,j ) . (10) 8For each interaction step t, let Jt denote the executed action token positions retained for training, masking out prompt tokens as well as any unexecuted actions, such as actions after the first successful frame. We normalize advantages across all steps with |J t| > 0, assign the step-level normalized advantage ¯At to every token in Jt, and average the clipped objective first over tokens within each step and then over valid steps: 
+
+Lπ (θ) = −Et
+
+⎡⎣ 1
+
+|J t|∑︂ j∈J t
+
+min {︁ ρt,j ¯At, clip( ρt,j , 1 − ϵ, 1 + ϵ) ¯At}︁ ⎤⎦ . (11) In each round, the value model and policy are updated from the same batch of collected trajectories using 
+
+LV (ψ) and Lπ (θ), respectively. 
+
+## 6 Experimental Evaluation 
+
+Our experiments test whether scaling the number of training tasks in model-based RL improves policy generalization to unseen real-robot tasks. We begin by validating the world model’s visual prediction quality and its fidelity for offline policy evaluation (Section 6.1). Next, we ablate the number of augmented initial scenes needed per task (Section 6.2), followed by scaling the training task pool from 16 to 1,024 tasks (Section 6.3). Finally, we analyze how RL improves instruction following and task completion speed beyond overall success rate (Section 6.4). 
+
+6.1 World Model Evaluation 
+
+For model-based RL, the world model must generate coherent multi-view observations and accurately reflect how different policies perform on real robots. We evaluate both properties below.  
+
+> Visual prediction quality.
+
+We evaluate visual prediction on held-out validation trajectories across different tasks. We compare  Omni  against Cosmos3 Nano [63] fine-tuned on the same training data. Both models start from identical three-view observations and perform autoregressive rollouts, using their own predictions as context for subsequent steps. To match Cosmos3 Nano’s control granularity, we subdivide each action interval into four controls for the baseline. Across all camera views,  Omni  consistently outperforms Cosmos3 Nano on visual quality metrics, achieving stronger LPIPS, PSNR, SSIM, and overall FID, while also running nearly three times faster at 3.97 s versus 11.06 s per chunk (Table 1). Figure 5 shows two qualitative rollouts.                                                        
+
+> Table 1 Visual prediction quality and inference speed on test trajectories. Omni outperforms a fine-tuned Cosmos3 Nano baseline across nearly all visual metrics while running nearly three times faster.
+> Omni Cosmos3 Nano Camera LPIPS ↓PSNR ↑SSIM ↑FID ↓LPIPS ↓PSNR ↑SSIM ↑FID ↓
+> Head 0.1488 18.03 0.8067 25.83 0.2136 16.38 0.7680 31.63 Left wrist 0.2905 16.86 0.6915 44.15 0.3248 15.68 0.6592 44.13 Right wrist 0.3207 16.47 0.6657 41.94 0.3684 15.38 0.6364 43.66 All views 0.2533 17.12 0.7213 23.32 0.3023 15.82 0.6878 24.95 Inference time per chunk (s) 3.97 11.06
+> Offline policy evaluation (OPE).
+
+Beyond visual fidelity, RL requires world-model outcomes to track real-world policy performance. Following work on model-based policy evaluation [9, 21, 27, 50, 79], we compare five checkpoints: the pre-RL SFT policy and policies trained on 16, 64, 256, and 1,024 tasks. We evaluate each policy on 228 real-robot tasks with five trials per task and compare their real-world success rates with world-model evaluation. Overall success rates in the world model and on real robots correlate closely across all five policies, reaching Pearson r = 0 .99 (Figure 6(a)). Breaking the comparison down across 15 skills, omitting Close and Drop due to their limited number of test tasks, we find positive world-model-to-real correlations on most skills (Figure 6(c)). Alignment is especially strong for several skills, such as grasping, stacking, and wiping, each achieving Pearson r > 0.85 . Agreement 9Straighten the bottle 
+
+> Real robot World model
+> Real robot World model
+
+Initial observation step = 16 step = 32 step = 48 step = 64 
+
+> Release and regrasp the sponge
+
+Figure 5 Autoregressive rollouts from the head camera. Each example shows the shared initial observation at step 0, followed by real head-camera images and those predicted by  Omni  at control steps 16, 32, 48, and 64. 20 40 60 80 20 40 60 80                             
+
+> Pearson r= 0.99
+> 020 40 60 80 100 020 40 60 80 100 Pearson r= 0.69 Skill Pearson r
+> Grasp 0.941 Visual Prompt 0.872 Handover 0.737 Place 0.855 Insert -0.651 Stack 0.977 Push 0.867 Pull 0.665
+> Skill Pearson r
+> Press 0.790 Rotate 0.777 Flip 0.710 Straighten 0.342 Topple 0.856 Fold 0.364 Wipe 0.884
+> World-model success rate (%)
+
+Real-world success rate (%) 
+
+(a) Overall success (b) Per-skill success (c) Correlation by skill 
+
+SFT 16 tasks 64 tasks 256 tasks 1024 tasks 
+
+Figure 6 Offline policy evaluation in the world model versus real-robot performance. (a) Overall success rates across the SFT baseline and four RL policies trained on 16, 64, 256, and 1,024 tasks. (b) Skill-level success rates across different skill–policy pairs and their overall Pearson correlation; colors denote policies, symbols denote skills, and dashed diagonals indicate identical success rates. (c) Per-skill Pearson correlations across the five policies, omitting Close and Drop due to their limited number of test tasks. 
+
+is weaker for insertion and straightening, reflecting subtle physical dynamics that remain hard to predict. During real insertion, the robot’s wrist can inadvertently knock over the container, a collision failure that the world model often misses. During straightening, the world model occasionally predicts that an object stays upright after release even when it has not been fully righted and would fall over on the real robot. 
+
+6.2 Initial-Scene Augmentation 
+
+Training RL on a single initial scene risks overfitting to a specific object appearance and layout. To determine how much per-task scene diversity is needed, we train five RL policies from the same SFT checkpoint on a fixed towel-grasping task using either the original scene alone or 4, 16, 64, and 256 augmented initial scenes. We evaluate all five policies alongside the SFT baseline on 16 held-out world-model test scenes and four physical real-robot test scenes (Appendix C.4). 10 1 4 16 64 256           
+
+> 10% 30% 50% 70%
+> SFT: 15%
+> 20% 45% 55% 40% 45%
+> 1510 15 20
+> 20% 40% 60% 80% 100%
+> 1416 64 256
+> 20% 40% 60% 80%
+> SFT: 31.25%
+> 35.63% 60.63% 71.25% 65.00% 68.13%
+> Success rate
+> Training initial scenes Training initial scenes
+
+Training initial scenes 1 4 16 64 256   
+
+> Training epoch
+> (a) Real-robot evaluation (b) WM training (c) WM evaluation
+
+Figure 7 Effect of initial-scene augmentation on training and generalization. (a) Real-robot success across 20 trials per policy on four held-out physical scenes. (b) World-model training success over the first 20 rounds, with 256 rollouts per round. (c) Peak world-model test success across evaluated checkpoints on 105 held-out scenes. Dashed lines indicate the shared SFT baseline in each panel. 
+
+With a single training scene, world-model training success approaches 100%, yet generalization to held-out test scenes reaches only 35.63% in the world model and 20% on the real robot (Figure 7). Increasing scene diversity closes this gap substantially, with evaluation gains leveling off at 16 initial scenes, where success reaches 71.25% in the world model and 55% on the real robot. Based on this trade-off between generalization and construction cost, we target 16 initial scenes per task in our scaling experiments. 
+
+6.3 Scaling Training Tasks for Real-World Generalization 
+
+We next test our central hypothesis: whether scaling the training task pool in model-based RL improves generalization to unseen real-robot tasks. Starting from the same SFT checkpoint, we run model-based RL on pools of 16, 64, 256, and 1,024 tasks, targeting 16 initial scenes per task. These four pools are nested so that each larger pool contains all tasks from the smaller ones, with the largest pool comprising 1,024 training tasks and 16,384 scenes . The rollout budget scales proportionally with pool size from 256 to 1,024, 4,096, and 16,384 trajectories per round to keep the per-task rollout budget constant (Appendix B.2.1); these experiments therefore measure the effect of scaling task diversity. SFT 16 64 256 1024             
+
+> 30% 40% 50% 60% 70% 80%
+> 41.58% 48.60% 58.33% 66.23% 70.70%
+> 010 20 30 40 50
+> 20% 40% 60% 80%
+> 010 20 30 40 50
+> 20% 40% 60% 80%
+> SFT: 30.06%
+> Success rate
+> RL training tasks Training epoch Training epoch
+
+RL training tasks 16 64 256 1024   
+
+> (a) Real-robot evaluation (b) WM training (c) WM evaluation
+
+Figure 8 Scaling model-based RL improves real-world generalization. (a) Real-robot success across 228 unseen tasks with five trials per task; shading shows 95% task-bootstrap confidence intervals. (b) World-model success on each run’s training pool across epochs. (c) World-model success on the shared 105-task held-out validation set. All runs start from the same SFT checkpoint, and each epoch denotes one rollout-collection and policy-update round. 
+
+Performance in the world model. Figure 8(b,c) tracks success across training epochs on each run’s training tasks and on a shared validation set of 105 tasks held out from the full task pool. Larger task pools consistently produce smoother training curves and stronger validation performance. Although the 256-task policy achieves the highest training success on its own pool at epoch 50, the 1,024-task policy generalizes better on the shared validation set, reaching 64.82% compared with 58.41% for the 256-task run. 11 Real-world scaling performance. To verify whether these gains transfer to real robots, we evaluate all policies on the same 228 unseen real-robot tasks, running five trials per task for a total of 1,140 trajectories per policy with identical initial scenes. The test suite covers unseen objects, layouts, backgrounds, and grasp-then-manipulate compositions (Appendix C.2). Real-robot success rises steadily with training scale, improving from 41.58% before RL to 48.60%, 58.33%, 66.23%, and 70.70% for 16, 64, 256, and 1,024 training tasks, respectively (Figure 8(a)). Scaling model-based RL inside a world model thus yields substantial generalization gains on real robots.  
+
+> Gains across skills.
+
+Appendix C.3 summarizes the per-skill scaling results (Figure 14). The improvements are broad rather than confined to a few skills: the 1,024-task policy outperforms SFT on 16 of 17 skills, delivering gains of 54.55, 53.85, and 40.00 percentage points on wiping, stacking, and handover, respectively. While individual skills such as insertion do not improve monotonically at every scale, aggregate performance increases consistently as training scales up. 
+
+6.4 Benefits of RL Beyond Success Rate 
+
+Beyond raising overall task success, we compare the pre-RL SFT policy against the 1,024-task RL policy on two behavioral dimensions critical for real-world deployment: instruction following and execution speed.  
+
+> Instruction following.
+
+We employ a VLM to inspect failed real-robot trajectories and separate wrong-object, wrong-hand, and wrong-contact-region mistakes from physical execution failures. As shown in Figure 9(a), wrong-object, wrong-hand, and wrong-contact-region error rates drop from 3.9%, 6.9%, and 8.4% under SFT to 2.9%, 0.5%, and 4.2% after RL, respectively. RL therefore sharpens instruction grounding, enabling the policy to attend much more reliably to the specified object, arm, and contact region.  
+
+> Task completion time.
+
+Across the 228-task real-robot suite, the mean duration of successful trials falls from 13.13 s before RL to 7.81 s after RL, a 40.5% reduction (Figure 9(b)), with faster completion observed across all 17 skill categories. Unlike methods that speed up execution by adaptively downsampling action chunks [84], this acceleration emerges directly from RL optimization without altering the control frequency. (a) Instruction following (b) Task completion time Pre-RL (SFT) RL   
+
+> 0510 15
+> Failure rate (%)
+> 3.9 2.9
+> Wrong object
+> 6.9 0.5
+> Wrong hand
+> 8.4 4.2
+> Wrong contact region
+> 010 20 30 40
+> Time (s)
+> Grasp Visual Prompt Handover Place Insert Stack Push Pull Press Rotate Flip Straighten Topple Fold Wipe Close Drop
+> 13.13 7.81
+> Overall mean
+> Figure 9 Instruction following and execution speed before and after RL.
+
+Comparison between the pre-RL SFT baseline and the 1,024-task RL policy on the 228 real-robot test tasks. (a) Instruction-following error rates across wrong-object, wrong-hand, and wrong-contact-region categories; a single failed trial may involve multiple error types. (b) Mean completion time of successful trials per skill and pooled across all test tasks. 
+
+## 7 Embodied Agents with RL-Trained Policies 
+
+The gains in instruction following and execution speed observed in Section 6.4 make our RL-trained VLA well suited as a low-level System 1 controller within a hierarchical embodied agent [16, 31, 64, 74]. In this architecture, we pair the VLA with OpenAI’s GPT-6 Astra [65], previously evaluated for robot control [80, 95], as a high-level System 2 supervisor that decomposes long-horizon goals into manipulation instructions. System 1 then grounds each instruction in current visual observations and executes the requested skill. 12 System interaction. System 2 issues one manipulation instruction at a time through the VLA’s task-instruction interface. After System 1 executes the instruction, updated observations are returned to Astra, which verifies the outcome and decides whether to advance to the next subtask, revise the instruction, or trigger recovery. Closing the loop around visual feedback allows the high-level plan to adapt to what the robot actually accomplishes. Appendix D.1 details the full execution harness.  
+
+> Setup.
+
+We evaluate four methods across four multi-stage real-robot tasks: cup exchange, tabletop organiza-tion, shirt folding, and cooking, running five trials per task for each method. We compare two hierarchical agents that share Astra as System 2 and differ only in System 1, using either the Pre-RL VLA or the 1,024-task RL VLA. We also include two non-hierarchical baselines: the standalone RL-trained VLA, and a direct GPT-6 Astra policy without a VLA executor motivated by language-model-driven robot control [77, 80, 87, 95]. For every task, we measure both full task success and subtask progress. Appendix D.2 provides task specifications and example trajectories. GPT-Astra RL VLA GPT-Astra + Pre-RL VLA GPT-Astra + RL VLA     
+
+> (a) Task success
+> 025 50 75 100 00080
+> Cooking
+> 60 0080
+> Cup
+> 020 060
+> Organization
+> 040 040
+> Folding
+> 15 15 065
+> Average
+> (b) Task progress
+> 025 50 75 100 66.7 33.3 46.7 93.3
+> Cooking
+> 70 20 50 80
+> Cup
+> 050 35 80
+> Organization
+> 066.7 33.3 80
+> Folding
+> 34.2 42.5 41.3 83.3
+> Average
+> Success rate (%) Task progress (%)
+> Figure 10 Comparison of direct and hierarchical policies on long-horizon real-robot tasks.
+
+(a) Full task success rates across four multi-stage tasks and their average. (b) Subtask progress, measured as the percentage of required subtasks completed, and its average across tasks. Each method is evaluated over five trials per task.  
+
+> Results.
+
+Figure 10 highlights the complementary roles of System 2 planning and RL-trained System 1 control. First, adding the Astra supervisor substantially outperforms the standalone RL-trained VLA: hierarchical execution increases subtask progress on all four tasks, raises tabletop-organization success from 20% to 60%, and enables cup exchange and cooking, where the standalone VLA fails every trial. Breaking long-horizon goals into structured instructions and verifying intermediate outcomes lets the VLA compose its manipulation skills reliably across multiple steps. Second, comparing the two hierarchical agents shows that a strong System 1 policy is essential. Under the exact same Astra supervisor, the Pre-RL VLA makes partial progress across subtasks yet fails to complete a single full task, whereas replacing it with the RL-trained VLA yields consistent full-task completions across all four tasks. Consistent with the error reductions in Section 6.4, more accurate instruction execution at the low level directly translates into higher end-to-end success over long horizons. Finally, direct action generation with Astra succeeds on cup exchange in three of five trials but fails to complete tabletop organization, shirt folding, or cooking. Its failure modes point to limitations in fine-grained physical interaction: in tabletop organization it fails to right the fallen cup, while in shirt folding and cooking it struggles to grasp thin edges such as shirt fabric and the plate rim, preventing full completion even after finishing intermediate subtasks. Overall, while a frontier VLM alone can directly control the robot to solve simpler tasks, pairing it with our RL-trained VLA provides the precise physical control needed to complete more complex long-horizon tasks. 13 8 Related Work 
+
+8.1 Vision-Language-Action Models and RL Post-Training 
+
+Vision-language-action (VLA) models have rapidly advanced generalist robot control, evolving from early robotics transformers [6, 19, 37, 38, 102] to higher-capacity models with expressive action heads [4, 5, 64, 67], and more recently to unified foundation models pretrained on human videos and latent action representa-tions [52–55]. Beyond imitation learning, RL post-training has been explored across three main regimes to improve robustness and generalization. Offline RL methods such as ReinboT [94] learn from static trajecto-ries but cannot explore beyond the dataset. Online RL in physics simulators, including SimpleVLA-RL [42] and Liu et al. [49], improves execution robustness and semantic grounding, yet relies on engineered simula-tors and sim-to-real transfer. Real-world RL approaches such as π∗ 
+
+> 0.6
+
+[68], GR-RL [46], and PLD [86] learn directly from robot experience, human interventions, or residual policies, but physical interaction costs limit task scaling. Because VLAs act directly on visual observations, learned visual world models offer a scalable alternative without running every rollout on real robots. 
+
+8.2 Model-based Reinforcement Learning 
+
+Model-based RL improves sample efficiency by planning or optimizing policies in learned dynamics mod-els. Early methods learned probabilistic state-transition ensembles for planning and policy optimization in PETS [12] and MBPO [34]. For visual control, compact latent dynamics enabled planning in PlaNet [23], TD-MPC [29], and TD-MPC2 [28], as well as policy learning in SLAC [40], the Dreamer family [24–26], and DayDreamer [83]. More recently, visual generative models have enabled simulation in pixel space [7, 44, 45, 61– 63, 90], from interactive environments such as UniSim [90] and Genie [7] to general-purpose world models in the Cosmos family [61–63]. CauVA [44] connects visual simulation to robot control by inferring actions from predicted future frames. Building on these advances, recent studies train VLA policies inside visual world models. The most direct approach performs online policy optimization in a world model with automated task feedback: WMPO [100] runs on-policy GRPO in a video diffusion world model with video reward classifiers, while World-Env [85] combines an action-conditioned video simulator with a VLM reflector providing continuous rewards and early termination. To mitigate compounding dynamics errors and noisy rewards, other methods improve roll-out and reward reliability: VLA-MBPO [97] limits drift via chunk-level frame skipping and short branched rollouts in a unified multimodal world model, whereas VLA-RFT [43] avoids learned rewards by matching predicted trajectories against reference demonstrations. Finally, VLAW [20] iteratively refines the world and reward models using real-robot rollouts to filter synthetic data, and World-Gymnast [73] applies GRPO in a pretrained video world model while exploring distractors and task expansion. Across these works, real-robot evaluation remains limited to a small number of trained tasks [20, 85, 97, 100] or a few unseen tasks from a modest pool [73], leaving open whether scaling task diversity yields broad real-world generalization. 
+
+8.3 Environment Scaling 
+
+Expanding training environment diversity has emerged as a driver of out-of-distribution generalization. In language and tool-use agents, Agent-World [15] and Agent World Model [81] automatically synthesize hun-dreds to thousands of executable tool environments for online RL, showing consistent transfer to unseen benchmarks as environment count grows. Similarly, RLVE [92] demonstrates on reasoning tasks that scaling adaptive, verifiable environments improves held-out generalization more effectively than collecting rollouts from a fixed environment. In robotics, RoboCasa [60] scales simulated household scenes and generative assets to build diverse demonstration datasets that improve imitation learning and real-world transfer. For RL inside visual world models, World-Gymnast [73] shows that adding training tasks improves perfor-mance within the world model, yet whether large-scale expansion of the training task pool translates into strong generalization on unseen physical tasks remains open. We systematically investigate this question by expanding our world-model RL training pool from 16 to 1,024 tasks and evaluating every policy on 228 unseen real-robot tasks. 14 9 Discussion 
+
+9.1 The Essence of Our MBRL System 
+
+At its core, our model-based RL system turns advances in multimodal foundation models into better robot policies. Visual generative models supply both interactive physical dynamics and diverse initial scenes, while vision-language models automate task grounding, scene and rollout validation, and trajectory-level reward feedback. Together, they enable embodied agents to improve through large-scale trial and error without requiring robot trials for every update. As multimodal models continue to improve in physical fidelity and visual reasoning, this framework offers a direct path for those gains to translate into stronger generalist embodied agents. 
+
+9.2 Limitations and Future Work 
+
+The primary limitation of our system is the physical fidelity of the world model. Even visually convincing predictions can misrepresent fine-grained contact, reachability, stability, or object persistence, as reflected in the weaker real-world correlation we observed on insertion and straightening, and such errors can compound over longer rollouts. When optimized purely inside a fixed world model, a policy can learn to exploit these inaccuracies [34, 47, 75, 91], earning high predicted rewards through motions that fail on real robots. While agent-driven rollout review filters out overt artifacts, it cannot guarantee that every transition encountered during RL remains physically valid. A natural next step is to close the loop with real-world feedback through iterative rounds of model-based learning. After each round of RL in the world model, evaluating the updated policy on real robots yields trajectories, covering both successes and failures, along the states that the policy actually visits. Incorporating this on-policy real-world data to refine the world model directly corrects dynamics mismatches where they matter most, allowing subsequent rounds of RL to train on a progressively more accurate simulator while steadily shrinking opportunities for model exploitation. 
+
+## 10 Conclusion 
+
+We presented a scalable model-based RL framework for generalist robotic manipulation and studied how expanding task and scene diversity in a learned world model affects real-world generalization. By pairing a fine-tuned unified multimodal world model with an agent-driven task construction pipeline and PPO optimization, we scaled training from 16 to 1,024 tasks with 16,384 scenes. Across 228 unseen real-robot tasks, policy performance improved consistently at every scale, with real-world success rising from 41.58% before RL to 70.70% at the largest scale alongside stronger instruction following and a 40.5% reduction in completion time. When deployed as the System 1 controller under a high-level VLM supervisor, the RL-trained VLA also enabled substantially higher success on multi-stage long-horizon tasks. Taken together, these results demonstrate that scaling reinforcement learning in learned world models is a practical and effective path toward more generalizable embodied agents. 
+
+## Acknowledgements 
+
+We thank Yuanfei Luo for providing the codebase we used to train our world model. We would like to thank Haiqin Cui and Chengyu Bai for their support with data curation and real-robot evaluation. We thank Yong Liu, Shaoting Qiao, and Cheng Li for supporting the training and inference infrastructure. We thank Youliang Zhang, Hongwu Li, Chenxiao Zhang, and Junpeng Ma for meaningful discussions during the project. 15 References 
+
+[1] Marcin Andrychowicz, Bowen Baker, Maciek Chociej, Rafal Józefowicz, Bob McGrew, Jakub Pachocki, Arthur Petron, Matthias Plappert, Glenn Powell, Alex Ray, Jonas Schneider, Szymon Sidor, Josh Tobin, Peter Welinder, Lilian Weng, and Wojciech Zaremba. Learning dexterous in-hand manipulation. The International Journal of Robotics Research , 39(1):3–20, 2020. [2] Yoshua Bengio, Jérôme Louradour, Ronan Collobert, and Jason Weston. Curriculum learning. In Proceedings of the 26th Annual International Conference on Machine Learning , pages 41–48, 2009. [3] Hongzhe Bi, Zihao Zhou, Yihang Tang, Jingrui Pang, Shuhe Huang, Haitian Liu, Runqing Wang, Shuai Huang, Yichen Wang, Yiming Cheng, et al. Motus2: A self-evolving general world model for dexterous manipulation. 
+
+arXiv preprint arXiv:2608.30237 , 2026. [4] Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia, Danny Driess, Adnan Esmail, Michael Robert Equi, Chelsea Finn, Niccolo Fusai, Manuel Y. Galliker, Dibya Ghosh, Lachy Groom, Karol Hausman, Brian Ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Devin LeBlanc, Sergey Levine, Adrian Li-Bell, Mohith Mothukuri, Suraj Nair, Karl Pertsch, Allen Z. Ren, Lucy Xiaoyang Shi, Laura Smith, Jost Tobias Springenberg, Kyle Stachowicz, James Tanner, Quan Vuong, Homer Walke, Anna Walling, Haohuan Wang, Lili Yu, and Ury Zhilinsky. π0.5: a Vision-Language-Action Model with Open-World Generalization. In Proceedings of the 9th Conference on Robot Learning , volume 305, pages 17–40, 2025. [5] Kevin Black, Noah Brown, Danny Driess, Adnan Esmail, Michael Robert Equi, Chelsea Finn, Niccolo Fusai, Lachy Groom, Karol Hausman, Brian Ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Sergey Levine, Adrian Li-Bell, Mohith Mothukuri, Suraj Nair, Karl Pertsch, Lucy Xiaoyang Shi, Laura Smith, James Tanner, Quan Vuong, Anna Walling, Haohuan Wang, and Ury Zhilinsky. π0: A Vision-Language-Action Flow Model for General Robot Control. In Proceedings of Robotics: Science and Systems , 2025. [6] Anthony Brohan, Noah Brown, Justice Carbajal, Yevgen Chebotar, Joseph Dabis, Chelsea Finn, Keerthana Gopalakrishnan, Karol Hausman, Alexander Herzog, Jasmine Hsu, Julian Ibarz, Brian Ichter, Alex Irpan, Tomas Jackson, Sally Jesmonth, Nikhil Joshi, Ryan Julian, Dmitry Kalashnikov, Yuheng Kuang, Isabel Leal, Kuang-Huei Lee, Sergey Levine, Yao Lu, Utsav Malla, Deeksha Manjunath, Igor Mordatch, Ofir Nachum, Carolina Parada, Jodilyn Peralta, Emily Perez, Karl Pertsch, Jornell Quiambao, Kanishka Rao, Michael S Ryoo, Grecia Salazar, Pannag R Sanketi, Kevin Sayed, Jaspiar Singh, Sumedh Sontakke, Austin Stone, Clayton Tan, Huong Tran, Vincent Vanhoucke, Steve Vega, Quan H Vuong, Fei Xia, Ted Xiao, Peng Xu, Sichun Xu, Tianhe Yu, and Brianna Zitkovich. RT-1: Robotics Transformer for Real-World Control at Scale. In Proceedings of Robotics: Science and Systems , 2023. [7] Jake Bruce, Michael D Dennis, Ashley Edwards, Jack Parker-Holder, Yuge Shi, Edward Hughes, Matthew Lai, Aditi Mavalankar, Richie Steigerwald, Chris Apps, Yusuf Aytar, Sarah Maria Elisabeth Bechtle, Feryal Behbahani, Stephanie C.Y. Chan, Nicolas Heess, Lucy Gonzalez, Simon Osindero, Sherjil Ozair, Scott Reed, Jingwei Zhang, Konrad Zolna, Jeff Clune, Nando De Freitas, Satinder Singh, and Tim Rocktäschel. Genie: Generative Interactive Environments. In Proceedings of the 41st International Conference on Machine Learning ,volume 235, pages 4603–4623, 2024. [8] Yevgen Chebotar, Ankur Handa, Viktor Makoviychuk, Miles Macklin, Jan Issac, Nathan Ratliff, and Dieter Fox. Closing the Sim-to-Real Loop: Adapting Simulation Randomization with Real World Experience. In IEEE International Conference on Robotics and Automation (ICRA) , pages 8973–8979, 2019. [9] Ruifeng Chen, Xiong-Hui Chen, Yihao Sun, Siyuan Xiao, Minhui Li, and Yang Yu. Policy-conditioned Environ-ment Models are More Generalizable. In Proceedings of the 41st International Conference on Machine Learning ,volume 235, pages 6539–6561, 2024. [10] Cheng Chi, Zhenjia Xu, Chuer Pan, Eric Cousineau, Benjamin Burchfiel, Siyuan Feng, Russ Tedrake, and Shuran Song. Universal Manipulation Interface: In-The-Wild Robot Teaching Without In-The-Wild Robots. In 
+
+Proceedings of Robotics: Science and Systems , 2024. [11] Tianzhe Chu, Yuexiang Zhai, Jihan Yang, Shengbang Tong, Saining Xie, Dale Schuurmans, Quoc V Le, Sergey Levine, and Yi Ma. SFT Memorizes, RL Generalizes: A Comparative Study of Foundation Model Post-training. In Proceedings of the 42nd International Conference on Machine Learning , volume 267, pages 10818–10838, 2025. [12] Kurtland Chua, Roberto Calandra, Rowan McAllister, and Sergey Levine. Deep reinforcement learning in a 
+
+16 handful of trials using probabilistic dynamics models. In Advances in Neural Information Processing Systems ,volume 31, 2018. [13] Yufeng Cui, Honghao Chen, Haoge Deng, Xu Huang, Xinghang Li, Jirong Liu, Yang Liu, Zhuoyan Luo, Jinsheng Wang, Wenxuan Wang, Yueze Wang, Chengyuan Wang, Fan Zhang, Yingli Zhao, Ting Pan, Xianduo Li, Zecheng Hao, Wenxuan Ma, Zhuo Chen, Yulong Ao, Tiejun Huang, Zhongyuan Wang, and Xinlong Wang. Emu3.5: Native Multimodal Models are World Learners. arXiv preprint arXiv:2510.26583 , 2025. [14] Chaorui Deng, Deyao Zhu, Kunchang Li, Chenhui Gou, Feng Li, Zeyu Wang, Shu Zhong, Weihao Yu, Xiaonan Nie, Ziang Song, Guang Shi, and Haoqi Fan. Emerging Properties in Unified Multimodal Pretraining. arXiv preprint arXiv:2505.14683 , 2025. [15] Guanting Dong, Junting Lu, Junjie Huang, Wanjun Zhong, Longxiang Liu, Shijue Huang, Zhenyu Li, Yang Zhao, Xiaoshuai Song, Xiaoxi Li, Jiajie Jin, Yutao Zhu, Hanbin Wang, Fangyu Lei, Qinyu Luo, Mingyang Chen, Zehui Chen, Jiazhan Feng, Ji-Rong Wen, and Zhicheng Dou. Agent-World: Scaling Real-World Environment Synthesis for Evolving General Agent Intelligence. arXiv preprint arXiv:2604.18292 , 2026. [16] Zhirui Fang, Qingchi Yu, Ziyang Chen, Longfei Li, Haoran Ma, Keru Zhou, Xinrun Xu, Samith Va, Yuxuan Hu, Peixuan Song, Qiang Du, Bin Qian, Yongkang Deng, Xin Li, Yezhen Wang, Zhe Li, Hao Luo, Shuyan Li, Ziwei Wang, Weijian Deng, and Xiu Li. EMERGE-Policy: A robot mind emerges beyond a single policy. arXiv preprint arXiv:2608.29896 , 2026. [17] Jesse Farebrother, Jordi Orbay, Quan Vuong, Adrien Ali Taiga, Yevgen Chebotar, Ted Xiao, Alex Irpan, Sergey Levine, Pablo Samuel Castro, Aleksandra Faust, Aviral Kumar, and Rishabh Agarwal. Stop Regressing: Training Value Functions via Classification for Scalable Deep RL. In Proceedings of the 41st International Conference on Machine Learning , volume 235, pages 13049–13071, 2024. [18] Carlos Florensa, David Held, Xinyang Geng, and Pieter Abbeel. Automatic Goal Generation for Reinforcement Learning Agents. In Proceedings of the 35th International Conference on Machine Learning , volume 80, pages 1515–1528, 2018. [19] Dibya Ghosh, Homer Rich Walke, Karl Pertsch, Kevin Black, Oier Mees, Sudeep Dasari, Joey Hejna, Tobias Kreiman, Charles Xu, Jianlan Luo, You Liang Tan, Lawrence Yunliang Chen, Quan Vuong, Ted Xiao, Pannag R Sanketi, Dorsa Sadigh, Chelsea Finn, and Sergey Levine. Octo: An Open-Source Generalist Robot Policy. In 
+
+Proceedings of Robotics: Science and Systems , 2024. [20] Yanjiang Guo, Tony Lee, Lucy Xiaoyang Shi, Jianyu Chen, Percy Liang, and Chelsea Finn. VLAW: Iterative Co-Improvement of Vision-Language-Action Policy and World Model. In Proceedings of the 43rd International Conference on Machine Learning , volume 306, pages 37998–38011, 2026. [21] Yanjiang Guo, Lucy Xiaoyang Shi, Jianyu Chen, and Chelsea Finn. Ctrl-World: A Controllable Generative World Model for Robot Manipulation. In International Conference on Learning Representations , pages 6121– 6138, 2026. [22] Huy Ha, Yihuai Gao, Zipeng Fu, Jie Tan, and Shuran Song. UMI-on-Legs: Making Manipulation Policies Mobile with Manipulation-Centric Whole-body Controllers. In Proceedings of the 8th Conference on Robot Learning ,volume 270, pages 5254–5270, 2025. [23] Danijar Hafner, Timothy Lillicrap, Ian Fischer, Ruben Villegas, David Ha, Honglak Lee, and James Davidson. Learning Latent Dynamics for Planning from Pixels. In Proceedings of the 36th International Conference on Machine Learning , volume 97, pages 2555–2565, 2019. [24] Danijar Hafner, Timothy Lillicrap, Jimmy Ba, and Mohammad Norouzi. Dream to Control: Learning Behaviors by Latent Imagination. In International Conference on Learning Representations , 2020. [25] Danijar Hafner, Timothy Lillicrap, Mohammad Norouzi, and Jimmy Ba. Mastering Atari with Discrete World Models. In International Conference on Learning Representations , 2021. [26] Danijar Hafner, Jurgis Pasukonis, Jimmy Ba, and Timothy Lillicrap. Mastering diverse control tasks through world models. Nature , 640(8059):647–653, 2025. [27] Josiah P. Hanna, Peter Stone, and Scott Niekum. Bootstrapping with Models: Confidence Intervals for Off-Policy Evaluation. In Proceedings of the 16th Conference on Autonomous Agents and MultiAgent Systems , pages 538–546, 2017. 
+
+17 [28] Nicklas Hansen, Hao Su, and Xiaolong Wang. TD-MPC2: Scalable, Robust World Models for Continuous Control. In International Conference on Learning Representations , pages 47376–47405, 2024. [29] Nicklas A Hansen, Hao Su, and Xiaolong Wang. Temporal Difference Learning for Model Predictive Control. In Proceedings of the 39th International Conference on Machine Learning , volume 162, pages 8387–8406, 2022. [30] Zheyuan Hu, Aaron Rovinsky, Jianlan Luo, Vikash Kumar, Abhishek Gupta, and Sergey Levine. REBOOT: Reuse Data for Bootstrapping Efficient Real-World Dexterous Manipulation. In Proceedings of the 7th Confer-ence on Robot Learning , volume 229, pages 1930–1949, 2023. [31] Chi-Pin Huang, Yueh-Hua Wu, Min-Hung Chen, Frank Wang, and Fu-En Yang. ThinkAct: Vision-Language-Action Reasoning via Reinforced Visual Latent Planning. In Advances in Neural Information Processing Systems ,volume 38, pages 82782–82802, 2025. [32] Julian Ibarz, Jie Tan, Chelsea Finn, Mrinal Kalakrishnan, Peter Pastor, and Sergey Levine. How to train your robot with deep reinforcement learning: lessons we have learned. The International Journal of Robotics Research , 40(4-5):698–721, 2021. [33] Stephen James, Paul Wohlhart, Mrinal Kalakrishnan, Dmitry Kalashnikov, Alex Irpan, Julian Ibarz, Sergey Levine, Raia Hadsell, and Konstantinos Bousmalis. Sim-To-Real via Sim-To-Sim: Data-Efficient Robotic Grasp-ing via Randomized-To-Canonical Adaptation Networks. In Proceedings of the IEEE/CVF Conference on Com-puter Vision and Pattern Recognition (CVPR) , 2019. [34] Michael Janner, Justin Fu, Marvin Zhang, and Sergey Levine. When to Trust Your Model: Model-Based Policy Optimization. In Advances in Neural Information Processing Systems , volume 32, 2019. [35] Dmitry Kalashnikov, Alex Irpan, Peter Pastor, Julian Ibarz, Alexander Herzog, Eric Jang, Deirdre Quillen, Ethan Holly, Mrinal Kalakrishnan, Vincent Vanhoucke, and Sergey Levine. Scalable Deep Reinforcement Learn-ing for Vision-Based Robotic Manipulation. In Proceedings of the 2nd Conference on Robot Learning , volume 87, pages 651–673, 2018. [36] Dmitry Kalashnikov, Jake Varley, Yevgen Chebotar, Benjamin Swanson, Rico Jonschkowski, Chelsea Finn, Sergey Levine, and Karol Hausman. Scaling Up Multi-Task Robotic Reinforcement Learning. In Proceedings of the 5th Conference on Robot Learning , volume 164, pages 557–575, 2022. [37] Moo Jin Kim, Chelsea Finn, and Percy Liang. Fine-Tuning Vision-Language-Action Models: Optimizing Speed and Success. In Proceedings of Robotics: Science and Systems , 2025. [38] Moo Jin Kim, Karl Pertsch, Siddharth Karamcheti, Ted Xiao, Ashwin Balakrishna, Suraj Nair, Rafael Rafailov, Ethan P Foster, Pannag R Sanketi, Quan Vuong, Thomas Kollar, Benjamin Burchfiel, Russ Tedrake, Dorsa Sadigh, Sergey Levine, Percy Liang, and Chelsea Finn. OpenVLA: An Open-Source Vision-Language-Action Model. In Proceedings of the 8th Conference on Robot Learning , volume 270, pages 2679–2713, 2025. [39] Jens Kober, J. Andrew Bagnell, and Jan Peters. Reinforcement learning in robotics: A survey. The International Journal of Robotics Research , 32(11):1238–1274, 2013. [40] Alex X. Lee, Anusha Nagabandi, Pieter Abbeel, and Sergey Levine. Stochastic Latent Actor-Critic: Deep Reinforcement Learning with a Latent Variable Model. In Advances in Neural Information Processing Systems ,volume 33, pages 741–752, 2020. [41] Sergey Levine, Chelsea Finn, Trevor Darrell, and Pieter Abbeel. End-to-End Training of Deep Visuomotor Policies. Journal of Machine Learning Research , 17(39):1–40, 2016. [42] Haozhan Li, Yuxin Zuo, Jiale Yu, Yuhao Zhang, Zhaohui Yang, Kaiyan Zhang, Xuekai Zhu, Yuchen Zhang, Tianxing Chen, Ganqu Cui, Dehui Wang, Dingxiang Luo, Yuchen Fan, Youbang Sun, Jia Zeng, Jiangmiao Pang, Shanghang Zhang, Yu Wang, Yao Mu, Bowen Zhou, and Ning Ding. SimpleVLA-RL: Scaling VLA Training via Reinforcement Learning. In International Conference on Learning Representations , pages 125846–125869, 2026. [43] Hengtao Li, Pengxiang Ding, Runze Suo, Yihao Wang, Zirui Ge, Dongyuan Zang, Kexian Yu, Mingyang Sun, Hongyin Zhang, Donglin Wang, and Weihua Su. VLA-RFT: Vision-Language-Action Reinforcement Fine-tuning with Verified Rewards in World Simulators. arXiv preprint arXiv:2510.00406 , 2025. [44] Lin Li, Qihang Zhang, Yiming Luo, Shuai Yang, Ruilin Wang, Luyao Zhang, Mingrui Yu, Zelin Gao, Nan Xue, Boyu Zhou, Xing Zhu, Mingyu Ding, Yujun Shen, and Yinghao Xu. Causal World Modeling for Robot Control. In Proceedings of Robotics: Science and Systems , 2026. 
+
+18 [45] Longfei Li, Zhiwen Fan, Wenyan Cong, Xinhang Liu, Yuyang Yin, Matt Foutter, Panwang Pan, Chenyu You, Yue Wang, Zhangyang Wang, Yao Zhao, Marco Pavone, and Yunchao Wei. Martian world model: Controllable video synthesis with physically accurate 3D reconstructions. In Advances in Neural Information Processing Systems , volume 38, pages 167535–167562, 2025. [46] Yunfei Li, Xiao Ma, Jiafeng Xu, Yu Cui, Zhongren Cui, Zhigang Han, Liqun Huang, Tao Kong, Yuxiao Liu, Hao Niu, Wanli Peng, Jingchao Qiao, Zeyu Ren, Haixin Shi, Zhi Su, Jiawen Tian, Yuyang Xiao, Shenyu Zhang, Liwei Zheng, Hang Li, and Yonghui Wu. GR-RL: Going Dexterous and Precise for Long-Horizon Robotic Manipulation. arXiv preprint arXiv:2512.01801 , 2025. [47] Haoxin Lin, Yu-Yan Xu, Yihao Sun, Zhilong Zhang, Yi-Chen Li, Chengxing Jia, Junyin Ye, Jiaji Zhang, and Yang Yu. Any-step Dynamics Model Improves Future Predictions for Online and Offline Reinforcement Learning. In International Conference on Learning Representations , pages 70746–70769, 2025. [48] Yaron Lipman, Ricky T. Q. Chen, Heli Ben-Hamu, Maximilian Nickel, and Matt Le. Flow Matching for Generative Modeling. In International Conference on Learning Representations , 2023. [49] Jijia Liu, Feng Gao, Bingwen Wei, Xinlei Chen, Qingmin Liao, Yi Wu, Chao Yu, and Yu Wang. What Can RL Bring to VLA Generalization? An Empirical Study. In Advances in Neural Information Processing Systems ,volume 38, pages 97121–97151, 2025. [50] Yao Liu, Omer Gottesman, Aniruddh Raghu, Matthieu Komorowski, Aldo Faisal, Finale Doshi-Velez, and Emma Brunskill. Representation Balancing MDPs for Off-policy Policy Evaluation. In Advances in Neural Information Processing Systems , volume 31, 2018. [51] Zeyi Liu, Cheng Chi, Eric Cousineau, Naveen Kuppuswamy, Benjamin Burchfiel, and Shuran Song. ManiWAV: Learning Robot Manipulation from In-the-Wild Audio-Visual Data. In Proceedings of the 8th Conference on Robot Learning , volume 270, pages 947–962, 2025. [52] Hao Luo, Yicheng Feng, Wanpeng Zhang, Sipeng Zheng, Ye Wang, Haoqi Yuan, Jiazheng Liu, Chaoyi Xu, Haiweng Xu, Qin Jin, and Zongqing Lu. Vision-Language-Action Pretraining from Large-Scale Human Videos. In Proceedings of the 43rd International Conference on Machine Learning , volume 306, pages 82265–82293, 2026. [53] Hao Luo, Ye Wang, Wanpeng Zhang, Haoqi Yuan, Yicheng Feng, Haiweng Xu, Sipeng Zheng, and Zongqing Lu. Joint-aligned latent action: Towards scalable vla pretraining in the wild. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pages 35047–35058, 2026. [54] Hao Luo, Ye Wang, Wanpeng Zhang, Sipeng Zheng, Ziheng Xi, Chaoyi Xu, Haiweng Xu, Haoqi Yuan, Chi Zhang, Yiqing Wang, Yicheng Feng, and Zongqing Lu. Being-H0.5: Scaling Human-Centric Robot Learning for Cross-Embodiment Generalization. In Conference on Robot Learning , 2026. [55] Hao Luo, Wanpeng Zhang, Yicheng Feng, Sipeng Zheng, Haiweng Xu, Chaoyi Xu, Ziheng Xi, Yuhui Fu, and Zongqing Lu. A Latent World-Action Model with Jointly Aligned Reasoning. In Advances in Neural Information Processing Systems , 2026. [56] Jianlan Luo, Zheyuan Hu, Charles Xu, You Liang Tan, Jacob Berg, Archit Sharma, Stefan Schaal, Chelsea Finn, Abhishek Gupta, and Sergey Levine. SERL: A Software Suite for Sample-Efficient Robotic Reinforcement Learning. In IEEE International Conference on Robotics and Automation (ICRA) , pages 16961–16969, 2024. [57] Jianlan Luo, Charles Xu, Jeffrey Wu, and Sergey Levine. Precise and dexterous robotic manipulation via human-in-the-loop reinforcement learning. Science Robotics , 10(105):eads5033, 2025. [58] Michael Matthews, Michael Beukman, Chris Lu, and Jakob Foerster. Kinetix: Investigating the Training of General Agents through Open-Ended Physics-Based Control Tasks. In International Conference on Learning Representations , pages 58515–58564, 2025. [59] Mecka AI. Mecka: The Data Engine for Physical AI, 2026. [60] Soroush Nasiriany, Abhiram Maddukuri, Lance Zhang, Adeet Parikh, Aaron Lo, Abhishek Joshi, Ajay Man-dlekar, and Yuke Zhu. RoboCasa: Large-Scale Simulation of Household Tasks for Generalist Robots. In 
+
+Proceedings of Robotics: Science and Systems , 2024. [61] NVIDIA. Cosmos World Foundation Model Platform for Physical AI. arXiv preprint arXiv:2501.03575 , 2025. [62] NVIDIA. Cosmos-Predict2: World Simulation Model for Physical AI, 2025. 
+
+19 [63] NVIDIA. Cosmos 3: Omnimodal world models for physical AI. arXiv preprint arXiv:2606.02800 , 2026. [64] NVIDIA, Johan Bjorck, Fernando Castañeda, Nikita Cherniadev, Xingye Da, Runyu Ding, Linxi "Jim" Fan, Yu Fang, Dieter Fox, Fengyuan Hu, Spencer Huang, Joel Jang, Zhenyu Jiang, Jan Kautz, Kaushil Kundalia, Lawrence Lao, Zhiqi Li, Zongyu Lin, Kevin Lin, Guilin Liu, Edith Llontop, Loic Magne, Ajay Mandlekar, Avnish Narayan, Soroush Nasiriany, Scott Reed, You Liang Tan, Guanzhi Wang, Zu Wang, Jing Wang, Qi Wang, Jiannan Xiang, Yuqi Xie, Yinzhen Xu, Zhenjia Xu, Seonghyeon Ye, Zhiding Yu, Ao Zhang, Hao Zhang, Yizhou Zhao, Ruijie Zheng, and Yuke Zhu. GR00T N1: An Open Foundation Model for Generalist Humanoid Robots. 
+
+arXiv preprint arXiv:2503.14734 , 2025. [65] OpenAI. GPT-6 Astra System Card, 2026. [66] Xue Bin Peng, Marcin Andrychowicz, Wojciech Zaremba, and Pieter Abbeel. Sim-to-Real Transfer of Robotic Control with Dynamics Randomization. In IEEE International Conference on Robotics and Automation (ICRA) ,pages 3803–3810, 2018. [67] Karl Pertsch, Kyle Stachowicz, Brian Ichter, Danny Driess, Suraj Nair, Quan Vuong, Oier Mees, Chelsea Finn, and Sergey Levine. FAST: Efficient Action Tokenization for Vision-Language-Action Models. In Proceedings of Robotics: Science and Systems , 2025. [68] Physical Intelligence, Ali Amin, Raichelle Aniceto, Ashwin Balakrishna, Kevin Black, Ken Conley, Grace Con-nors, James Darpinian, Karan Dhabalia, Jared DiCarlo, Danny Driess, Michael Equi, Adnan Esmail, Yunhao Fang, Chelsea Finn, Catherine Glossop, Thomas Godden, Ivan Goryachev, Lachy Groom, Hunter Hancock, Karol Hausman, Gashon Hussein, Brian Ichter, Szymon Jakubczak, Rowan Jen, Tim Jones, Ben Katz, Liyim-ing Ke, Chandra Kuchi, Marinda Lamb, Devin LeBlanc, Sergey Levine, Adrian Li-Bell, Yao Lu, Vishnu Mano, Mohith Mothukuri, Suraj Nair, Karl Pertsch, Allen Z. Ren, Charvi Sharma, Lucy Xiaoyang Shi, Laura Smith, Jost Tobias Springenberg, Kyle Stachowicz, Will Stoeckle, Alex Swerdlow, James Tanner, Marcel Torne, Quan Vuong, Anna Walling, Haohuan Wang, Blake Williams, Sukwon Yoo, Lili Yu, Ury Zhilinsky, and Zhiyuan Zhou. 
+
+π∗
+
+> 0.6
+
+: a VLA That Learns From Experience. arXiv preprint arXiv:2511.14759 , 2025. [69] Zezhong Qian, Xiaowei Chi, Yuming Li, Shizun Wang, Zhiyuan Qin, Xiaozhu Ju, Sirui Han, and Shanghang Zhang. WristWorld: Generating Wrist-Views via 4D World Models for Robotic Manipulation. arXiv preprint arXiv:2510.07313 , 2025. [70] Martin Riedmiller, Roland Hafner, Thomas Lampe, Michael Neunert, Jonas Degrave, Tom van de Wiele, Vlad Mnih, Nicolas Heess, and Jost Tobias Springenberg. Learning by Playing Solving Sparse Reward Tasks from Scratch. In Proceedings of the 35th International Conference on Machine Learning , volume 80, pages 4344–4353, 2018. [71] John Schulman, Philipp Moritz, Sergey Levine, Michael I. Jordan, and Pieter Abbeel. High-Dimensional Continu-ous Control Using Generalized Advantage Estimation. In International Conference on Learning Representations ,2016. [72] John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford, and Oleg Klimov. Proximal Policy Optimization Algorithms. arXiv preprint arXiv:1707.06347 , 2017. [73] Ansh Kumar Sharma, Yixiang Sun, Ninghao Lu, Yunzhe Zhang, Jiarao Liu, and Sherry Yang. World-Gymnast: Training Robots with Reinforcement Learning in a World Model. In The 2nd Workshop on World Models at ICLR 2026 , 2026. [74] Lucy Xiaoyang Shi, Brian Ichter, Michael Robert Equi, Liyiming Ke, Karl Pertsch, Quan Vuong, James Tanner, Anna Walling, Haohuan Wang, Niccolo Fusai, Adrian Li-Bell, Danny Driess, Lachy Groom, Sergey Levine, and Chelsea Finn. Hi Robot: Open-Ended Instruction Following with Hierarchical Vision-Language-Action Models. In Proceedings of the 42nd International Conference on Machine Learning , volume 267, pages 54919–54933, 2025. [75] Yihao Sun, Jiaji Zhang, Chengxing Jia, Haoxin Lin, Junyin Ye, and Yang Yu. Model-Bellman Inconsistency for Model-based Offline Reinforcement Learning. In Proceedings of the 40th International Conference on Machine Learning , volume 202, pages 33177–33194, 2023. [76] Yihao Sun, Zhilong Zhang, Yang Yu, and Pierre-Luc Bacon. Planning with Unified Multimodal Models. In The 2nd Workshop on World Models at ICLR 2026 , 2026. 
+
+20 [77] Jiaming Tang, Zhuoyang Zhang, Junxian Guo, Fangzhou Zhao, Yilong Zhao, Zekai Li, Xingyang Li, Yuyang Zhao, Song Bian, Zhijian Liu, and Song Han. Training Reasoning Models in Simulation to Natively Use Real Robots. arXiv preprint arXiv:2611.18562 , 2026. [78] Josh Tobin, Rachel Fong, Alex Ray, Jonas Schneider, Wojciech Zaremba, and Pieter Abbeel. Domain random-ization for transferring deep neural networks from simulation to the real world. In IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS) , pages 23–30, 2017. [79] Cameron Voloshin, Nan Jiang, and Yisong Yue. Minimax Model Learning. In Proceedings of the 24th Interna-tional Conference on Artificial Intelligence and Statistics , volume 130, pages 1612–1620, 2021. [80] Zefan Wang, Yufan Dang, Xuanwei Shi, Mingqi Gao, Cheng Yin, SikYuen Tam, Hanyu Liu, Yasheng Wang, Yaxi Lu, Songyang Zhang, Xin Cong, and Yuan Yao. JustRUA: A Controlled Study of GPT-6 Robot-Use Agents. arXiv preprint arXiv:2611.16009 , 2026. [81] Zhaoyang Wang, Canwen Xu, Boyi Liu, Yite Wang, Siwei Han, Zhewei Yao, Huaxiu Yao, and Yuxiong He. Agent World Model: Infinity Synthetic Environments for Agentic Reinforcement Learning. In Proceedings of the 43rd International Conference on Machine Learning , volume 306, pages 131469–131511, 2026. [82] Chengyue Wu, Xiaokang Chen, Zhiyu Wu, Yiyang Ma, Xingchao Liu, Zizheng Pan, Wen Liu, Zhenda Xie, Xingkai Yu, Chong Ruan, and Ping Luo. Janus: Decoupling Visual Encoding for Unified Multimodal Un-derstanding and Generation. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pages 12966–12977, 2025. [83] Philipp Wu, Alejandro Escontrela, Danijar Hafner, Pieter Abbeel, and Ken Goldberg. DayDreamer: World Models for Physical Robot Learning. In Proceedings of the 6th Conference on Robot Learning , volume 205, pages 2226–2240, 2023. [84] Zhichao Wu, Junyin Ye, Zhilong Zhang, Yihao Sun, Haoxin Lin, Jiaheng Luo, Haoxiang Ren, Lei Yuan, and Yang Yu. Speedup Patch: Learning a Plug-and-Play Policy to Accelerate Embodied Manipulation. In Proceedings of the 43rd International Conference on Machine Learning , volume 306, pages 137368–137389, 2026. [85] Junjin Xiao, Yandan Yang, Xinyuan Chang, Ronghan Chen, Feng Xiong, Mu Xu, Wei-Shi Zheng, and Qing Zhang. World-Env: Leveraging World Model as a Virtual Environment for VLA Post-Training. arXiv preprint arXiv:2509.24948 , 2025. [86] Wenli Xiao, Haotian Lin, Andy Peng, Haoru Xue, Tairan He, Yuqi Xie, Fengyuan Hu, Jimmy Wu, Zhengyi Luo, Linxi "Jim" Fan, Guanya Shi, and Yuke Zhu. Self-Improving Vision-Language-Action Models with Data Generation via Residual RL. In International Conference on Learning Representations , pages 13209–13236, 2026. [87] Yuxi Xiao, Longfei Li, Shen Yan, Xinhang Liu, Sida Peng, Yunchao Wei, Xiaowei Zhou, and Bingyi Kang. SpatialTree: How spatial intelligence branches out in MLLMs. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pages 16701–16711, 2026. [88] Jinheng Xie, Weijia Mao, Zechen Bai, David Junhao Zhang, Weihao Wang, Kevin Qinghong Lin, Yuchao Gu, Zhijie Chen, Zhenheng Yang, and Mike Zheng Shou. Show-o: One Single Transformer to Unify Multimodal Understanding and Generation. In International Conference on Learning Representations , pages 28240–28264, 2025. [89] Ceyuan Yang, Zhijie Lin, Yang Zhao, Fei Xiao, Hao He, Qi Zhao, Chaorui Deng, Kunchang Li, Zihan Ding, Yuwei Guo, Fuyun Wang, Fangqi Zhu, Xiaonan Nie, Shenhan Zhu, Shanchuan Lin, Hongsheng Li, Weilin Huang, Guang Shi, and Haoqi Fan. Context Unrolling in Omni Models. arXiv preprint arXiv:2604.21921 , 2026. [90] Sherry Yang, Yilun Du, Seyed Ghasemipour, Jonathan Tompson, Leslie Kaelbling, Dale Schuurmans, and Pieter Abbeel. Learning Interactive Real-World Simulators. In International Conference on Learning Representations ,pages 45210–45234, 2024. [91] Tianhe Yu, Garrett Thomas, Lantao Yu, Stefano Ermon, James Zou, Sergey Levine, Chelsea Finn, and Tengyu Ma. MOPO: Model-based Offline Policy Optimization. In Advances in Neural Information Processing Systems ,volume 33, pages 14129–14142, 2020. [92] Zhiyuan Zeng, Hamish Ivison, Yiping Wang, Lifan Yuan, Shuyue Stella Li, Zhuorui Ye, Siting Li, Jacqueline He, Runlong Zhou, Tong Chen, Chenyang Zhao, Yulia Tsvetkov, Simon Shaolei Du, Natasha Jaques, Hao Peng, Pang Wei Koh, and Hannaneh Hajishirzi. RLVE: Scaling Up Reinforcement Learning for Language Models with 
+
+21 Adaptive Verifiable Environments. In Proceedings of the 43rd International Conference on Machine Learning ,volume 306, pages 153406–153428, 2026. [93] Ziyao Zeng, Xiatao Sun, Hao Wang, Ziyu Guo, Youheng Yao, Jingcheng Ni, Shenyuan Gao, Fengyu Yang, Renrui Zhang, Bangya Liu, and Daniel Rakita. Ego2Wrist: Bootstrapping Wrist-View Synthesis from Egocentric Video. 
+
+arXiv preprint arXiv:2611.29850 , 2026. [94] Hongyin Zhang, Zifeng Zhuang, Han Zhao, Pengxiang Ding, Hongchao Lu, and Donglin Wang. ReinboT: Amplifying Robot Visual-Language Manipulation with Reinforcement Learning. In Proceedings of the 42nd International Conference on Machine Learning , volume 267, pages 77254–77271, 2025. [95] Wenbo Zhang, Kaixuan Wang, Yutao Ouyang, Xiaoyu Huang, Liyang Li, Kailun Su, Weiyang Jin, Wenhao Chai, Haotian Liang, Zhiyang Dou, Yue Chen, and Tianxing Chen. An Unexpected Robot Policy: Early Evaluations of GPT-6 Astra on RoboDojo and Beyond. arXiv preprint arXiv:2609.24170 , 2026. [96] Zhilong Zhang, Ruifeng Chen, Junyin Ye, Yang Yu, Yihao Sun, Haoxiang Ren, Xinghao Du, Pengyuan Wang, Jingcheng Pang, Kaiyuan Li, Tianshuo Liu, Haoxin Lin, and Zhi-Hua Zhou. WHALE: Towards Generalizable and Scalable World Models for Embodied Decision-making. In NeurIPS 2025 Workshop on Embodied World Models for Decision Making , 2025. [97] Zhilong Zhang, Haoxiang Ren, Yihao Sun, Yifei Sheng, Haonan Wang, Zhichao Wu, Haoxin Lin, Pierre-Luc Bacon, and Yang Yu. Towards Practical World Model-based Reinforcement Learning for Vision-Language-Action Models. In Proceedings of the 43rd International Conference on Machine Learning , volume 306, pages 158191–158214, 2026. [98] Zhaxizhuoma, Kehui Liu, Jeff Guan, Zhongjie Jia, Ziniu Wu, Xin Liu, Tianyu Wang, Shuai Liang, Pengan Chen, Pingrui Zhang, Haoming Song, Delin Qu, Dong Wang, Zhigang Wang, Nieqing Cao, Yan Ding, Bin Zhao, and Xuelong Li. FastUMI: A scalable and hardware-independent universal manipulation interface with dataset. In 
+
+Proceedings of The 9th Conference on Robot Learning , volume 305, pages 3069–3093, 2025. [99] Allan Zhou, Moo Jin Kim, Lirui Wang, Pete Florence, and Chelsea Finn. NeRF in the Palm of Your Hand: Corrective Augmentation for Robotics via Novel-View Synthesis. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pages 17907–17917, 2023. [100] Fangqi Zhu, Zhengyang Yan, Zicong Hong, Quanxin Shou, Xiao Ma, and Song Guo. WMPO: World Model-based Policy Optimization for Vision-Language-Action Models. In International Conference on Learning Representa-tions , pages 62486–62502, 2026. [101] Henry Zhu, Justin Yu, Abhishek Gupta, Dhruv Shah, Kristian Hartikainen, Avi Singh, Vikash Kumar, and Sergey Levine. The Ingredients of Real World Robotic Reinforcement Learning. In International Conference on Learning Representations , 2020. [102] Brianna Zitkovich, Tianhe Yu, Sichun Xu, Peng Xu, Ted Xiao, Fei Xia, Jialin Wu, Paul Wohlhart, Stefan Welker, Ayzaan Wahid, Quan Vuong, Vincent Vanhoucke, Huong Tran, Radu Soricut, Anikait Singh, Jaspiar Singh, Pierre Sermanet, Pannag R. Sanketi, Grecia Salazar, Michael S. Ryoo, Krista Reymann, Kanishka Rao, Karl Pertsch, Igor Mordatch, Henryk Michalewski, Yao Lu, Sergey Levine, Lisa Lee, Tsang-Wei Edward Lee, Isabel Leal, Yuheng Kuang, Dmitry Kalashnikov, Ryan Julian, Nikhil J. Joshi, Alex Irpan, Brian Ichter, Jasmine Hsu, Alexander Herzog, Karol Hausman, Keerthana Gopalakrishnan, Chuyuan Fu, Pete Florence, Chelsea Finn, Kumar Avinava Dubey, Danny Driess, Tianli Ding, Krzysztof Marcin Choromanski, Xi Chen, Yevgen Chebotar, Justice Carbajal, Noah Brown, Anthony Brohan, Montserrat Gonzalez Arenas, and Kehang Han. RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control. In Proceedings of the 7th Conference on Robot Learning , volume 229, pages 2165–2183, 2023. 
+
+22 Appendix 
+
+## A Task Construction Details 
+
+This appendix details the three stages of our task construction pipeline from Section 4: grounding tasks from real-robot demonstrations, synthesizing augmented initial scenes, and reviewing candidate environments for admission. Each environment pairs a structured task description with three initial camera views. Throughout this appendix, we illustrate the pipeline with a running example of grasping the rim of a rectangular mesh basket with the right gripper, instantiated across initial scenes such as light-gray and cobalt-blue basket variants. 
+
+A.1 Grounding Tasks from Demonstrations  
+
+> Demonstration videos.
+
+We begin from real-robot demonstration videos captured by three synchronized cameras: one head camera and two wrist cameras. The agent inspects each video alongside its original task instruction to identify moments where a new manipulation task can begin. The new task need not match the demonstrated behavior; for example, a recording of the robot pressing a basket wall can supply an initial scene for grasping the basket rim.  
+
+> Selecting an initial frame.
+
+The agent first inspects a grid of 16 frames sampled evenly across the video and can request additional frames if needed. After proposing a candidate initial frame, it also examines the four preceding and four following frames, or whichever neighboring frames are available near video boundaries. Viewing this short temporal window helps distinguish whether a gripper is already holding the target or merely appears to touch it in a single image. A valid initial frame must depict the robot ready to begin with the requested action still unfinished: for grasping an unheld object, the agent selects the reset frame before contact occurs, whereas for tasks such as flipping or insertion, the robot must already hold the relevant object without having begun the flipping or insertion motion.  
+
+> Preparing the three views.
+
+From the selected frame, we extract the head and two wrist images and resize each onto a 640 × 360 canvas while preserving its aspect ratio with padding where needed; these images are resized again to the policy’s input resolution during rollouts. The agent inspects all three views jointly to verify the target identity and any initial contact required by the task. Because a wrist camera may point away from the workspace, the target need not appear in both wrist views. However, if the available views do not clearly show a required contact or leave the approach to the target ambiguous, the candidate requires further review or a different initial frame.  
+
+> Writing the task description.
+
+Given the selected views, the agent writes the four-part task description defined in Section 4.1, specifying the target objects, requested action, execution constraints, and visual completion criteria. This description is supplied to the policy, reward model, and value model. Below is the prompt used to guide the agent.      
+
+> Instruction for writing a task
+> Given the initial head and wrist camera views, write a concise manipulation task in four nonempty sections:
+> [Objects] Identify the target object and its visible attributes, such as color, shape, and placement, so it can be clearly distinguished from other objects in the scene.
+> [Action] State the requested manipulation, the target object, and the physical hand that should perform it.
+> [Constraints] Specify the required contact region, hand restrictions such as keeping the other hand from touching the object, and any execution limits such as not lifting the object.
+> [Success rubric] State the concrete, visually observable condition that confirms task completion.
+> Example from the recorded task pool.
+
+In our running example, the source video shows the robot pressing the wall of a rectangular mesh basket inward. At the reset frame, the basket rests on the table with neither gripper holding it, allowing the agent to ground a right-hand grasp of the basket rim. The box below gives an example task description for this scene. 23 Example: grasp the basket rim 
+
+[Objects] A light-gray rectangular mesh basket rests upright on a white table. 
+
+[Action] Grasp the middle of the right-hand upper rim of the basket with the right gripper. 
+
+[Constraints] Use only the right gripper; the left gripper must not touch the basket. Grasp the rim itself rather than the corners, mesh wall, or base, and do not lift the basket. 
+
+[Success rubric] The right gripper closes firmly around the middle of the right-hand upper rim.  
+
+> Refining the success rubric.
+
+To make the [Success rubric] field easier for the reward model to evaluate on rollout observations, the agent expands it into explicit checks covering the target, action, execution constraints, and observable outcome, while calling out visually similar failures such as closing near the rim without grasping it. The reward model receives this refined rubric alongside the task description and rollout observations, as illustrated below. 
+
+Refined success rubric: basket-rim grasp  
+
+> Target grasp.
+
+The right gripper closes around the middle of the right-hand upper rim of the basket.  
+
+> Hand and contact constraints.
+
+The left gripper does not touch the basket, and the right gripper contacts the specified rim segment rather than another object, a corner, the mesh wall, or the base.  
+
+> Common failures.
+
+Closing near the rim without grasping it, or nudging the basket without a secure grasp, counts as failure.  
+
+> Completion.
+
+Confirm the grasp from the available camera views; lifting or holding afterward is not required. 
+
+A.2 Initial-Scene Augmentation  
+
+> Planning the edits.
+
+Before generating images, the agent writes edit prompts for 16 candidate initial scenes grouped across four edit categories (Table 2). Each prompt specifies the target object and requested change while keeping the requested manipulation, execution constraints, and success criteria unchanged. When a planned edit is unsuitable for a given task, such as rotating a symmetric cup with no visible change or moving an already-held object without its gripper, the agent notes the restriction and plans an alternative edit that preserves the task.  
+
+> Table 2 Planned initial-scene edits per task.
+
+The number of accepted initial scenes depends on subsequent review. Edit type Candidates Planned changes Background 4 Vary lighting, background or tabletop appearance, and surrounding distractors while keeping the target’s placement, orientation, and appearance fixed. Object appearance 4 Vary target color, appearance, shape, or size while preserving the required contact, or adjust orientation where the task permits. Placement 4 Move the target to different locations on the same supporting surface without altering its appearance or orientation. Combined 4 Vary the surroundings together with permitted changes to the target’s appear-ance, placement, or orientation. 
+
+All edit prompts require the camera viewpoint and robot configuration to remain fixed, including both arms, wrists, gripper openings, and any task-required contacts. When proposing a new object placement or orientation, the agent checks for visible support and approach clearance for the designated gripper; these visual checks catch obvious obstructions without running a kinematic reachability model.  
+
+> Generating the three images.
+
+The image-editing model receives the source head image and one edit prompt. The agent compares the edited head image against the source to verify that the requested edit is visible, the target remains identifiable, and the robot can still start the task from the depicted state. Once the head view passes, the head-to-wrist model synthesizes both wrist views on a 1280 × 360 canvas containing one 24 640 × 360 image per wrist. The agent then inspects all three views together for conflicting object identities, robot poses, or contacts.  
+
+> Updating the task description.
+
+The agent updates color, placement, and orientation references in the task description to match the generated views, and applies the same updates to the refined rubric used by the reward model. In our basket example, recoloring the basket changes references from light gray to cobalt blue while leaving the designated hand and rim segment unchanged. 
+
+A.3 Agent Review and Admission 
+
+The agent reviewer evaluates initial-scene validity, rollout fidelity, and task completion separately using the criteria below to decide whether a candidate environment is accepted, revised, or rejected. 
+
+> Initial-scene checks.
+
+• Task grounding: the intended object and contact region are clearly identifiable, and the task description matches their visible attributes and placement. • Robot configuration: augmentation preserves both arms, wrists, and grippers, including their poses, finger geometry, openings, and any required initial contact. • Plausible initial conditions: the scene contains no severe distortion, interpenetration, floating objects, or task-critical occlusion, and the requested action is not already complete. • Cross-view consistency: visible object identities, robot configuration, and contacts agree across the head and wrist views. The target need not appear in every view, but the visible views must support task-critical checks. • Meaningful variation: the generated scene exhibits a valid visual change reflected in the updated description; exact edit magnitude is not required as long as the task and robot configuration remain intact. 
+
+> Rollout checks.
+
+• Temporal fidelity: objects persist, motion is physically plausible, and contacts change only through corresponding interaction. Object disappearance, severe deformation, or inconsistent geometry triggers further review or rejection. • Instruction compliance: evaluation checks the requested target, designated hand, contact region, and task-specific constraints rather than generic progress. • Supported completion: success requires visible evidence matching the refined rubric; occluded or am-biguous contact is not counted as confirmed success. • Independent decisions: a physically plausible but unsuccessful rollout can support environment admis-sion, whereas a successful-looking rollout with invalid dynamics cannot. 25 B Training Details 
+
+B.1 World Model Training 
+
+B.1.1 Action Encoding 
+
+Each robot control comprises the delta end-effector pose (delta EEF) and gripper state for both arms, where each pose increment contains translation and rotation components. Motion components are normalized, clipped, and quantized into signed integer bins. We map bin magnitudes to Excel-style alphabetical labels, sending 1, . . . , 26 , 27 , . . . to a, . . . , z, aa , . . . . Positive bins use lowercase labels, negative bins use uppercase labels such as −1 ↦ → A, and zero is encoded as zero . Binary grippers use open and close , whereas continuous grippers use non-negative quantized codes. Controls are serialized in a fixed Left ...; Right ... order and tokenized by the text tokenizer, with each action chunk concatenating all controls between consecutive visual observations. 
+
+B.1.2 Dataset Statistics 
+
+The world-model training data combines egocentric human videos from Mecka, successful and failed UMI recordings, and real-robot trajectories from Nero and AgiBot. Table 3 summarizes the clip counts and durations of each dataset.                  
+
+> Table 3 World-model training datasets.
+> Data family Subsets / use Clips Hours Egocentric Mecka 86,594 2,613 UMI UMI success 185,709 1,317 UMI fail 502,180 3,100 Real robot Nero 171,018 663 AgiBot 129,546 1,862
+
+B.1.3 Training Configuration 
+
+We continue training the pretrained multimodal backbone for 17,000 updates and then apply distribution matching distillation (DMD) to reduce the sampler from 25 to 4 steps. Table 4 summarizes the training configuration for both stages.                     
+
+> Table 4 World-model training configuration.
+> Hyperparameter Continued training DMD Optimizer AdamW; β1= 0 .9,β2= 0 .95 ,ϵ= 10 −8
+> Weight decay 0.1 0.1 Base learning rate 5×10 −510 −6
+> Global batch size 32 packed sequences 8 packed sequences Sequence parallelism 416
+
+B.2 RL Training 
+
+B.2.1 PPO Hyperparameters 
+
+In each round, the system collects world-model rollouts, computes GAE advantages and return targets, and updates the value model followed by the policy using the objectives in Section 5.2. Table 5 summarizes the RL training hyperparameters. 26 Table 5 RL training hyperparameters. Rollout budgets correspond to 16, 64, 256, and 1,024 training tasks. Hyperparameter Value Rollout budget 256 / 1,024 / 4,096 / 16,384 trajectories per round Episode horizon 16 interactions; one 4-action chunk per interaction Optimizer Adam; β1 = 0 .9, β2 = 0 .95 , ϵ = 10 −8
+
+Policy / value learning rate 2 × 10 −6 / 10 −5
+
+Policy / value weight decay 0 / 0.1 Gradient clipping Norm limit 1.0 for both models Updates per round 4 minibatches per model; 1 PPO epoch Discount / GAE trace γ = 0 .99 4; λ = 0 .95 
+
+PPO clipping ϵPPO = 0 .2
+
+Policy sampling Temperature 1.0; top-p = 1 .0; no top-k truncation 
+
+B.2.2 Rollout Processing and Reward Judging 
+
+As illustrated in Figure 11, the reward VLM evaluates each rollout against the refined success rubric (Ap-pendix A.1). When a rollout succeeds, we retain the prefix through the first successful observation, and the termination flag gates GAE bootstrapping. The resulting return targets supervise the value model, while PPO applies each step’s advantage only at executed action-token positions (Section 5.2). WM rollout 
+
+> Up to 16 interactions
+> Reward VLM
+> Instruction + rubric
+> Rollout outcome
+> Reward + boundary
+> GAE
+> Advantages + returns
+> Optimization
+> Value loss + PPO
+> Example task
+> Grasp the far-left towel corner with the left gripper
+> Success
+> Fingers pinch the specified fabric
+> Failure
+> Touch only or close on empty space
+
+Figure 11 Rollout processing and example reward criteria for towel grasping. 
+
+27 C Training and Test Tasks 
+
+C.1 Training Tasks 
+
+The largest training pool for model-based RL contains 1,024 tasks and 16,384 initial scenes. Each task defines a manipulation goal instantiated across multiple initial scenes, and Figure 12(a) shows the distribution of training tasks across skills. (a) Training tasks 
+
+# 1024 
+
+## tasks 
+
+> 28.1% 21.5% 6.7% 5.5%
+
+(b) Test tasks 
+
+# 228 
+
+## tasks                
+
+> 16.7% 8.3% 6.1% 6.1% 6.6% 8.3% 5.7% 5.7% 5.7% 5.3%
+> Grasp Visual Prompt Handover Press Topple Flip Place Pull Rotate Stack Wipe Insert Fold Push Close Drop Straighten
+> Figure 12 Skill distributions of training and test tasks.
+
+(a) The 1,024-task training pool. (b) The 228 real-robot test tasks. 
+
+C.2 Real-Robot Test Tasks 
+
+Our real-robot evaluation suite comprises 228 tasks, with the skill distribution shown in Figure 12(b). All evaluation tasks use initial scenes unseen during training, spanning novel objects, layouts, and backgrounds. They also test compositional generalization by requiring the policy to grasp an object before executing a subsequent skill: whereas place, insert, handover, stack, rotate, flip, fold, wipe, and straighten tasks in the training set begin with the object already grasped, the corresponding compositional test tasks start with the object ungrasped so that the policy must first grasp the right object and then complete the manipulation. Several test tasks share the same initial scene and differ only in the designated hand or target object specified by the instruction. Figure 13 presents 48 representative examples across all 17 skills.  
+
+> Evaluation criteria.
+
+We run five trials per task for each policy. Within every task, the initial scene and robot configuration are kept identical across policies and trials, with the scene reset before each run. Human evaluators judge whether each trial satisfies the task’s success criteria. We compute each task’s success rate over its five trials and report the unweighted mean across all 228 tasks; Table 6 lists per-task results grouped by skill. 28 GRASP 
+
+Grasp a garment corner 
+
+GRASP 
+
+Grasp a pen at its middle 
+
+GRASP 
+
+Grasp a spoon handle 
+
+GRASP 
+
+Grasp a straw at its middle 
+
+GRASP 
+
+Grasp opposite edges of a box 
+
+VISUAL PROMPT 
+
+Grasp and place the boxed target 
+
+VISUAL PROMPT 
+
+Grasp at two indicated contact points 
+
+VISUAL PROMPT 
+
+Grasp the region indicated by a box 
+
+VISUAL PROMPT 
+
+Grasp the boxed material 
+
+VISUAL PROMPT 
+
+Grasp two marked points with both hands 
+
+HANDOVER 
+
+Grasp, hand over, and place an apple 
+
+HANDOVER 
+
+Hand over a spool 
+
+HANDOVER 
+
+Pass a cotton spool to the right hand 
+
+HANDOVER 
+
+Hand over a vase 
+
+INSERT 
+
+Grasp and insert a pen into a cup 
+
+INSERT 
+
+Insert a spoon into a pen holder 
+
+INSERT 
+
+Insert a straw into a cup 
+
+PLACE 
+
+Grasp and place a power strip 
+
+PLACE 
+
+Grasp and place a spouted bottle upright 
+
+PLACE 
+
+Place an apple into a mug 
+
+STACK 
+
+Nest stacked cups in a bowl 
+
+STACK 
+
+Place a block onto a raised platform 
+
+STACK 
+
+Stack a block on a die with the left hand 
+
+PUSH 
+
+Push a bar of soap 
+
+PUSH 
+
+Push a die to a specified location 
+
+PUSH 
+
+Push a food skewer 
+
+PULL 
+
+Drag a pencil case across the table 
+
+PULL 
+
+Pull a clip away from a packet 
+
+PULL 
+
+Pull a drawer open 
+
+PRESS 
+
+Press a bottle 
+
+PRESS 
+
+Press a container sidewall inward 
+
+PRESS 
+
+Press a plush toy 
+
+ROTATE 
+
+Rotate a bottle to face its label forward 
+
+ROTATE 
+
+Rotate a toy vehicle 
+
+FLIP 
+
+Turn a basin upside down 
+
+FLIP 
+
+Turn a mug upside down 
+
+STRAIGHTEN 
+
+Stand a fallen can upright 
+
+STRAIGHTEN 
+
+Stand a fallen white mug upright 
+
+TOPPLE 
+
+Topple an amber tumbler 
+
+TOPPLE 
+
+Topple both upright cans 
+
+FOLD 
+
+Fold a towel away from the robot 
+
+FOLD 
+
+Fold a towel from left to right 
+
+WIPE 
+
+Wipe a marked area on an oven 
+
+WIPE 
+
+Wipe stains from a plate 
+
+CLOSE 
+
+Close a hinged cup lid 
+
+CLOSE 
+
+Fit a lid onto a box 
+
+DROP 
+
+Carry and drop an apple into a bowl 
+
+DROP 
+
+Drop a compact into a basket Figure 13 Examples of real-robot evaluation tasks. Each example shows a distinct initial scene. Visual-prompt examples show the annotated reference images. 
+
+29 C.3 Per-Task Success Rates 
+
+Figure 14 and Table 6 report skill-level and task-level success rates across all 228 real-robot test tasks. Real-robot success rate (%)       
+
+> Skill nSFT 16 64 256 1,024
+> RL training tasks
+
+Grasp 38 43.7 46.8 55.3 66.8 64.2 
+
+Visual Prompt 19 33.7 45.3 46.3 60.0 61.1 
+
+Handover 14 38.6 28.6 52.9 64.3 78.6 
+
+Insert 10 42.0 42.0 44.0 32.0 34.0 
+
+Place 19 60.0 64.2 63.2 87.4 84.2 
+
+Stack 13 23.1 53.8 66.2 66.2 76.9 
+
+Push 12 43.3 70.0 66.7 61.7 63.3 
+
+Pull 13 44.6 64.6 84.6 73.8 83.1 
+
+Press 14 72.9 74.3 81.4 94.3 100.0       
+
+> Skill nSFT 16 64 256 1,024
+> RL training tasks
+
+Rotate 13 29.2 23.1 49.2 44.6 63.1 
+
+Flip 9 31.1 53.3 77.8 57.8 71.1 
+
+Straighten 11 61.8 49.1 67.3 70.9 78.2 
+
+Topple 15 28.0 30.7 29.3 61.3 68.0 
+
+Fold 9 51.1 68.9 77.8 77.8 75.6 
+
+Wipe 11 21.8 29.1 54.5 72.7 76.4 
+
+Close 6 3.3 10.0 10.0 26.7 30.0 
+
+Drop 2 90.0 100.0 80.0 100.0 100.0 
+
+Figure 14 Real-robot success by skill. Each cell reports the mean task success rate for a given policy and skill. Column n lists the number of test tasks per skill, and the numbered policy columns indicate the number of RL training tasks. 
+
+Table 6 Task-level success rates on 228 real-robot tasks. Results are percentages over five trials per task. Each skill average weights its tasks equally. Columns 16, 64, 256, and 1024 denote the number of RL training tasks. 
+
+Task SFT 16 64 256 1024 Grasp (38 tasks) 
+
+Grasp the middle of the transparent straw with the left hand. 100 100 80 80 80 Grasp the upper arc of the white mug’s left-facing handle with the left hand. 80 100 100 100 100 Grasp the outer arc of the cup handle to the right of the tray with the right hand. 20 100 100 100 100 Grasp the outer arc of the white cup’s handle with the right hand. 60 100 100 100 100 Grasp the outer arc of the white cup’s handle with the left hand. 20 0 20 0 0Grasp the outer arc of the white cup’s handle with the right hand. 100 60 60 80 100 Grasp the outer arc of the white cup’s handle with the right hand. 60 100 100 100 100 Grasp the middle of the blue mug’s outer handle arc with the left hand. 80 80 100 100 100 Grasp the middle of the blue mug’s outer handle arc with the left hand. 100 100 100 100 100 Grasp the middle of the dark-blue mug’s outer handle arc with the left hand. 100 100 100 100 100 Grasp the middle of the blue mug’s outer handle arc with the left hand. 100 60 100 100 100 Grasp the middle of the blue mug’s outer handle arc with the left hand. 100 20 100 100 80 Grasp the near-right corner of the folded red shirt with the right hand. 60 100 100 100 100 Grasp the near-right corner of the folded gray-and-white striped shirt with the right hand. 40 20 20 100 100 Grasp the near-right corner of the folded red shirt with the right hand. 20 20 80 80 100 Grasp the near-right corner of the folded red shirt with the right hand. 60 40 80 100 100 Grasp the two far corners of the blue square towel using both hands. 0 40 0 0 0Grasp the two far corners of the red-and-white patterned square towel using both hands. 20 0 0 0 0Grasp the two far corners of the blue square towel using both hands. 20 20 20 0 0Grasp the two far corners of the blue square towel using both hands. 100 60 80 80 100 Grasp the midpoints of the left and right upper box rims using both hands. 20 0 0 40 0Grasp the midpoints of the left and right upper box rims using both hands. 0 0 20 20 20 Grasp the midpoints of the left and right upper box rims using both hands. 0 0 0 40 60 Continued on next page 
+
+30 Table 6 (continued) Task SFT 16 64 256 1024 
+
+Pinch the left and right sides of the yellow bottle cap with the right hand. 80 40 80 100 100 Pinch the left and right sides of the yellow bottle cap with the right hand. 20 60 80 100 100 Pinch the left and right sides of the gray bottle cap with the right hand. 40 100 100 100 100 Pinch the left and right sides of the gray bottle cap with the right hand. 60 100 100 100 100 Grasp the rear third of the spoon handle with the right hand. 20 40 0 40 20 Grasp the rear third of the spoon handle with the right hand. 0 40 0 0 0Grasp the rear third of the spoon handle with the right hand. 0 0 0 40 20 Grasp the rear third of the spoon handle with the right hand. 60 100 100 100 100 Grasp the middle outer edge of the red rectangular block with the left hand. 0 0 0 20 40 Grasp the middle outer edge of the yellow rectangular block with the left hand. 20 20 0 80 60 Grasp the middle outer edge of the green rectangular block with the left hand. 0 0 40 40 0Grasp the middle outer edge of the blue rectangular block with the left hand. 0 20 80 100 60 Grasp the middle of the red-and-white pen with the right hand. 20 0 0 0 0Grasp the middle of the red-and-white pen with the left hand. 40 40 60 100 100 Grasp the middle of the red-and-white pen with the right hand. 40 0 0 0 0Average 43.68 46.84 55.26 66.84 64.21 
+
+Visual prompt (19 tasks) 
+
+Grasp the material indicated by the yellow box with the left hand. 100 80 60 100 100 Grasp the material indicated by the yellow point with the left hand. 80 60 20 100 100 Grasp the material indicated by the yellow point with the left hand. 0 20 40 20 20 Grasp the material indicated by the yellow box with the left hand. 0 0 20 60 60 Grasp the materials indicated by the yellow and cyan boxes using the left and right hands. 0 40 80 100 100 Grasp the materials indicated by the yellow and cyan points using the left and right hands. 40 100 100 100 100 Grasp the materials indicated by the yellow and cyan points using the left and right hands. 0 0 40 80 100 Grasp the materials indicated by the yellow and cyan boxes using the left and right hands. 0 20 20 20 0Grasp at the yellow and cyan contact points using the two fingers of the right gripper. 0 20 0 20 60 Grasp at the yellow and cyan contact points using the two fingers of the right gripper. 0 0 0 60 20 Grasp at the yellow and cyan contact points using the two fingers of the right gripper. 80 100 100 0 40 Grasp at the yellow and cyan contact points using the two fingers of the right gripper. 80 100 100 100 100 Grasp the yellow-box target and place it in the cyan-box region with the left hand. 80 100 100 100 100 Grasp the yellow-point target and place it in the cyan-point region with the right hand. 100 80 100 100 100 Grasp the yellow-box target and place it in the cyan-box region with the left hand. 20 80 100 100 100 Grasp the material indicated by the yellow box with the right hand. 0 0 0 0 40 Grasp the material indicated by the yellow box with the right hand. 20 60 0 60 0Grasp the material indicated by the yellow box with the right hand. 20 0 0 0 20 Grasp the material indicated by the yellow box with the right hand. 20 0 0 20 0Average 33.68 45.26 46.32 60.00 61.05 
+
+Handover (14 tasks) 
+
+Pass the yellow tape roll from right to left, grasping across its cardboard core. 20 80 40 100 80 Grasp the thread spool and pass it from the right hand to the left hand. 60 40 80 80 60 Pass the whole towel from right to left, grasping an exposed raised fold. 20 0 20 60 100 Pass the tomato from right to left, grasping the fruit around its stem. 40 60 60 60 60 Grasp the thread spool and pass it from the left hand to the right hand. 20 20 60 80 100 Grasp the thread spool and pass it from the left hand to the right hand. 60 0 80 60 100 Grasp the thread spool and pass it from the left hand to the right hand. 40 20 20 40 100 Continued on next page 
+
+31 Table 6 (continued) Task SFT 16 64 256 1024 
+
+Grasp the vase and pass it from left to right. 80 0 100 100 100 Grasp the vase and pass it from right to left. 60 60 60 60 40 Grasp the vase and pass it from left to right. 60 0 100 80 80 Grasp the vase and pass it from left to right. 20 0 20 40 100 Grasp the apple and pass it from the right hand to the left hand. 0 0 0 60 60 Grasp the handled cup and pass it from the right hand to the left hand. 0 60 20 20 40 Grasp the apple, pass it to the left hand, and place it on the white plate. 60 60 80 60 80 Average 38.57 28.57 52.86 64.29 78.57 
+
+Insert (10 tasks) 
+
+Grasp the spoon and insert its wooden handle end into the blue mesh pen holder with the right hand. 40 20 40 40 0Grasp the fork and insert it into the blue mesh pen holder with the right hand. 60 40 0 0 0Grasp the wooden-handled spoon and insert it into the mesh pen holder with the right hand. 60 40 0 20 0Grasp the stirring stick and insert its lower end into the wooden pen holder with the left hand. 60 0 80 20 80 Grasp the stirring stick and insert its lower end into the wooden pen holder with the left hand. 60 20 40 40 40 Grasp the stirring stick and insert its lower end into the wooden pen holder with the left hand. 0 60 60 60 20 Grasp the straw and insert one end into the cup with the right hand. 60 80 60 20 40 Grasp the straw and insert one end into the cup with the right hand. 20 40 40 20 40 Grasp the straw and insert one end into the cup with the left hand. 0 20 40 20 80 Grasp the pen and insert its tip into the brown cup. 60 100 80 80 40 Average 42.00 42.00 44.00 32.00 34.00 
+
+Place (19 tasks) 
+
+Grasp the paper-cup stack with the left hand, pass it to the right, and place it upright on the white plate. 80 40 100 100 100 Grasp the apple and place it inside the handled cup to the left of the metal bowl. 0 40 0 100 0Grasp the red fruit and place it on the patterned plate with the right hand. 100 100 100 100 100 Grasp the green block and place it on the shallow plate. 0 0 0 100 100 Grasp the green block and place it on the light blue-gray plate among two plates. 100 100 100 100 100 Grasp the green block and place it inside the square box. 100 100 100 100 100 Grasp the narrow-spout bottle and place it upright on the shallow tray. 0 80 40 20 100 Select the narrow-spout bottle among distractors and place it on the blue plate. 20 20 60 100 100 Grasp the narrow-spout bottle and place it upright on the blue round plate. 0 20 20 0 100 Grasp the white power strip and place it flat on the long tray. 100 100 100 100 100 Select the white power strip and place it on the gray long tray. 80 20 100 100 100 Grasp and reorient the white power strip, then place it on the long tray. 80 100 100 100 100 Select the green block rather than the red block and place it on the white plate. 100 100 60 100 100 Grasp the green block and place it on the plate on a low platform. 100 100 100 100 100 Grasp the green block and place it in the left compartment of the divided box. 100 100 100 100 100 Grasp the narrow-spout bottle and place it on the blue tray among two trays. 20 0 0 100 0Grasp the narrow-spout bottle and place it upright on the plate on a low platform. 20 40 0 60 20 Select the narrow-spout bottle rather than the white-capped bottle and place it on the plate. 60 60 20 100 80 Grasp the white power strip and place it on the blue long tray among two trays. 80 100 100 80 100 Average 60.00 64.21 63.16 87.37 84.21 
+
+Stack (13 tasks) 
+
+Grasp the blue cup with the right hand and stack it on the orange cup. 20 60 60 60 60 Grasp the nested paper cups and stack them inside the metal bowl without touching the bottle. 40 60 80 60 100 Continued on next page 
+
+32 Table 6 (continued) Task SFT 16 64 256 1024 
+
+Grasp the rear green bowl and stack it inside the front green bowl with the right hand, then release it. 80 100 100 100 100 Grasp the block and stack it on the base block with the left hand, then release it. 0 0 20 0 40 Grasp the block and stack it on the base block with the left hand, then release it. 0 0 40 80 100 Grasp the block and stack it on the base block with the left hand, then release it. 0 80 60 80 100 Grasp the block and stack it on the die with the left hand, then release it. 60 80 100 100 100 Grasp the block and stack it on the die with the right hand, then release it. 0 100 100 60 80 Grasp the block and stack it on the die with the left hand, then release it. 0 60 100 100 100 Grasp the block and stack it on the die with the left hand, then release it. 0 80 100 100 100 Grasp the red block and stack it on the red block behind it. 0 0 20 0 0Grasp the side red block and stack it on the far base block. 0 0 0 20 20 Grasp the green block and stack it on the outer top surface of the storage box. 100 80 80 100 100 Average 23.08 53.85 66.15 66.15 76.92 
+
+Push (12 tasks) 
+
+Push the beige die to the front-right of the pink box with the left hand. 20 100 20 0 0Push the purple block between the coaster and green studded block with the left hand. 20 20 0 20 60 Push the food skewer rightward by its leftmost outer edge with the left hand. 60 100 100 100 100 Push the food skewer rightward by its leftmost outer edge with the left hand. 40 100 100 100 0Push the food skewer rightward by its leftmost outer edge with the left hand. 80 100 80 100 100 Push the food skewer rightward by its leftmost outer edge with the left hand. 20 100 100 0 100 Push the soap by its near long side to the right of the round plate with the left hand. 80 80 80 60 80 Push the soap by its near long side to the right of the round plate with the left hand. 20 40 80 60 60 Push the soap by its near long side to the right of the round plate with the left hand. 40 100 100 100 80 Push the soap by its near long side to the right of the round plate with the left hand. 60 0 40 100 80 Push the red block to the left of the purple plate. 60 80 80 100 100 Push the red block onto the blue mat. 20 20 20 0 0Average 43.33 70.00 66.67 61.67 63.33 
+
+Pull (13 tasks) 
+
+Grasp and drag the pencil case to the front-left of the round coaster with the right hand. 0 100 100 100 100 Grasp and drag the wooden die to the left of the shallow plate with the left hand. 100 60 100 100 100 Grasp and drag the pencil case to the right of the round coaster with the right hand. 0 20 60 20 100 Grasp and drag the pencil case to the near side of the round coaster with the right hand. 60 40 80 100 100 Grasp the short-edge seam of the pencil case and drag it left of the small plate with the left hand. 40 100 100 100 100 Grasp the short-edge seam of the pencil case and drag it left of the small plate with the left hand. 0 20 100 100 100 Grasp the short-edge seam of the pencil case and drag it left of the small plate with the left hand. 40 100 100 100 100 Grasp the short-edge seam of the pencil case and drag it left of the small plate with the left hand. 100 80 100 100 100 Grasp the drawer knob and pull the drawer open with the right hand. 80 100 100 80 100 Grasp the drawer knob and pull the drawer open with the right hand. 80 100 100 80 100 Grasp the drawer knob and pull the drawer open with the right hand. 20 60 80 0 0Grasp the drawer knob and pull the drawer open with the right hand. 0 20 40 0 0Continued on next page 
+
+33 Table 6 (continued) Task SFT 16 64 256 1024 
+
+Grasp the pink clip and pull it away from the blue snack bag. 60 40 40 80 80 Average 44.62 64.62 84.62 73.85 83.08 
+
+Press (14 tasks) 
+
+Press the side wall of the shallow green plastic plate inward. 20 80 80 60 100 Press down on the upper surface of the horizontal coffee bottle. 0 40 20 100 100 Press the side wall of the yellow parts box inward. 20 80 40 100 100 Press down on the center of the yellow sponge with the right hand. 100 80 100 100 100 Press down on the center of the yellow sponge with the right hand. 100 100 100 100 100 Press down on the left side of the yellow sponge with the right hand. 100 80 80 100 100 Press down on the center of the yellow sponge with the right hand. 100 100 100 100 100 Press down on the center of the yellow sponge with the right hand. 60 20 20 80 100 Press down on the center of the yellow sponge with the right hand. 100 80 100 100 100 Press the blue corduroy toy’s torso inward with the right hand. 100 100 100 100 100 Press the orange corduroy toy’s torso inward with the right hand. 60 80 100 100 100 Press the blue corduroy toy’s torso inward with the right hand. 80 40 100 100 100 Press the blue corduroy toy’s torso inward with the right hand. 80 100 100 100 100 Press down on the silver can with a closed gripper. 100 60 100 80 100 Average 72.86 74.29 81.43 94.29 100.00 
+
+Rotate (13 tasks) 
+
+Grasp the lower bottle body and rotate its main label toward the robot with the left hand. 60 20 60 40 100 Grasp the lower bottle body and rotate its main label toward the robot with the left hand. 40 20 60 0 100 Grasp the lower bottle body and rotate its main label toward the robot with the left hand. 40 20 80 0 100 Grasp the lower bottle body and rotate its main label toward the robot with the left hand. 20 0 60 20 100 Grasp the construction vehicle near its cab and rotate its front rightward with the left hand. 80 100 80 80 60 Grasp the construction vehicle near its cab and rotate its front rightward with the left hand. 0 0 0 0 20 Grasp the construction vehicle near its cab and rotate its front rightward with the right hand. 0 0 0 20 0Grasp the construction vehicle near its cab and rotate its front rightward with the right hand. 40 0 0 80 100 Grasp the bottle and rotate its white trophy logo toward the robot with the right hand. 0 0 0 20 20 Grasp the cola bottle and rotate its main label toward the robot with the left hand. 80 60 100 80 100 Grasp the fork and rotate it parallel to the long table edge, tines toward the banana, with the right hand. 0 0 80 100 20 Grasp the fork and rotate its long axis parallel to the long table edge with the right hand. 20 80 100 100 100 Grasp the black chopsticks and rotate them about 90 degrees counterclockwise. 0 0 20 40 0Average 29.23 23.08 49.23 44.62 63.08 
+
+Flip (9 tasks) 
+
+Grasp the mug body and turn it upside down with the right hand. 40 100 100 100 100 Grasp the two opposite basin rims and turn the basin upside down using both hands. 40 60 60 80 100 Grasp and flip the red toy car upside down with the left hand. 100 80 100 60 100 Grasp and flip the yellow-and-black construction vehicle upside down with the left hand. 20 0 20 60 100 Grasp and flip the red toy car upside down with the left hand. 20 20 100 40 100 Grasp and flip the small white paper box onto its opposite broad face with the right hand. 0 40 100 60 40 Continued on next page 
+
+34 Table 6 (continued) Task SFT 16 64 256 1024 
+
+Grasp and flip the small white paper box onto its opposite broad face with the left hand. 0 20 100 0 20 Grasp and flip the small white paper box onto its opposite broad face with the right hand. 20 80 60 40 0Grasp the basin, turn it upside down, and place it on the gray mat. 40 80 60 80 80 Average 31.11 53.33 77.78 57.78 71.11 
+
+Straighten (11 tasks) 
+
+Upright the fallen blue cup and release the gripper. 60 40 40 40 60 Grasp and upright the fallen water bottle with the right hand. 0 0 0 60 80 Grasp and upright the fallen water bottle with the right hand. 100 20 100 100 100 Grasp and upright the fallen water bottle with the right hand. 60 100 60 100 100 Grasp and upright the fallen water bottle with the right hand. 100 80 100 100 100 Grasp and upright the fallen handled cup with the right hand. 40 40 80 60 60 Grasp and upright the fallen handled cup with the right hand. 80 60 100 100 100 Grasp and upright the fallen handled cup with the right hand. 80 20 100 40 100 Grasp and upright the fallen handled cup with the right hand. 20 60 80 80 60 Upright the silver can. 80 80 40 100 100 Upright the nearer silver can. 60 40 40 0 0Average 61.82 49.09 67.27 70.91 78.18 
+
+Topple (15 tasks) 
+
+Topple the upright transparent amber cup using either hand. 0 0 20 20 0Topple the upright transparent amber cup using either hand. 0 0 0 0 20 Topple the upright transparent amber cup using either hand. 0 0 0 20 0Topple both the red and green drink cans. 0 0 20 0 0Topple the upright small insulated cup with a lid. 40 0 40 60 100 Topple the upright light-gray open cup. 0 0 0 40 60 Topple the upright tall green cup. 0 0 0 40 40 Topple the narrow-spout bottle with a closed gripper. 100 80 20 40 100 Topple the nearer bottle with a closed gripper. 60 20 40 100 100 Topple the inverted drink bottle with a closed gripper. 20 80 80 100 100 Topple the upright marker with a closed gripper. 100 100 100 100 100 Topple the inverted cola bottle with a closed gripper. 0 80 40 100 100 Topple the inverted Sprite bottle with a closed gripper. 0 20 20 100 100 Topple only the cola bottle among two inverted bottles. 60 40 0 100 100 Topple only the Sprite bottle among two inverted bottles. 40 40 60 100 100 Average 28.00 30.67 29.33 61.33 68.00 
+
+Fold (9 tasks) 
+
+Grasp the near towel corners and fold the towel away from the robot using both hands. 0 0 20 20 20 Grasp both near corners of the square towel and fold it away from the robot. 20 80 100 100 100 Grasp both near corners of the square towel and fold it away from the robot. 20 60 20 20 20 Grasp both near corners of the square towel and fold it away from the robot. 80 100 80 80 60 Grasp both near corners of the square towel and fold it away from the robot. 40 80 100 80 80 Grasp and fold the striped towel from left to right. 100 80 100 100 100 Grasp and fold the striped towel from right to left. 100 100 100 100 100 Grasp and fold the striped towel from left to right. 100 80 100 100 100 Grasp the two near corners of the blue towel and fold it away from the robot. 0 40 80 100 100 Average 51.11 68.89 77.78 77.78 75.56 
+
+Wipe (11 tasks) 
+
+Grasp the purple-gray towel and wipe the stains inside the marked region on the oven with the right hand. 40 80 80 80 0Grasp the blue towel and wipe the dried stain from the center of the large plate. 40 40 100 20 40 Grasp the striped towel and wipe both stains from the wooden board with the right hand. 100 100 80 100 100 Continued on next page 
+
+35 Table 6 (continued) Task SFT 16 64 256 1024 
+
+Hold the plate rim with the left hand and grasp a sponge to wipe the plate with the right hand. 20 20 100 40 80 Hold the plate rim with the left hand and grasp a sponge to wipe the plate with the right hand. 0 0 60 80 100 Hold the plate rim with the left hand and grasp a sponge to wipe the plate with the right hand. 0 20 40 100 100 Hold the plate rim with the left hand and grasp a sponge to wipe the plate with the right hand. 20 40 40 80 80 Hold the plate rim with the right hand and grasp a wet wipe to clean the plate with the left hand. 0 0 40 100 80 Hold the plate rim with the right hand and grasp a wet wipe to clean the plate with the left hand. 0 20 0 80 100 Hold the plate rim with the right hand and grasp a wet wipe to clean the plate with the left hand. 0 0 40 20 80 Hold the plate rim with the right hand and grasp a wet wipe to clean the plate with the left hand. 20 0 20 100 80 Average 21.82 29.09 54.55 72.73 76.36 
+
+Close (6 tasks) 
+
+Close the hinged lid of the pink drinking cup. 0 40 20 20 40 Close the lid with the right hand while the left hand holds the cup. 0 20 20 40 80 Grasp the separate lid and close the box with the right hand. 20 0 0 0 20 Grasp the separate lid and close the box with the right hand. 0 0 0 40 20 Grasp the separate lid and close the box with the right hand. 0 0 20 40 20 Grasp the separate lid and close the box with the right hand. 0 0 0 20 0Average 3.33 10.00 10.00 26.67 30.00 
+
+Drop (2 tasks) 
+
+Grasp the pink compact case and drop it into the woven basket. 100 100 60 100 100 Grasp an apple, move around a cup, and drop it into the metal bowl. 80 100 100 100 100 Average 90.00 100.00 80.00 100.00 100.00 Average over all 228 tasks 41.58 48.60 58.33 66.23 70.70 
+
+36 C.4 Initial-Scene Augmentation Protocol 
+
+The ablation task in Section 6.2 requires the robot to grasp the far-left corner of a towel with its left gripper. The single-scene RL policy trains only on the original scene, whereas the other four RL policies train on augmented initial scenes sharing the same task objective. 
+
+World-model evaluation. We evaluate each checkpoint with 16 rollouts on each of 105 held-out test variants of the source scene, with training and test results reported in Figure 7(b,c). 
+
+Real-robot evaluation. For real-robot testing, we run five trials on each of four held-out physical initial scenes for the shared pre-RL SFT checkpoint and each RL policy, reporting overall success across all 20 trials per policy in Figure 7(a). Figure 15 illustrates the four scene-augmentation categories on a towel-folding task. BG BG BG BG          
+
+> OBJ OBJ OBJ OBJ
+> COMBO COMBO COMBO COMBO PLACE PLACE PLACE PLACE
+
+Figure 15 Scene augmentation for towel folding. The four rows show Background (BG), Object (OBJ), Placement (PLACE), and Combined (COMBO) augmentation, with four head-camera examples per type. 
+
+37 C.5 Policy Rollouts in the World Model 
+
+Figure 16 shows closed-loop world-model rollouts across all 17 skills from the 1,024-task RL policy, with each world-model prediction advancing four robot actions. Initial obs. Step 16 Step 32 Step 48 Step 64 
+
+Grasp. Grasp the cup by its sidewalls with the right gripper. 
+
+Visual Prompt. Grasp the boxed part of the potato skewer with the left gripper. 
+
+Handover. Pass the cup from the right gripper to the left gripper. 
+
+Place. Place the held toy car on the tabletop to its lower left. 
+
+Insert. Insert the held end of the pen into the tall glass. 
+
+Stack. Stack the held orange plate on the blue plate and release it. 
+
+Push. Push the upright cup to the robot's right along the tabletop. 
+
+Pull. Pull the held clip toward the robot along the tabletop. 
+
+Figure 16 Policy rollouts in the world model. Initial head-camera observations and predictions after 16, 32, 48, and 64 robot actions. 
+
+38 Initial obs. Step 16 Step 32 Step 48 Step 64 
+
+Press. Press the upper side of the can with the closed right gripper. 
+
+Rotate. Rotate the held bottle opener counterclockwise by 90 degrees. 
+
+Flip. Turn the held cup upside down. 
+
+Close. Close the microwave door. 
+
+Drop. Release the held towel into the wicker basket. 
+
+Straighten. Use the right gripper to stand the fallen can upright. 
+
+Topple. Push the upright thermos over onto the tabletop. 
+
+Fold. Fold the right half of the cloth over the left half. 
+
+Wipe. Wipe the stains from the container's inner walls. Figure 16 Policy rollouts in the world model (continued). 
+
+39 D Hierarchical Agents 
+
+D.1 System Harness 
+
+The hierarchical agent in Section 7 pairs a VLM supervisor as System 2 with a VLA controller as System 1. Both models remain frozen during deployment and operate in a closed loop: System 2 selects a subtask, System 1 executes it, and System 2 verifies the visual outcome before deciding the next step (Figure 17). SYSTEM 2 / One VLM, four roles  
+
+> VLM ROLE 1
+> Planner
+> Choose next subtask
+> VLM ROLE 2
+> Instruction writer
+> Write policy instruction
+> SYSTEM 1
+> VLA
+> Output action chunks
+> EXECUTION
+> Robot
+> Execute actions
+> VLM ROLE 3
+> Verifier
+> Check progress
+> VLM ROLE 4
+> Replanner
+> Retry or revise the plan
+> completed: next subtask
+> Observations
+> in progress: continue execution failed: replan
+> retry: revise instruction revise plan: select next subtask
+
+Figure 17 Hierarchical agent harness. One VLM serves four roles: planner, instruction writer, verifier, and replanner. The main path connects subtask planning to VLA execution and visual verification. Feedback either continues execution, advances to the next subtask, or requests a revised instruction or plan. 
+
+Planning and instruction writing. System 2 uses GPT-6 Astra with separate prompts for planning, instruction writing, verification, and replanning. Given the overall goal, current head and wrist observations, and a record of verified subtasks, the planner selects the next skill along with its target, completion criterion, and any prerequisite such as an existing grasp. The instruction writer translates this subtask into the four-part task format used during VLA training, specifying the target objects, requested action, execution constraints, and success rubric. For visual prompting, the harness can also supply a reference image marked with points or bounding boxes identifying the target. 
+
+Execution and visual verification. Starting from the current three-view observation and generated instruction, the VLA predicts chunks of four actions. The harness executes these actions sequentially, records camera observations, and pauses every 16 actions for visual verification. The verifier evaluates the latest observation and recent execution history against the subtask’s success rubric: persistent outcomes such as a placed object must be confirmed in the latest view, whereas transient actions such as wiping can be verified from intermediate observations. Passing verification records the subtask as complete and returns control to the planner; otherwise, the VLA continues within its attempt budget unless recovery is triggered. 
+
+Recovery and termination. Each subtask attempt allows up to 64 actions. When an attempt exhausts this budget or the verifier detects an obstacle, the replanner decides whether to retry from the current state or revise the high-level plan. A retry preserves the subtask’s constraints and completion criterion while updating its execution guidance. If a prerequisite has been lost, such as dropping a held object, the harness clears the corresponding completion record and asks the planner to restore that prerequisite before proceeding. The planner declares task completion only when current observations and verified subtasks jointly support the overall goal. Execution terminates once the goal is verified, the 4,096-action budget is reached, or the agent cannot proceed. 40 D.2 Tasks and Example Trajectories 
+
+Figure 18 shows head-camera observations from successful executions on all four multi-stage tasks: cooking, cup exchange, tabletop organization, and shirt folding. Each task requires coordinating multiple skills while preserving the outcomes of earlier stages. 
+
+Cooking. The robot wipes a plate with a sponge, places food onto the plate, and transfers the loaded plate into an open countertop oven. This task tests managing sequential dependencies across a long-horizon workflow. 
+
+Cup exchange. The robot moves the yellow cup from the left to the blue tray on the right, then moves the green cup from the right to the orange tray on the left. This task tests selecting the correct cup and destination at each stage while executing sequential grasps and placements. (a) Cooking         
+
+> Initial scene Grasp sponge Wipe plate
+> Drop sponge Grasp food Place food on plate
+> Grasp plate Transfer plate to oven
+> (b) Cup exchange
+> Initial scene Grasp yellow cup Place yellow cup
+> Grasp green cup Place green cup
+
+Figure 18 Real-robot trajectories of the hierarchical agent. (a) Cooking. (b) Cup exchange. Each image is labeled with the corresponding subtask. 
+
+41 Tabletop organization. The robot rights a fallen cup, places both a red block and a blue block inside it, and stacks the loaded cup into a mug. This task combines grasping, righting, placing, and stacking. 
+
+Shirt folding. The robot folds each sleeve toward the opposite side of the shirt, grasps both lower corners with two hands, and folds the shirt upward. This task tests sequential manipulation of a deformable object. (c) Tabletop organization       
+
+> Initial scene Grasp cup Upright cup
+> Grasp red block Place red block Grasp blue block
+> Place blue block Grasp cup Stack cup
+
+(d) Shirt folding     
+
+> Initial scene Grasp left sleeve Fold left sleeve
+> Grasp right sleeve Fold right sleeve Grasp lower corners
+> Fold shirt upward
+
+Figure 18 Real-robot trajectories of the hierarchical agent (continued). (c) Tabletop organization. (d) Shirt folding. Each image is labeled with the corresponding subtask. 
+
+42

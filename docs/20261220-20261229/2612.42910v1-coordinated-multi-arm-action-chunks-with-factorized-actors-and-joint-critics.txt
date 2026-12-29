@@ -1,0 +1,3402 @@
+Title: Coordinated Multi-Arm Action Chunks with Factorized Actors and Joint Critics
+
+URL Source: https://arxiv.org/pdf/2612.42910v1
+
+Published Time: Tue, 29 Dec 2026 03:47:26 GMT
+
+Number of Pages: 45
+
+Markdown Content:
+# Coordinated Multi-Arm Action Chunks with Factorized Actors and Joint Critics 
+
+Abderraouf Maoudj a, Brahim Brahmi a,b , Abdelhadi Aouaichia a, ∗, Abdelaziz Khater a, Azhar Aulia Saputra c, Anton Royanto Ahmad a, Mouad Boumediene d   
+
+> aInterdisciplinary Research Center for Intelligent Manufacturing and Robotics, King Fahd University of Petroleum &
+> Minerals, Dhahran, 31261, Saudi Arabia
+> bDepartment of Electrical Engineering, King Fahd University of Petroleum &Minerals, Dhahran, 31261, Saudi Arabia
+> cGraduate School of System Informatics, Kobe University, Kobe, Japan
+> dKongeDrones ApS, Denmark
+
+Abstract 
+
+Kitting, assembly, and sorting cells place several robot arms in one workspace to raise throughput and save floor space, and every arm must reach its target without collision. Yet sampling-based planners compute full collision-free paths before any arm moves, a costly search when each arm’s safe command depends on the others’ future motion, and learned joint-output actors that pool all arms into one embedding must infer which command belongs to which arm. As its artificial-intelligence contribution, this work presents Coordinated Chunking for Multi-Arm Control (CC-MAC), a reinforcement-learning controller in which one shared flow-matching actor writes each arm’s commands from that arm’s state and its geometry toward each teammate. The actor proposes team action chunks (short command sequences for every arm), and task, coordination, and safety critics, trained from demonstrations and online experience, select the best. With order-invariant critics, relabeling the arms permutes the selected chunk, as our analysis predicts and trained controllers confirm. The engineering application is the coordinated motion of industrial arms that share one workcell. Extensive simulated reaching and pick-and-place evaluations show markedly higher full-team success than joint-output actors receiving the same centralized state, without the planners’ path search before motion. A controller trained in a digital twin also transfers successfully to a physical dual-arm Meca500 cell. These results mark a step toward learned multi-arm cells coordinated one team chunk at a time. 
+
+Keywords: Multi-arm manipulation, Reinforcement learning, Action chunking, Flow matching, Permutation equivariance, Industrial robotics 
+
+1. Introduction 
+
+Coordinating several robot arms in one workspace raises the throughput of assembly and sorting cells: asyn-chronous planning and execution sped up the execution of many long-horizon LEGO assembly tasks by 48% com-pared with sequential planning (Huang et al., 2025), and reinforcement-learned picking strategies for multi-robot waste sorting reached up to 16% higher picking rates than a combinatorial game-theory approach in simulation and were validated on a two-robot sorting station (Jermann et al., 2024). In a shared-bin kitting cell, for example, four arms reach toward their own parts in one tote at the same time, and each arm’s next motion must leave room for its neighbors. Such cells are di ffi cult to control reliably. The composite configuration space grows with the number of arms, and the arms are coupled through collisions, shared objects, common placement regions, and timing constraints. Classical sampling-based planners, including bidirectional rapidly exploring random tree (RRT) variants such as RRT-Connect, remain e ff ective for many single-query problems (Ku ff ner and LaValle, 2000). In tightly coupled multi-arm                                         
+
+> ∗Corresponding author.
+> Email addresses: abderraouf.maoudj@kfupm.edu.sa (Abderraouf Maoudj), brahim.brahmi@kfupm.edu.sa (Brahim Brahmi),
+> abdelhadi.aouaichia@kfupm.edu.sa (Abdelhadi Aouaichia), abdelaziz.khater@kfupm.edu.sa (Abdelaziz Khater),
+> azhar@port.kobe-u.ac.jp (Azhar Aulia Saputra), anton.ahmad@kfupm.edu.sa (Anton Royanto Ahmad), mouadboumediene@yahoo.fr
+> (Mouad Boumediene)
+> Preprint submitted to Engineering Applications of Artificial Intelligence arXiv:2612.42910v1 [cs.RO] 26 Dec 2026 Recorded four-arm cell
+> Start During execution
+> tt+ 1 t+ 2 t+ 3 t+ 4 t+ 5 t+ 6 t+ 7
+> st⟶Atst+h⟶At+h
+> (1) Temporally coherent multi-arm execution
+> with chunked joint actions in a shared workspace
+> State sth= 4 steps per row
+> Arm records Command rows Shared field
+
+f arm                      
+
+> θ
+> ui,gt,X(i)
+> τ,τst+h
+> Arm 1 Arm 2 Arm 3 Arm 4
+> (3) Per-arm, pairwise and global progress features Task, coordination, safety
+> λtask ̃Qtask +λcoord ̃Qcoord
+> +λsafe ̃Qsafe +bv
+> Mjoint candidates
+> A(m)
+> (2) Chunk-level value backup Best-of-Mselected chunk At
+> Execute all four arm rows together; observe st+h.
+
+Figure 1: CC-MAC executes the best of several arm-aligned team chunks: From state st, the factorized actor draws candidate joint chunks; task, coordination, and safety critics score each one; and the selected chunk At runs for h steps. Labels (1)–(3) mark chunked execution, value backup, and team features. 
+
+scenes, however, planning becomes expensive because a safe command for one arm may depend on the future motion of the others (Shaoul et al., 2024). Reinforcement learning already serves industrial manipulation, for example in force-controlled peg-in-hole assem-bly (Gai et al., 2024) and in zero-shot transfer of simulation-trained manipulator policies to physical robots (Güitta-López et al., 2025). Decentralized learned planners predict each arm’s next waypoint from local observations (Ha et al., 2021). Q-chunking instead learns values over short action sequences and selects among candidate chunks (Li et al., 2025). Extending chunked control to several arms requires the actor to associate commands with arms and the critic to evaluate their complete motion. We hypothesize that keeping each arm’s record aligned with its command row makes coordinated chunks easier to learn than pooling the records before predicting the whole team chunk. Coordinated Chunking for Multi-Arm Control (CC-MAC) uses one shared conditional-flow field for all arm rows, conditioned on local records, directed-pair geometry, and team progress. Task, coordination, and safety critics rank intact team candidates (Fig. 1). Independent row noise supplies proposals; their state context and common score supply coordination. The reaching and pick-and-place headline controllers use flat critics; the critic comparison evaluates invariant scoring, which extends the actor’s relabeling symmetry to the selected chunk. 2We evaluate this design in three settings, from simulated reaching to a physical cell. Simulated four-arm reaching compares CC-MAC with learned joint-output actors that receive the same centralized state and with sampling-based planners given the task waypoints. A pick-and-place variant adds grasping, transport, and release, and supports component ablations, team-size scaling, pose perturbations, and separation filtering. A two-arm controller trained only in a digital twin then runs on a physical dual-arm Meca500 cell with a shared fixture and tote. In both simulated settings, arm-aligned proposals with joint ranking raise full-team success over joint-output actors, and in all three settings one learned query selects each team chunk instead of a full path search. The contributions are as follows. 
+
+• Arm-aligned proposals with joint selection: A shared flow field generates per-arm command rows for joint ranking, tested against joint-output actors in reaching and pick-and-place (Figs. 6 and 11). 
+
+• Relabeling properties of proposals and selection: We prove proposal equivariance, conditional row factoriza-tion, invariant scoring, and selected-proposal equivariance under their architectural premises, tested by trained-controller relabeling (Fig. 14). 
+
+• Chunk-aligned learning: Demonstration and online replay train the actor and component critics with common episode boundaries and a shared bootstrap chunk, tested through component controls (Fig. 13). 
+
+• Physical transfer: A two-arm controller trained only in a digital twin reaches fixture and shared-tote targets on a dual-Meca500 cell, with an independent monitor checking every executed chunk (Fig. 17). The remainder of this paper is organized as follows. Section 2 reviews multi-arm planning, multi-agent learn-ing, and chunked flow policies. Section 3 formulates centralized chunked control, Section 4 presents CC-MAC, and Section 5 states its relabeling properties. Section 6 describes the experimental setup, Section 7 reports and discusses the results, and Section 8 concludes. The appendices contain the proofs (Appendix A), implementation details (Ap-pendix B), and the complete reaching and pick-and-place measurements (Appendix C and Appendix D). 
+
+2. Related work 
+
+2.1. Multi-arm motion planning 
+
+Sampling-based planning searches configuration space with collision checks, as in RRT-Connect (Ku ff ner and LaValle, 2000). CBS-MP resolves conflicts between continuous robot paths (Solis et al., 2021), and experience-based search reuses paths generated during multi-arm planning (Shaoul et al., 2024). Di ff usion-guided planning generates arm trajectories and resolves inter-arm collisions (Parimi and Williams, 2025); multi-robot di ff usion planning com-poses single-robot models with search (Shaoul et al., 2025b). These methods compute geometric paths for a query. CC-MAC learns task-level chunk values and replans from task feedback. 
+
+2.2. Shared policies and centralized critics 
+
+The decentralized planner of Ha et al. (2021) predicts each arm’s waypoint from local observations; Latent The-ory of Mind uses decentralized di ff usion for cooperative manipulation (He et al., 2025). Parameter sharing pools experience across agents (Gupta et al., 2017), while centralized permutation-equivariant policies preserve agent corre-spondence (Xu et al., 2025). Deep Sets provides symmetric pooling (Zaheer et al., 2017), and permutation-invariant critics evaluate matched state–action records (Liu et al., 2020). MADDPG uses centralized action-conditioned crit-ics (Lowe et al., 2017), MAPPO optimizes cooperative policies (Yu et al., 2022), and QMIX combines agent values monotonically (Rashid et al., 2018). In multi-robot formation navigation, intrinsic-motivation rewards coordinate the exploration of jointly trained policies (Fu et al., 2025). CC-MAC shares an arm-level proposal field and decomposes a centralized joint-chunk critic by reward channel; the ordered joint actor controls for access to the complete ordered observation. 32.3. Action chunks and flow policies 
+
+ACT predicts action chunks for bimanual manipulation (Zhao et al., 2023), and Di ff usion Policy generates action sequences by conditional denoising (Chi et al., 2025). Flow matching fits a vector field between noise and data (Lip-man et al., 2023); Q-chunking combines temporally extended value backups with best-of-candidate selection (Li et al., 2025). ReinFlow fine-tunes flow policies online (Zhang et al., 2025), while actor–critic learning directly optimizes continuous chunks (Yang et al., 2026). Multi-agent Coordination via Flow Matching distills o ffl ine joint behavior into decentralized policies (Lee et al., 2026), and Collaborative Flow Policy Guidance adapts execution-time objec-tives (Jose et al., 2026). Flow-Opt refines generated multi-robot trajectories with a safety filter (Idoko et al., 2026); flow-matching co-generation couples contact formations and trajectories (Shaoul et al., 2025a). CC-MAC combines arm-aligned flow proposals, intact joint-candidate ranking, and reward-bearing replay; under invariant scoring, selec-tion follows arm relabeling (Theorem 1). 
+
+3. Problem formulation 
+
+3.1. Centralized chunked control 
+
+We model multi-arm manipulation as a centralized control problem over N manipulators with chunk horizon h that share a workspace and interact through geometry, collisions, and task coupling. Although the plant contains multiple arms, the controller observes the full joint state and emits one joint command. Task performance is evaluated within an episode budget Tmax using the sparse return 
+
+Jeval (π) = Eπ
+
+⎡⎢⎢⎢⎢⎢⎢⎣
+
+> Tmax −1
+
+∑︂ 
+
+> t=0
+
+γtrsparse 
+
+> t
+
+⎤⎥⎥⎥⎥⎥⎥⎦ , (1) where π is the control policy, γ is the discount factor, and rsparse  
+
+> t
+
+rewards task completion and penalizes collisions. Training fits discounted continuation values for the dense reward components introduced below. The terminal task predicate specifies full-team completion within the decision budget Tmax : reaching uses end-e ff ector target envelopes, and the pick-and-place variant uses object destinations. The controller’s task interface comprises per-arm task features x(i)task , team-progress features, a terminal success predicate, and task, coordination, and safety reward channels; demonstrations enter its training procedure. The reach-ing evaluation uses per-arm end-e ff ector targets and first-reach progress. The pick-and-place instantiation uses grasp and destination geometry, joint-increment and gripper commands, placed-object count, arm–arm collision termination, and a placed-count curriculum. For this manipulation variant, the sparse reward is 
+
+rsparse  
+
+> t
+
+= ∆ nplace  
+
+> t
+
++ βc nreq  
+
+> t
+
+I[nplace  
+
+> t
+
+≥ nreq  
+
+> t
+
+]
+
++ β f I[nplace  
+
+> t
+
+= N] + βcol I[collision] , (2) Here ∆nplace  
+
+> t
+
+counts newly placed objects, βc and β f weight stage and full-team completion, and βcol weights collisions. Dense task, coordination, and safety rewards train the critics (Appendix B.3). 
+
+Chunk boundaries and episode termination: For each reward component u ∈ { task , coord , safe }, let Te ≤ Tmax be the observed episode-end boundary after decision time t, induced by stage success, collision, or the fixed cap, and define Lt = min( h, Te − t),
+
+wt,k = I[k < Lt], k = 0, . . . , h − 1. (3) Here I[·] is the indicator function and c+ 
+
+> t
+
+is the stored continuation. Stage completion and collisions terminate an episode. A generation prefix vt,k = I[k < min( h, Tmax − t)] is fixed before proposal noise is drawn. This separates prospective generation inputs from the observed replay prefix wt.43.2. Typed observations, actions, and arm relabeling 
+
+Arm record: At environment step t, arm i ∈ { 1, . . . , N} contributes a typed observation 
+
+o(i) 
+
+> t
+
+=[︂ x(i)prop ,t, x(i)task ,t, x(i)stat ,t]︂ , (4) with proprioceptive, task, and binary status widths 14, 24, and 3. These comprise joint positions and velocities, gripper state and previous command; end-e ff ector and object poses, task o ff sets, and lift height; and attachment, placement, and lift flags. Appendix B.1 gives every field and dimension. 
+
+Directed pairs: For every ordered arm pair ( i, j) with i , j, the centralized observation includes a directed pairwise relation feature 
+
+ρi← jt =[︃ p(i)ee ,t − p( j)ee ,t,⃦⃦⃦⃦ p(i)ee ,t − p( j)ee ,t⃦⃦⃦⃦ 2]︃ ∈ R4. (5) The arrow notation fixes the sign of the displacement: the vector points from arm j to arm i. The arm relabeling of Eq. (12) preserves this ordered-pair convention. 
+
+Progress record: The global progress vector is 
+
+ct =
+
+⎡⎢⎢⎢⎢⎢⎣ nplace 
+
+> t
+
+N , natt 
+
+> t
+
+N , nreq 
+
+> t
+
+N , 1 − tTmax 
+
+⎤⎥⎥⎥⎥⎥⎦ ∈ R4. (6) Here nplace  
+
+> t
+
+and natt  
+
+> t
+
+are the numbers of placed objects and of objects attached to grippers, and nreq  
+
+> t
+
+is the number of objects required by the current curriculum stage (Sec. 4.6). Writing the arm-record width as p, the full centralized observation is 
+
+st =(︂ {o(i) 
+
+> t
+
+}Ni=1, {ρi← jt }i, j, ct)︂ , (7) with total dimension N p + 4N(N−1) + 4. 
+
+Actions and chunks: The one-step action of arm i is 
+
+a(i) 
+
+> t
+
+=[︂ ∆q(i) 
+
+> t
+
+, u(i)
+
+> g,t
+
+]︂ ∈ [−1, 1] 7, (8) where ∆q(i) 
+
+> t
+
+∈ [−1, 1] 6 is a normalized joint increment and u(i) 
+
+> g,t
+
+∈ [−1, 1] is the gripper command. The joint primitive action is 
+
+at =[︂ a(1)  
+
+> t
+
+, . . . , a(N)
+
+> t
+
+]︂ ∈ [−1, 1] 7N , (9) and the chunked controller operates on 
+
+At = [at, at+1, . . . , at+h−1] ∈ [−1, 1] 7Nh . (10) 
+
+Arm relabeling: For the relabeling analysis, the same chunk is written in arm-row form as 
+
+At =(︂ A(1)  
+
+> t
+
+, . . . , A(N)
+
+> t
+
+)︂ ∈(︂ [−1, 1] 7h)︂ N
+
+, (11) with a fixed coordinate permutation between this form and the time-major vector of Eq. (10). For σ ∈ S N , the symmetric group of arm permutations, define ( Pσ A)(i) = A(σ−1(i)) and relabel arm and directed-pair records by the same rule, (Pσρ)i← j = ρσ−1(i)←σ−1( j). (12) The global record, candidate indices, and the prefix mask remain fixed. This group action changes record and action indices at fixed physical geometry. Each arm record carries joint states and world-frame end-e ff ector and object features; mounting e ff ects enter implicitly through these relationships rather than through explicit base-pose fields. 
+
+3.3. Reward channels 
+
+Dense training rewards measure task progress, parallel and balanced progress, and close approaches and collisions. Task progress combines object-to-bin, end-e ff ector-to-object, and lift-height increments with grasp, lift, placement, stage-completion, and full-team bonuses. Coordination uses simultaneous progress and the slowest arm’s progress; an inactive arm reduces the available bonus. Safety combines end-e ff ector separation and arm–arm collision penalties with negative coe ffi cients. Appendix B.3 gives the shaping equations and coe ffi cients, which instantiate the common reward channels used by the chunk-aligned backup. 5Multi-arm cell 
+
+> observe the joint state of all arms
+
+Arm-shared flow proposal 
+
+> one network generates every arm's row
+
+Decomposed scoring and selection 
+
+> rank complete joint candidates
+
+Joint state st        
+
+> Arm records
+> o(i)
+> t,i≤N
+> Directed pairs
+> ρi←jt
+> Task progress
+> ct
+> Four-arm cell
+> Shared encoders
+> ϕarm
+> ϕpair
+> team context gt
+> st
+> Arm velocity field
+
+f arm                 
+
+> θ
+> shared by all Narms
+> ui,gt
+> Proposal noise
+> ε(m)∼(0, I)
+> m= 1, … , M
+> Joint candidates
+> ×M
+> arms ×steps
+> {A(m)
+> t}Mm= 1
+> Ksteps ̂
+> Vi
+> Critics Qu(st,A)
+
+Qtask 
+
+Qcoord 
+
+Qsafe                 
+
+> Joint score
+> S(m)= ∑
+> u
+> λuQu+bv
+> Best-of-Mselection
+> m⋆= arg max
+> mS(m)
+> A(m⋆)
+> tintact
+> execute hsteps next state st+h
+
+Training                      
+
+> Demonstrations off
+> Online replay on
+> Actor farm
+> θ: masked flow matching on demonstration and replay chunks Critics Qu:h-step chunk targets ∑
+> k<h
+> γkrt+k+γhQu(st+h,A⋆),A⋆from the same selector
+
+Figure 2: CC-MAC architecture: Shared encoders and per-arm flow fields turn M noise samples into joint chunks; critics rank candidates for h-step execution (Sec. 4.4). Critics take the flat form in the main comparisons and the invariant form in the critic comparison. Bottom: flow-matching and chunk-critic training. 
+
+4. Method 
+
+4.1. Controller loop and architecture 
+
+Let M denote the number of candidate chunks, K the integration-step count, θ the actor parameters, and ϕ the critic parameters. At each chunk boundary, the controller receives the centralized observation st, generates and scores joint action chunks, and executes the valid prefix of the highest-scoring candidate open-loop. Its learned input–output maps are (st, xτ, τ ) ↦ −→ ˆv ∈ R7Nh ,
+
+(st, At) ↦ −→ Qu(st, At) ∈ R, (13) where xτ is a chunk state at flow time τ ∈ [0 , 1], ˆ v is its predicted velocity, and u ∈ { task , coord , safe }. The factorized actor and component critics are learned networks; the best-of-M selector returns one intact candidate (Fig. 2). 
+
+4.2. Shared row encoders and symmetric pooling 
+
+Shared multilayer perceptrons (MLPs) map each arm’s proprioceptive, task, and status features to an arm descrip-tor, 
+
+z(i)
+
+t = ϕarm ([ ϕkin (x(i)prop ,t), ϕ task (x(i)task ,t), x(i)stat ,t]) ∈ R128 . (14) For every ordered arm pair i , j, the directed relative end-e ff ector geometry is encoded with the same pair network 
+
+ei← jt = ϕpair (︂ ρi← jt)︂ ∈ R64 . (15) Because ϕpair is shared across all N(N−1) ordered pairs, encoding cost grows quadratically in the number of arms but the parameter count is constant. 6Following Deep Sets (Zaheer et al., 2017), symmetric summaries retain team information: ¯zt = 1
+
+N
+
+> N
+
+∑︂ 
+
+> i=1
+
+z(i) 
+
+> t
+
+, zmax  
+
+> t
+
+= max  
+
+> i=1,..., N
+
+z(i) 
+
+> t
+
+, (16) ¯et = 1
+
+N(N−1) ∑︂ i, j
+
+ei← jt , emax  
+
+> t
+
+= max   
+
+> i,j
+
+ei← jt . (17) These summaries and the global record form the team context; each arm descriptor remains aligned with its action row. 
+
+4.3. Factorized actor and sampler 
+
+The shared arm-indexed field maps each arm’s record to its command row. Let R re-index the time-major chunk into arm rows, 
+
+Xτ = R(xτ) ∈ RN×7h, X(i) 
+
+> τ
+
+=[︁ x(i)
+
+> τ, 0
+
+, . . . , x(i)
+
+> τ, h−1
+
+]︁ , (18) where R transposes the h × N × 7 coordinates. Using its own shared encoders from Eqs. (14)–(15), the actor forms the arm-local context 
+
+u(i) 
+
+> t
+
+=[︄ z(i) 
+
+> t
+
+, mean   
+
+> j:j,i
+
+ei← jt , max   
+
+> j:j,i
+
+ei← jt]︄ , (19) and a single team context computed from the symmetric summaries, 
+
+gt = ϕteam (︁ [¯ zt, zmax  
+
+> t
+
+, ¯et, emax  
+
+> t
+
+, ct])︁ , gt ∈ R256 , (20) which is broadcast across arms. The per-arm vector field is then generated by a single weight-shared head f arm  
+
+> θ
+
+applied 
+
+N times, ˆV(i) = f arm 
+
+> θ
+
+(︂ u(i) 
+
+> t
+
+, gt, X(i) 
+
+> τ
+
+, τ )︂ , ˆV(i) ∈ R7h, (21) and the joint velocity is recomposed by the inverse re-indexing, which interleaves the per-arm factors time step by time step, ˆv = R−1(︁ [ ˆ V(1) ; . . . ; ˆ V(N)])︁ ∈ R7Nh ,
+
+ˆvk =[︁ ˆV(1)  
+
+> k
+
+, . . . , ˆV(N)
+
+> k
+
+]︁ , (22) so that ˆ v has the time-major layout of Eq. (24). For masked conditional flow matching (Lipman et al., 2023), define the prefix mask for any step prefix a by 
+
+m(a) = a ⊗ 17N , mt = m(wt), (23) where ⊗ is the Kronecker product and 17N is the all-ones vector, and ⊙ denotes elementwise multiplication. The replay target is the stored chunk 
+
+x1 = vec( At) ∈ R7Nh . (24) The noise state, interpolation, and target field use 
+
+ϵ ∼ N (0 , I), τ ∼ U (0 , 1) , x0 = ϵ, 
+
+xτ = (1 − τ)x0 + τx1,
+
+v⋆ = x1 − x0.
+
+(25) The actor takes the structured state st, the interpolation point xτ, and the flow time τ, and predicts a velocity in chunk space: ˆv = Fθ(st, xτ, τ ) . (26) The shared per-arm field defines Fθ through Eqs. (21)–(22). For a minibatch of B replay chunks, the objective weights the valid prefix and averages over the fixed chunk tensor: 
+
+Lflow = 17NhB 
+
+> B
+
+∑︂ 
+
+> b=1
+> h−1
+
+∑︂ 
+
+> k=0
+
+wb,k⃦⃦⃦ ˆvb,k − v⋆
+
+> b,k
+
+⃦⃦⃦ 22 . (27) 7At execution, the prefix mask mgen  
+
+> t
+
+= m(vt) is fixed before fresh noise is drawn. The sampler integrates M complete candidates with K Euler steps: 
+
+A(m)0 = mgen  
+
+> t
+
+⊙ ϵ(m), ϵ(m) ∼ N (0 , I), (28) 
+
+A(m) 
+
+> ℓ+1
+
+= mgen  
+
+> t
+
+⊙[︄ A(m) 
+
+> ℓ
+
++ 1
+
+K Fθ(︄ st, A(m) 
+
+> ℓ
+
+, ℓ
+
+K)︄]︄ , (29) For ℓ = 0, . . . , K − 1, projection yields A(m) = mgen  
+
+> t
+
+⊙ clip( A(m) 
+
+> K
+
+, −1, 1), so the executed proposal is the integrated state rather than its predicted velocity. The actor update uses flow matching; best-of-M selection (Li et al., 2025) mediates value-based improvement by choosing interaction chunks that enter replay and shape subsequent flow updates. At fixed horizon and feature widths, shared modules give an actor parameter count independent of N and an output of 7 h
+
+per shared call, while the number of shared calls and the quadratic directed-pair work grow with team size (Fig. B.1). 
+
+4.4. Decomposed critics, invariant scoring, and selection 
+
+We maintain three centralized chunk critics: 
+
+Q(e)task (st, At), Q(e)coord (st, At), Q(e)safe (st, At), (30) where e = 1, . . . , E, with E = 2 independently parameterized ensemble members, and u ∈ { task , coord , safe }. The invariant critic conditions each shared row encoder on the corresponding arm-action row. Following the shared-embedding and symmetric-pooling construction of Deep Sets and permutation-invariant centralized critics (Zaheer et al., 2017; Liu et al., 2020), it forms 
+
+h(e) 
+
+> u,i
+
+= η(e)
+
+> u
+
+(︂ [o(i) 
+
+> t
+
+, A(i) 
+
+> t
+
+])︂ , (31) 
+
+r(e) 
+
+> u,i j
+
+= ζ(e)
+
+> u
+
+(︂ [o(i) 
+
+> t
+
+, o( j) 
+
+> t
+
+, ρ i← jt , A(i) 
+
+> t
+
+, A( j) 
+
+> t
+
+])︂ , i , j, (32) and concatenates the pooled features in a fixed order, 
+
+z(e) 
+
+> u
+
+(st, At) =[︃ ct, mean  
+
+> i
+
+h(e) 
+
+> u,i
+
+, max  
+
+> i
+
+h(e) 
+
+> u,i
+
+,
+
+mean   
+
+> i,j
+
+r(e)
+
+> u,i j
+
+, max   
+
+> i,j
+
+r(e)
+
+> u,i j
+
+, N]︄ , (33) 
+
+Q(e) 
+
+> u
+
+(st, At) = q(e)
+
+> u
+
+(︂ z(e) 
+
+> u
+
+(st, At))︂ . (34) Here η(e) 
+
+> u
+
+and ζ(e) 
+
+> u
+
+are the shared arm and directed-pair row encoders, q(e) 
+
+> u
+
+is the output network, and the maxima are coordinatewise. Each reward component has separate critic networks, each receiving the full joint state and chunk. The invariant construction retains matched state–action rows before pooling. The ensemble score uses a fixed ensemble reducer Ae:˜︁ 
+
+Qu(st, At) = Ae Q(e) 
+
+> u
+
+(st, At). (35) The total chunk score is then: 
+
+Qtot (st, At) = λtask ˜︁ Qtask (st, At) + λcoord ˜︁ Qcoord (st, At)
+
++ λsafe ˜︁ Qsafe (st, At), (36) which is a weighted scoring function rather than a separate parameterized network. For a fixed continuation pol-icy π, a common discount and episode boundary, and integrable discounted returns, linearity of expectation gives 
+
+Qπ∑︁   
+
+> uλuru
+
+(s, A) =∑︁ u λu Qπ 
+
+> ru
+
+(s, A); the same bootstrap chunk is therefore used for all component targets. We adopt the additive convention with positive weights in the selector and place the sign of the safety contribution in the reward itself: in the safety reward of Eq. (B.8) the close-approach and collision coe ffi cients are negative, so unsafe chunks 8receive a lower safety score. The selection bias is computed from the motion coordinates exactly as follows. Let 
+
+dmot = 6, let vk ∈ { 0, 1} be the generation prefix, and define ¯ei,v =
+
+> h−1
+
+∑︂ 
+
+> k=0
+
+vk⃦⃦⃦⃦ A(i)
+
+> k,1: dmot
+
+⃦⃦⃦⃦ 2
+
+max 
+
+⎛⎜⎜⎜⎜⎜⎜⎝
+
+> h−1
+
+∑︂ 
+
+> k=0
+
+vk, 1
+
+⎞⎟⎟⎟⎟⎟⎟⎠
+
+. (37) Thus each valid step contributes the Euclidean norm of the six joint-motion commands, the temporal mean is formed per arm, and the gripper coordinate is excluded. The selection bias is 
+
+bv(A) = − βsel-bal Var i(︁ ¯ei,v)︁ + βsel-act min  
+
+> i
+
+¯ei,v. (38) The same expression, with each run’s coe ffi cients, scores execution and target-network candidates. For current gener-ation prefix vt, the executed chunk is the smallest-index maximizer 
+
+A⋆ 
+
+> t
+
+= A(m∗) 
+
+> t
+
+,
+
+m∗ = min arg max 
+
+> m∈{ 1,..., M}
+
+[︂ Qtot (st, A(m) 
+
+> t
+
+) + bvt (A(m) 
+
+> t
+
+)]︂ , (39) and the best-of-M selector in Fig. 2 is a rule rather than an additional learned module. A flat critic encodes the state with a pooled encoder ψu and concatenates the ordered chunk, 
+
+Q(e)
+
+> u,flat
+
+(st, At) = g(e)
+
+> u
+
+(︁[︁ ψu(st), vec( At)]︁)︁ , (40) where g(e) 
+
+> u
+
+is a scalar output network; its ranking can therefore depend on arm order. With the invariant critic of Eq. (34), Eqs. (51) and (38) give the invariant selection score 
+
+S (s, A; v) = Qtot (s, A) + bv(A),
+
+S (Pσ s, Pσ A; v) = S (s, A; v). (41) State-derived arm and team contexts incorporate teammate geometry even when proposal noise is conditionally inde-pendent across rows. The best-of-M selector ranks complete joint draws, and maximum-score selection can induce dependence among the selected arm commands. For the uncoupled proposal and independent candidate noises, fixed re-pairing of independently generated rows preserves the candidate law. The mechanism is state-conditioned proposal support followed by joint ranking; its completion probability remains bounded by the availability of suitable joint draws. 
+
+4.5. Chunk-aligned value backup 
+
+The observed replay prefix in Eq. (3) aligns every reward component with executed transitions. Cumulative rewards and targets are 
+
+Rut =
+
+> h−1
+
+∑︂ 
+
+> k=0
+
+wt,kγkrut+k, (42) 
+
+yut = Rut + γLt c+ 
+
+> t
+
+stopgrad [︂˜︁ Q−
+
+> u
+
+(︂ st+Lt , A⋆, −
+
+> t+Lt
+
+)︂]︂ , (43) where stopgrad blocks gradient flow through the bootstrap value and ˜︁ Q− 
+
+> u
+
+applies the fixed ensemble reducer Ae to target critics updated by Polyak averaging. Target candidates use the next generation prefix 
+
+v+ 
+
+> t,k
+
+= c+ 
+
+> t
+
+I[k < min( h, Tmax − (t + Lt))] . (44) 9The mask uses known time-to-cap and the stored continuation without consulting an outcome after the bootstrap state. The replay prefix aligns rewards, the bootstrap state, and flow-loss weights with the stored episode end. Target networks generate candidates 
+
+{ ˜A(m) 
+
+> t+Lt
+
+}Mm=1 ∼ πθ− (· | st+Lt , v+ 
+
+> t
+
+), (45) and apply the same selection rule: A⋆, − 
+
+> t+Lt
+
+= Π − 
+
+> M
+
+(st+Lt , ϵ 1: M ; v+ 
+
+> t
+
+), with actor and critic target parameters ( θ−, ϕ −) and the same selection bias. Every component target therefore uses the same bootstrap chunk and episode boundary. 
+
+LQ =∑︂ 
+
+> u∈{ task ,coord ,safe }
+
+1
+
+E
+
+> E
+
+∑︂ 
+
+> e=1
+
+E[︂ δH(︂ Q(e) 
+
+> u
+
+(st, At), yut)︂]︂ , (46) where δH is the Huber loss. This backup propagates task, coordination, and safety information across an entire chunk rather than a single primitive action. 
+
+4.6. Training from demonstrations and online experience 
+
+The implementation extends released Q-chunking (Li et al., 2025). A fixed successful-demonstration set Doff 
+
+initializes replay Bon , which then receives online transitions. A placement-count curriculum advances by 
+
+nreq ← min (︂ N, nreq + 1)︂ 
+
+once 1
+
+|W|∑︂ e∈W
+
+I[success e] ≥ θc, (47) where W is the current stage’s recent-outcome window. The requirement starts at nreq = 1; a minimum stage duration and threshold θc govern advancement. At each chunk boundary the system either executes a demonstrator chunk with probability pexp (u), where u counts online interaction steps, or samples a policy chunk via (29) and adds Gaussian exploration noise with standard deviation σexp (u). Training batches are drawn by sampling each chunk independently from a time-varying two-source mixture: 
+
+ξ ∼ M (u) : 
+
+⎧⎪⎪⎨⎪⎪⎩
+
+ξ ∼ D off with probability βdemo (u),ξ ∼ B on with probability 1 − βdemo (u), (48) Actor and critic parameters are separate: the actor follows ∇θLflow , while critic ranking changes executed actions and replay. Algorithm 1 gives the loop; Table 3 and Appendix B.4 give the replay capacity, schedules, and training settings. 
+
+5. Theoretical properties 
+
+The statements below concern the inference-time proposal and selection maps at fixed trained parameters, for finite N ≥ 2 and h, K, M ≥ 1, with every network map finite, deterministic, and measurable, and with identities read in exact real arithmetic. Each statement names the architectural conditions it uses. 
+
+5.1. Proposal properties 
+
+Proposition 1 (noise-conditioned proposal equivariance). Let the arm and directed-pair encoders share weights across their records, with their embeddings pooled symmetrically, so that, under the relabeling of Eq. (12) , the arm-local and team contexts u i(s) and g (s) of Eqs. (19) and (20) satisfy u i(Pσ s) = uσ−1(i)(s) and g (Pσ s) = g(s). Let one shared field f arm  
+
+> θ
+
+(ui(s), g(s), X(i) 
+
+> τ
+
+, τ ), as in Eq. (21) , evolve each row i from that row alone, and let masking by the generation prefix v, fixed before the noise is drawn, and clipping to [−1, 1] act on each row separately. Then the deterministic K-step sampler G θ of Eq. (29) satisfies Gθ(Pσ s, Pσϵ; v) = PσGθ(s, ϵ ; v). (49) 
+
+Here P σ consistently relabels the state and the noise rows. 
+
+10 Algorithm 1 Joint-chunk learning and selection: Demonstration pretraining initializes actor and component critics; online interaction alternates joint-chunk execution, mixed replay updates, and competence-based curriculum advance-ment using shared episode boundaries. 
+
+Input: demonstrations Doff , replay Bon ← D off , h, K, M, o ffl ine updates S off , stage window W, threshold θc, mini-mum Wmin  
+
+> 1:
+
+Initialize actor, component critics, and their target copies  
+
+> 2:
+
+for S off offl ine updates do  
+
+> 3:
+
+Sample within-episode replay prefixes from demonstrations  
+
+> 4:
+
+Update critics by (46) and actor by (27); Polyak-average targets  
+
+> 5:
+
+for each online episode do  
+
+> 6:
+
+Reset at requirement nreq with stage perturbations  
+
+> 7:
+
+while the episode continues do  
+
+> 8:
+
+At an empty queue, fix generation prefix vt; choose a demonstrator chunk with probability pexp (u), other-wise sample via (29), select via (39), add exploration, and clip  
+
+> 9:
+
+Execute the next valid command; increment interaction count u; store state, action, component rewards, and boundary status  
+
+> 10:
+
+Sample a mixed chunk batch by (48); update actor, critics, and targets  
+
+> 11:
+
+Append outcome to W; when the minimum and threshold hold, advance by (47) and clear W
+
+Proof sketch: Shared contexts, masked Euler steps, and projection preserve the relabeling at every integration step; the full induction is given in Appendix A.1. 
+
+Proposition 2 (conditional product law of the factorized proposal). For the displayed architecture with N ≥ 2, let d = 7h and fix an observed state s, a generation prefix v ∈ { 0, 1}h, and trained parameters θ. Let μθ(· | s, v) denote the fresh-noise sampling kernel of one candidate before best-of-M selection. Assume: 
+
+(P2.1) N, h, K are positive finite integers, and θ, s, v are fixed before drawing the proposal noise. 
+
+(P2.2) The contexts u i(s) and g (s) are deterministic measurable functions of s. The finite, Borel measurable map f arm 
+
+> θ
+
+receives only these contexts, its own evolving action row, and the prescribed flow time. 
+
+(P2.3) With Dv = diag( v ⊗ 17),
+
+sampling uses Xi,0 = Dvϵ(i),
+
+Xi,ℓ +1 = Dv[︂ Xi,ℓ + 1
+
+Kf arm 
+
+> θ
+
+(︄ ui(s), g(s), Xi,ℓ , ℓ
+
+K)︄]︂ ,
+
+for 0 ≤ ℓ < K, followed by A(i) = Dv clip( Xi,K , −1, 1) .
+
+This recursion contains all inference-time randomness. 
+
+(P2.4) The noise rows ϵ(1) , . . . , ϵ (N) are independent under these fixed sampling inputs, with respective Borel probability laws ν1, . . . , ν N on Rd. The implemented Gaussian sampler takes νi = N(0 , Id).Then there are row laws μθ, i(· | s, v) satisfying 
+
+μθ(d A | s, v) =
+
+> N
+
+⨂︂ 
+
+> i=1
+
+μθ, i(d A(i) | s, v). (50) 
+
+These laws may di ff er across arms. Independent, identically distributed copies of the complete noise array produce independent, identically distributed joint candidates. 
+
+11 The statement concerns fresh proposals conditional on a generation prefix, which is determined from information available at the decision, such as the time remaining to the episode cap. A replay prefix records a subsequently observed episode end and can depend on the actions, so Proposition 2 applies to the prospective sampling inputs of condition (P2.1). The proof, by measurable rowwise pushforwards, is given in Appendix A.2. 
+
+5.2. Invariant scoring and selected-proposal equivariance 
+
+Proposition 3 (invariance of the action-conditioned joint critic). Let the critic of Eq. (34) use arm and directed-pair encoders shared across records, matched state–action rows, symmetric pooling, and a fixed output map. Then, for N ≥ 2, every component u, ensemble member e, and arm permutation σ acting as in Eq. (12) , the critic satisfies Q(e) 
+
+> u
+
+(Pσ s, Pσ A) = Q(e) 
+
+> u
+
+(s, A). (51) 
+
+Mean and minimum ensemble reductions both preserve Eq. (51) .
+
+Proof sketch: Consistent relabeling preserves the multisets of arm and directed-pair embeddings, and symmetric pooling preserves their summaries; the proof is given in Appendix A.3. 
+
+Lemma 1 (invariance of the selection score). Under the conditions of Proposition 3, with a fixed measurable en-semble reducer and fixed component weights, and with the selection bias of Eq. (38) computed from the generation prefix and symmetric arm statistics, the selection score satisfies Eq. (41) . Thus candidate ranking depends on the joint command and the physical arm records under consistent relabeling. 
+
+Proof sketch: The weighted critic sum is invariant by Proposition 3, and relabeling permutes the per-arm e ff orts of Eq. (37), whose variance and minimum are symmetric; the proof is given in Appendix A.4. 
+
+Theorem 1 (equivariance of the selected-proposal map). Under the conditions of Proposition 1 and Lemma 1, let selection return one intact candidate, with ties broken by the smallest candidate-slot index as in Eq. (39) . Keep candidate slots fixed and apply P σ to every arm row of every candidate-noise array, so P σϵ1: M = (Pσϵ1, . . . , PσϵM ).Generate A m = Gθ(s, ϵ m; v) and define m∗(s, ϵ 1: M ; v) = min arg max 
+
+> 1≤m≤M
+
+S (s, Am; v),
+
+ΠM (s, ϵ 1: M ; v) = Am∗ . (52) 
+
+The selected-proposal map satisfies 
+
+ΠM (Pσ s, Pσϵ1: M ; v) = PσΠM (s, ϵ 1: M ; v). (53) 
+
+Proof sketch: Candidate equivariance relabels every slot, the ordered score vector is unchanged, and the smallest-index tie rule keeps the selected slot; the proof is given in Appendix A.5. 
+
+Corollary 1 (distributional equivariance). Under the conditions of Theorem 1, let the joint law of all candidate-noise arrays be invariant under simultaneous arm-row permutations, with the same noise law used at relabeled states. Then, at each fixed admissible state and generation prefix, the law of ΠM (Pσ s, ϵ 1: M ; v) equals the law of PσΠM (s, ϵ 1: M ; v). The sampler’s noise rows, independent standard Gaussian vectors for every arm and candidate slot, satisfy this premise. 
+
+Proof sketch: The pathwise identity of Theorem 1 transfers to laws because the relabeled noise array has the law of the original; the proof is given in Appendix A.6. The arm record contains no fixed arm-index feature. Mounting geometry a ff ects its observed world-frame rela-tionships implicitly, and the theorem concerns consistent re-indexing of those records at fixed physical geometry. Its algebraic statement requires the declared transformation of records rather than an explicit base field; remounting a robot is a change of physical state distribution. At fixed horizon and feature widths, the symmetry argument also holds for any common per-arm action width. 12 5.3. Selection law with atoms and ties 
+
+Maximum-score selection follows standard order-statistic analysis (David and Nagaraja, 2003). Clipping and masking can yield atoms in the proposal measure and ties in the score distribution; under the smallest-index rule, the measurable-set form below covers these cases and describes complete selected chunks. 
+
+Remark 1 (standard best-of-M selection with arbitrary score distributions). Fix (s, v) and all actor and critic pa-rameters. Let A 1, . . . , AM be independent draws from the same proposal measure μs,v, and let S (s, ·; v) be a finite measurable score. Define Zm = S (s, Am; v),
+
+Fs,v(q) = Pr( Zm ≤ q),
+
+Z⋆ = max  
+
+> 1≤m≤M
+
+Zm.
+
+For every q ∈ R,
+
+Pr( Z⋆ ≤ q) = Pr( Z1 ≤ q, . . . , ZM ≤ q)
+
+= Fs,v(q)M . (54) 
+
+This identity follows directly from independence and holds for arbitrary score distributions, including atoms and ties. Writing F s,v(q−) = Pr( Zm < q) also gives 
+
+Pr( Z⋆ = q) = Fs,v(q)M − Fs,v(q−)M .
+
+Let J = min arg max 
+
+> 1≤m≤M
+
+Zm, A⋆ = AJ ,
+
+and let μM,s,v denote the law of A ⋆. For every measurable chunk set C, 
+
+μM,s,v(C) ≤ 1 −[︁ 1 − μs,v(C)]︁ M ≤ Mμs,v(C). (55) 
+
+Indeed, A ⋆ ∈ C implies that at least one proposal belongs to C. Independence gives the first upper bound, and the union bound gives the second. The smallest-index tie rule also gives an exact density relative to the proposal measure, including when scores have atoms. Writing q = S (s, A; v),
+
+dμM,s,v
+
+dμs,v
+
+(A) =
+
+> M
+
+∑︂ 
+
+> j=1
+
+Fs,v(q−) j−1 Fs,v(q)M− j
+
+≤ M,
+
+(56) 
+
+for μs,v-almost every A, where 00 = 1. To verify this expression, integrate over A j = A. Slot j wins precisely when all earlier scores are strictly less than q and all later scores are at most q. Independence supplies the displayed factors, and summing over winning slots gives the density. 
+
+The atomless special case and the corresponding absolute-continuity conditions appear in Appendix A.7. 
+
+5.4. Scope of the guarantees 
+
+The proposal properties hold at every parameter value of the uncoupled shared actor. Selected-proposal equiv-ariance additionally requires invariant scoring and the fixed tie rule. These are inference-time structural properties; completion and collision rates remain empirical outcomes. Table 1 lists the properties that hold for each evaluated con-figuration (masking variants in Appendix B.2), and Section 7.4 measures selected-candidate agreement of the trained controllers under arm relabeling. 13 Table 1: Theoretical properties of the evaluated configurations: A check mark indicates that the property holds at every parameter value of the configuration, and a cross indicates that the configuration lacks a condition of the statement. Parentheses name the experiments that use each configuration.                                     
+
+> Configuration Prop. 1 Prop. 2 Rem. 1 Prop. 3 Lem. 1 Thm. 1 Su ffi xisolation Factorized actor, flat critic, partial masking (main comparisons, component study, robustness)
+> ✓✓✓××××
+> Factorized actor, invariant critic, full masking (critic comparison)
+> ✓✓✓✓✓✓✓
+> Factorized actor, flat critic, full masking (critic comparison)
+> ✓✓✓×××✓
+> Pooled and ordered joint actors, flat critic, partial masking (actor comparisons)
+> ××✓××××
+> Ordered joint actor, invariant critic, full masking (structural control of the critic comparison)
+> ××✓✓✓×✓
+
+6. Experimental setup 
+
+The experiments test the hypothesis that keeping each arm’s record aligned with its own command row raises full-team success over joint-output actors that receive the same centralized state. Simulated four-arm reaching on cube and mixed-object tasks compares CC-MAC with learned joint actors and geometric planners. A simulated pick-and-place variant then examines component ablations, team size, robustness, separation filtering, and computational cost, and a two-arm controller trained in a digital twin runs on a physical dual-Meca500 cell with a shared fixture and tote. 
+
+6.1. Tasks and simulated cell 
+
+The simulated reaching experiments use four Universal Robots UR5 arms in a shared-workspace cell with cube and mixed-object target layouts (Fig. 1). Each arm has an assigned target pose derived from its object’s geometry, and reaching succeeds at the first target entry of every arm before an arm–arm collision (Table 2); contact and target entry are sampled at decision boundaries. Object assignments, mounting geometry, and object poses remain fixed within each task, while Gaussian initial-joint perturbations have standard deviations of 0 .04 rad for cubes and 0 .08 rad for mixed objects. The cube and mixed-object caps are 480 and 280 decisions. The pick-and-place variant uses the same task interface with object transfer as its completion predicate (Table 2 and Fig. 3). Success requires the persistent placement flag of every assigned object under the attachment and place-ment model of Appendix B.6. This variant supplies the component, team-size, pose-sensitivity, and geometric-filter measurements, and Section 7.7 describes the physical dual-Meca500 cell and its trial protocol. Cable routing on a wire-harness board illustrates a further shared-workspace operation (Fig. 4). In a simulated dual-UR5e cell built on an open-source cable-routing model (Hendi, 2026), a force-guided reference controller has a support arm route the cable over forks 0 and 1 and pin it while a work arm seats it at fork 2. The two arms share the board, the cable, and the forks, so the task maps onto the per-arm records, team progress, and completion predicate of Section 3 and forms the next application of CC-MAC (Section 7.8). 
+
+6.2. Evaluation protocol and metrics 
+
+In reaching, every evaluated controller faces the same initial configurations: 50 mixed-object and 80 held-out cube configurations reserved for testing, and 80 cube-overlap configurations whose reset identifiers also occur in online training, reported separately. For each task and learned family, a validation panel selects one model, which then stays fixed (Appendix C). CC-MAC, the pooled and ordered joint actors, and Flow-BC are trained on the pick-and-place layouts, Flow-BC from demonstrations alone and the online families from demonstrations and online interaction with the rewards and placement curriculum of Section 4.6; the released policy of Ha et al. (2021) runs as published, and all controllers are evaluated with frozen parameters. We report full-team success, the arm–arm collision rate, the 14 Figure 3: Four-arm UR5 pick-and-place task: (a) The shared-workspace scene with the end-e ff ector paths of a successful demonstration; (b) the top view locates object starts, grasp points, and releases at the central bin. 
+
+Figure 4: Cable-routing reference task on a wire-harness board: A force-guided reference controller progresses from (a) the initial cable through (b) support-arm seating at fork 0 and (c) work-arm seating at fork 2 with a support pin to (d) cable retention after both arms withdraw. 
+
+execution time of successful trials, and the computation that planners spend before motion (definitions in Appendix C). Rates carry 95% Wilson intervals, and Appendix D.1 adds training-seed intervals for the pick-and-place policies. The per-arm waypoint controller that supplies the demonstrations serves as a task-informed reference. 15 Table 2: One task interface supports reaching and object transfer: Rows connect the task observations, command representation, and measured completion events of the two simulated evaluations.          
+
+> Interface element Reaching benchmark Pick-and-place variant Per-arm objective Assigned end-e ff ector target envelope Assigned object grasp and bin destination Task observations Joint and end-e ff ector state, assigned-object ge-ometry, and task status The same structured state, including attach-ment, lift, and placement status Interaction observations Directed end-e ff ector displacements and team context Directed end-e ff ector displacements and team context Action representation Joint-increment and gripper command rows in a complete team chunk Joint-increment and gripper command rows in a complete team chunk Completion event First target entry for every arm before an arm– arm collision Persistent placement flag for every assigned ob-ject Reported duration Decisions to first team reach converted to sec-onds Native transfer decisions and recorded con-troller latency
+
+6.3. Baselines 
+
+All controllers act on the same initial configurations, targets, decision caps, motor settings, and success predicate, and every command passes through the same control period and target-entry evaluation. The learned actors use the training settings of Table 3, including its actor-specific values. 
+
+• Pooled joint actor (Li et al., 2025): a Q-chunking control that pools the centralized observation into one embedding and predicts the complete team chunk through its whole-chunk flow field. 
+
+• Ordered joint actor (Li et al., 2025): the joint-output control additionally receives the complete ordered obser-vation, retaining all arm slots. 
+
+• Decentralized planner of Ha et al. (2021) : the released fixed policy, pretrained for 668 .2 million timesteps on procedurally generated multi-arm tasks, maps neighboring robot states, poses, targets, and temporal observa-tions to waypoint commands through a common adapter that keeps its commanded velocity within the shared joint-increment bound. 
+
+• Uncoordinated RRT-Connect (Ku ff ner and LaValle, 2000): independent arm searches use stored task way-points and static geometry; the paths execute simultaneously. 
+
+• Priority planning (Erdmann and Lozano-Pérez, 1987): our sequential search control receives stored waypoints, static geometry, and committed higher-priority trajectories. 
+
+• Composite-space planning (Ku ff ner and LaValle, 2000): RRT-Connect receives stored waypoints and full-team geometry and searches the joint configuration space. 
+
+• Straight-line executor (Ku ff ner and LaValle, 2000): our local-connection control interpolates stored joint-space waypoints through the shared executor. 
+
+• Flow-BC (o ffl ine ablation) (Lipman et al., 2023): CC-MAC’s demonstration-fitted factorized actor receives the centralized state; reaching executes one proposal directly, and pick-and-place tests its candidate-selection variants (Section 7.4). The planners’ native plans cover the task-waypoint sequence, including segments after the reaching target, and execu-tion terminates at first team reach, so recorded path computation measures the complete native query supplied to each planner. 16 Table 3: Training settings: Values apply to the mixed-object scaling study and the cube task unless a scope is given; each schedule changes linearly from its start value to its end value over online training. 
+
+Setting Value Candidates per decision M 8 (12 in the critic comparison) Flow-integration steps K 4Chunk horizon h 4 factorized actor; 5 pooled joint actor Critic ensemble members E 2Batch size, learning rate 128, 3 × 10 −4 (scaling study) Discount factor, Polyak coe ffi cient 0.99, 0 .005 (scaling study) Replay capacity 120 ,000 transitions Demonstrations 48–64 nominal episodes per seed (scaling); 96 pose-perturbed episodes (cube) Online training 1,000–2 ,000 episodes of 240–280 steps (scaling); 600 episodes of 480 steps (cube) Demonstration mixture βdemo 0.9 → 0.4 factorized and 0 .7 → 0.2 pooled joint (four-arm scaling); 0.98 → 0.85 (cube) Expert-chunk probability pexp 0.7 → 0.2 factorized and 0 .5 → 0.05 pooled joint (four-arm scaling); 0.9 → 0.6 (cube) Curriculum Threshold θc = 0.8, 100-episode window, at least 100 episodes per stage Critic comparison 15 ,000 o ffl ine updates on 189 demonstration scenes (Appendix D.2)       
+
+> Table 4: CC-MAC improves simulated reaching success and execution time over the learned joint actors: Success rates and median successful execution times of the validation-selected models; ↑higher and ↓lower is better. Bold marks the best learned controller per column; dashes mark an unevaluated task or a median undefined at zero success. Appendix C gives Wilson intervals, collisions, and paired counts.
+
+Mixed objects Cube Controller Success Exec. Success Exec. (%) ↑ (s) ↓ (%) ↑ (s) ↓
+
+Learned controllers 
+
+CC-MAC 92.0 3.07 73.8 3.90 
+
+Pooled joint 72.0 3.25 35.0 4.18 Ordered joint — — 40.0 4.92 Ha et al. 0.0 — 0.0 —
+
+Geometric planners 
+
+Uncoordinated 94.0 3.10 95.0 3.35 Priority 90.0 3.10 88.8 2.67 Composite 60.0 4.00 48.8 3.03 Straight-line 88.0 3.10 52.5 7.93 
+
+7. Results and discussion 
+
+The results first compare CC-MAC with the learned and planning baselines on four-arm reaching (Sections 7.1 and 7.2). The pick-and-place variant then tests complete transfers, component ablations, robustness, and computa-tional cost (Sections 7.3–7.6), followed by the physical transfer (Section 7.7) and a discussion of the findings (Sec-tion 7.8). 
+
+7.1. CC-MAC improves reaching over learned joint actors 
+
+CC-MAC raises full-team success over both learned joint actors in simulated four-arm reaching (Table 4, Figs. 5– 6). On held-out cubes, its 73.8% success exceeds 35.0% for the pooled actor and 40.0% for the ordered actor by 38.8 and 33.8 percentage points. On mixed objects, CC-MAC achieves 92.0%, against 72.0% for the pooled actor, 60.0% 17 2 3 4 6 10 
+
+> Median execution time (s; log scale)
+> 025 50 75 100
+> Success rate (%)
+> Ha et al.: 0.0%
+
+(a) Mixed objects        
+
+> Composite 60.0%
+> CC-MAC 92.0%
+> Pooled joint 72.0% Priority 90.0% Straight-line 88.0% Uncoordinated 94.0%
+> 020 40 60
+> Median path-planning time (s)
+> Priority Composite Uncoordinated Straight-line 58.24 s 5.80 s 2.12 s 0.01 s
+> CC-MAC: 0 s path planning
+> 234610
+> Median execution time (s; log scale)
+> 025 50 75 100 Ha et al.: 0.0%
+
+(b) Cube        
+
+> Composite 48.8%
+> CC-MAC 73.8%
+> Ordered joint 40.0% Pooled joint 35.0% Priority 88.8% Straight-line 52.5% Uncoordinated 95.0%
+> 020 40 60
+> Median path-planning time (s)
+> Priority Composite Uncoordinated Straight-line 40.70 s 23.84 s 4.50 s 0.01 s
+> CC-MAC: 0 s path planning
+> Learned Planner Figure 5: CC-MAC leads the learned joint controllers in success and execution time: (a), (b) Simulated full-team success against median successful execution time (logarithmic axis), with success intervals; circles mark learned controllers and squares planners. Bottom: each planner’s median path-planning time for its full task-waypoint sequence.
+
+for composite planning, and 0.0% for the released decentralized planner. Priority and uncoordinated planning reach 90.0% and 94.0%, respectively. The separate cube overlap panel gives 73.8% success for CC-MAC, against 31.3% and 35.0% for the pooled and ordered actors. Although uncoordinated and priority planning and o ffl ine Flow-BC reach higher cube success (Table C.2), CC-MAC leads the learned joint actors on both cube panels and mixed objects. 
+
+Successful motion and path computation: CC-MAC’s median successful execution is 3.90 s on held-out cubes, 3.87 s on cube overlap, and 3.07 s on mixed objects. The pooled and ordered actors take 4.18 s and 4.92 s on held-out cubes; the pooled actor and composite planner take 3.25 s and 4.00 s on mixed objects. The common control period makes these di ff erences a comparison of the commands needed for team reaching. Priority planning spends a median 40.70 s, 41.14 s, and 58.24 s computing its full task-waypoint sequence on held-out cubes, cube overlap, and mixed objects. Composite planning spends 23.84 s, 25.01 s, and 5.80 s. Adding computation and execution within successful trials gives median totals of 43.99 s and 61.33 s for priority planning on held-out cubes and mixed objects, and 27.08 s and 9.86 s for composite planning. CC-MAC chooses each chunk with one learned query. Notably, every successful CC-MAC motion on mixed objects finishes within 3.47 s, the shortest worst case among these controllers, against 8.23 s for uncoordinated planning and 5.93 s for priority planning at similar success rates (Fig. 7). The distributions separate executed motion from the planners’ preceding path search. 
+
+7.2. Paired configurations show the source of the success gains 
+
+Pairing controller outcomes on identical initial configurations shows that CC-MAC solves a larger share than each learned joint actor (Fig. 8). It also adds successful configurations beyond composite planning and straight-line execution on cubes, and beyond composite planning on mixed objects; the mixed-object priority and uncoordinated 18 20 40 60 80 100 
+
+Success rate (%) 
+
+Mixed objects · pooled joint Cube · pooled joint Cube · ordered joint Cube overlap · pooled joint Cube overlap · ordered joint 72.0% 92.0% 
+
++20.0 pp 
+
+35.0% 73.8% 
+
++38.8 pp 
+
+40.0% 73.8% 
+
++33.8 pp 
+
+31.3% 73.8% 
+
++42.5 pp 
+
+35.0% 73.8% 
+
++38.8 pp 
+
+CC-MAC Pooled joint Ordered joint Figure 6: CC-MAC raises success over each learned joint actor on every task panel: Each row pairs CC-MAC (circle) with one joint actor (diamond) on one simulated reaching panel; whiskers show success intervals, and right-hand labels give the gain in percentage points. 0 4 8 12 16 
+
+Execution time (s) 
+
+> CC-MAC Pooled joint Ordered joint Uncoordinated Priority Composite Straight-line
+> —
+
+(a) Mixed objects         
+
+> 0.01 0.1 110 100 Path planning (s; log scale) Uncoordinated Priority Composite Straight-line
+> CC-MAC: 0 s path planning
+> 04812 16
+
+Execution time (s) 
+
+(b) Cube         
+
+> 0.01 0.1 110 100 Path planning (s; log scale)
+> CC-MAC: 0 s path planning
+> 04812 16
+
+Execution time (s) 
+
+(c) Cube overlap       
+
+> 0.01 0.1 110 100 Path planning (s; log scale)
+> CC-MAC: 0 s path planning
+> Successful trials Interquartile range Median
+
+Figure 7: CC-MAC’s slowest successful motion is the shortest on every task panel: Task panels separate simulated execution distributions from planner path computation, with a logarithmic scale for computation. Points represent successful trials, bars the interquartile range, and highlighted markers the median; the shared control period converts decisions into seconds. 
+
+comparisons give smaller paired di ff erences. Table C.4 reports both controllers’ exclusive successes and all paired counts. 
+
+Reaching and contact outcomes: CC-MAC’s arm–arm collision rates are 0.0% on mixed objects, 1.3% on cube overlap, and 3.8% on held-out cubes (Fig. 9); uncoordinated, priority, and composite planning each record 0% on all three panels. CC-MAC’s rates are below the pooled actor’s 6.0% and 6.3% on the first two panels and the ordered 19 25 0 25 50 75 100 
+
+Share of identical configurations (%) 
+
+Pooled joint Ha et al. Composite Straight-line Priority Uncoordinated 
+
+22.0% 2.0% 92.0% 36.0% 4.0% 8.0% 4.0% 8.0% 6.0% 4.0% 6.0% 
+
+(a) Mixed objects 
+
+25 0 25 50 75 100 
+
+Share of identical configurations (%) 
+
+Pooled joint Ordered joint Ha et al. Composite Straight-line Priority Uncoordinated 
+
+50.0% 11.3% 46.3% 12.5% 73.8% 38.8% 13.8% 32.5% 11.3% 7.5% 22.5% 3.8% 25.0% 
+
+(b) Cube 
+
+CC-MAC alone succeeds Comparator alone succeeds Figure 8: CC-MAC adds successful configurations beyond learned joint actors: Diverging bars show the shares of identical simulated initial states reached by CC-MAC alone (right) and by each comparator alone (left); Table C.4 gives all paired outcome counts. 0 25 50 75 100 
+
+Rate (%) 
+
+CC-MAC Pooled joint Ordered joint Ha et al. Uncoordinated Priority Composite Straight-line 
+
+> 92.0%
+> 0.0%
+> 72.0%
+> 6.0%
+
+—
+
+> 0.0%
+> 2.0%
+> 94.0%
+> 0.0%
+> 90.0%
+> 0.0%
+> 60.0%
+> 0.0%
+> 88.0%
+> 0.0%
+
+(a) Mixed objects 
+
+0 25 50 75 100 
+
+Rate (%) 
+
+> 73.8%
+> 3.8%
+> 35.0%
+> 2.5%
+> 40.0%
+> 7.5%
+> 0.0%
+> 62.5%
+> 95.0%
+> 0.0%
+> 88.8%
+> 0.0%
+> 48.8%
+> 0.0%
+> 52.5%
+> 0.0%
+
+(b) Cube 
+
+0 25 50 75 100 
+
+Rate (%) 
+
+> 73.8%
+> 1.3%
+> 31.3%
+> 6.3%
+> 35.0%
+> 1.3%
+> 0.0%
+> 62.5%
+> 88.8%
+> 0.0%
+> 92.5%
+> 0.0%
+> 36.3%
+> 0.0%
+> 46.3%
+> 0.0%
+
+(c) Cube overlap 
+
+CC-MAC success Comparator success Arm–arm collision 
+
+Figure 9: CC-MAC keeps arm–arm collisions at or below 3.8% while reaching: Bars show simulated full-team success and arm–arm collision rates per controller, with success and collision intervals over the same initial configurations; contact is sampled at decision boundaries. 
+
+actor’s 7.5% on held-out cubes. The highest learned success on mixed objects accompanies collision-free reaching under the sampled contact predicate. 
+
+First-reach progress: Figure 10 shows each arm’s first target entry in representative successful trials. The final entry determines team completion, linking individual progress to the short executed motions. 20 0 1 2 3 4
+
+> Time to first reach (s)
+> Arm 1 Arm 2 Arm 3 Arm 4 2.40 s 3.07 s 2.97 s 2.73 s
+> Team reach 3.07 s
+
+(a) Mixed objects     
+
+> 01234
+> Time to first reach (s)
+> 2.23 s 2.97 s 2.73 s 3.90 s
+> Team reach 3.90 s
+
+(b) Cube     
+
+> 01234
+> Time to first reach (s)
+> 2.60 s 3.10 s 2.90 s 3.87 s
+> Team reach 3.87 s
+
+(c) Cube overlap Figure 10: CC-MAC completes reaching through per-arm target entries: Lines end at each arm’s recorded first reach in representative success-ful simulated trials. The shared time axis links individual arrivals to team completion, using examples selected by proximity to each task’s median successful duration. 0% 25% 50% 75% 100% 
+
+Full-team success 
+
+Actor-path comparison Settings-matched control 81.3% 10.4% 91.9% 10.0% CC-MAC (factorized actor) Pooled joint actor 
+
+Figure 11: Factorized proposals increase complete cube transfers: Filled points show full-team success for the actor-path comparison and its settings-matched control in the simulated pick-and-place variant. Horizontal intervals show success intervals, and connecting lines identify the corresponding actor pairs. 
+
+7.3. Pick-and-place variant: factorized proposals raise complete transfers 
+
+The simulated pick-and-place variant tests complete approach, grasp, transport, and release sequences, with suc-cess requiring every object’s persistent placement flag. Appendix D gives the training-seed uncertainty, the critic-comparison protocol, the candidate-count sweep, and the perturbation and filter settings. 
+
+Cube transfers: The factorized actor completes 81 .3% of trials, against 10 .4% for the pooled actor (Fig. 11). Holding the horizon, critic weights, and training schedules common gives 91 .9% against 10 .0%. The two comparisons retain the same direction across the actor-specific and common training settings; policy variation appears in Table D.1, curriculum exposure in Appendix B.4, and network sizes in Table 7. 
+
+Mixed-object transfers: On thirty common four-arm nominal configurations, the factorized actor completes 60 .0% 21 2 3 4 
+
+> Number of arms
+> 0% 20% 40% 60% 80% 100%
+> Full-team success  71.3% 58.0% 37.3% 33.3% 7.3%
+
++38.0 pp +50.7 pp    
+
+> CC-MAC (factorized actor) Pooled joint actor Figure 12: Factorized proposals sustain higher completion as teams grow: Points show full-team success for three- and four-arm factorized actors and two- to four-arm pooled joint actors in simulated mixed-object pick-and-place. Vertical bars show success intervals; labels give the factorized gains in percentage points.
+
+of transfers within the nominal 280-decision allowance, against 3 .3% for composite planning and 0% for the released decentralized planner. Uncoordinated planning, straight-line execution, and priority planning complete 86 .7%, 80 .0%, and 73 .3% using stored inverse-kinematics waypoints for every stage. The composite planner returns a nominal plan in 100% of attempts, whereas the priority planner returns a complete plan in 6 .7% of attempts, so its completion comes mainly from its fallback trajectories. Extending the allowance by about 3 .6 times raises composite and released-planner completion to 66 .7% and 70 .0%, showing the e ff ect of trajectory duration on completion. 
+
+Team size: With three and four arms, factorized full-team success is 71 .3% and 58 .0%, against 33 .3% and 7 .3% for the pooled actors under their respective training settings: gains of 38 .0 and 50 .7 percentage points (Fig. 12). The pooled two-arm actor reaches 37 .3%, and the candidate budget is fixed at M = 8 for N = 3 and N = 4. Online object assignments randomize from the two-object stage, and every arm’s early-stage placements train the same shared row map. Full-team evaluation fixes nreq = N; Appendix B.4 gives curriculum exposure and full-team demonstration coverage. Actor size stays fixed at the evaluated feature width and horizon, while directed-pair computation and flat-critic inputs grow with team size (Section 7.6). 
+
+7.4. Ablations: the full recipe gives the highest completion 
+
+Learning, candidates, chunking, and critic channels: Each component control changes one part of the full cube-transfer recipe. The full configuration reaches 91 .9% success, against 73 .1% for one-step actions, 63 .1% for one candidate, 66 .3% for task-only scoring, 41 .3% for o ffl ine Flow-BC, and 10 .0% for the settings-matched pooled actor (Fig. 13): at least 18 .8 percentage points above every control. Increasing the evaluation candidate count of the single-candidate-trained policy raises success from 63 .1% to 70 .0%, isolating the inference response of that fitted proposal distribution. The full configuration records 0% arm–arm collisions, against 9 .4% for task-only scoring. Relative to o ffl ine Flow-BC, the full recipe combines demonstrations with online interaction, expert assistance, curriculum progression, and value-based selection. These changes a ff ect both executed proposals and subsequent replay; Table 5 names the operation changed in each control. 
+
+Critic architecture: The controlled comparison uses o ffl ine-trained policies and fixes the factorized actor, waypoint-augmented observations, full masking, demonstrations, and candidate budget. On the configurations used to select the critic architecture, invariant scoring reaches 48 .3% success against 41 .2% for flat scoring, with 27 .2% and 30 .2% collisions. This 7 .1-percentage-point gain selected invariant scoring. Structural controls reach 48 .3% with factorized chunks, 7 .7% with one-step actions, and 0 .3% with the ordered actor; the latter falls below the training-fit criterion for admission to the critic comparison (Appendix D.2). 
+
+Arm relabeling of trained controllers: Candidate proposals agree under consistent relabeling within the stated numerical tolerances throughout the evaluated policies. At least one relabeling changes the selected candidate at 22 0% 25% 50% 75% 100% CC-MAC (full configuration) One-step actions Single candidate Task-only scoring Offline Flow-BC Settings-matched joint actor 91.9% 73.1% 63.1% 66.3% 41.3% 10.0% 
+
+(a) Full-team success     
+
+> 0% 10% 20% 30% 40% 0.0% 4.4% 1.3% 9.4% 16.9% 31.9%
+
+(b) Arm–arm collision Figure 13: The full CC-MAC recipe gives the highest cube-transfer success (91.9%) and 0% collisions: (a) Full-team success and (b) arm–arm collision rate for each control in simulated cube pick-and-place; dots give rates, bars intervals, and blue marks the full configuration. Table 5: The full configuration gives the highest completion and the lowest collision rate among the component controls: Rows identify the operation changed in each simulated cube pick-and-place control and give its full-team success and arm–arm collision rates. Bold rates mark the highest completion and lowest collision rate in this comparison. 
+
+Configuration Operation Success ↑ Collision ↓
+
+CC-MAC (full configuration) Chunked factorized proposals, joint ranking, and online replay 91.9% 0.0% 
+
+One-step actions Replace the action chunk with one primitive action 73.1% 4.4% Single candidate Execute one proposal during acquisition and evaluation 63.1% 1.3% Task-only scoring Rank candidates with the task channel alone 66.3% 9.4% Offl ine Flow-BC Fit the factorized actor on the o ffl ine demonstration data 41.3% 16.9% Settings-matched joint actor Predict the joint chunk from pooled observations 10.0% 31.9% 
+
+99 .8% of measured states for flat-critic cube controllers and 99 .7% for fully masked flat-critic controllers. Invariant scoring retains the selected candidate at 100% of measured states, connecting the fitted controllers to the selected-proposal theorem. Figure 14 separates the consistency of proposal generation from that of joint selection. Each relabeling transforms the arm records, directed-pair records, command rows, and candidate-noise rows together. The physical geometry and the task stay fixed, so the transformation represents the same decision with di ff erent arm indices. Coupling the candidate noises makes agreement a comparison of corresponding proposals at the same state. The state-level agreement criterion requires consistency under every evaluated relabeling. For the flat critics, the same equivariant proposal set is scored through ordered action coordinates, allowing the chosen candidate to depend on the indexing. Full masking isolates invalid su ffi xes while retaining that ordered scoring map. For the invariant critic, matched state–action embeddings and symmetric pooling carry proposal consistency through ranking. This comparison connects the architectural premises of Theorem 1 to a directly measured property of the fitted controllers. 
+
+Candidate count: Coordination is already present with one candidate: on the candidate-sweep configurations, three-arm success rises from 67 .3% at M = 1 to 71 .3% at M = 8, and four-arm success from 48 .0% to 53 .3%. State-conditioned rows therefore carry most of the measured coordination, with joint selection adding 4 .0 and 5 .3 percentage points. The single-candidate-trained cube policy similarly rises from 63 .1% to 70 .0% when evaluation uses eight candidates; the full eight-candidate-trained recipe reaches 91 .9%. Table D.2 gives the complete, nonmonotonic sweep, 23 0% 25% 50% 75% 100% 
+
+Agreement under every consistent arm relabeling 
+
+> Factorized actor + flat critic Partial masking Factorized actor + flat critic Full masking Factorized actor + invariant critic Full masking
+
+0.2% 0.3% 100.0%  
+
+> Candidate proposals Selected candidate
+
+Figure 14: Invariant scoring preserves agreement through joint selection: Gray bars show proposal agreement and blue bars show selected-candidate agreement under consistent arm relabeling in the simulated pick-and-place controllers. A state contributes to agreement when every evaluated relabeling preserves the corresponding output. Mild 0.01 m 0.05 rad Training level 0.02 m 0.10 rad Hard 0.05 m 0.30 rad 0% 20% 40% 60% 80% 100% 
+
+> Full-team success  72.7% 64.7% 18.0%
+
+(a) Cube, four arms 
+
+> Mild 0.01 m 0.05 rad Training level 0.02 m 0.10 rad Hard 0.05 m 0.30 rad
+> 52.7% 43.3% 14.0%
+
+(b) Mixed objects, three arms 
+
+> Mild 0.01 m 0.05 rad Training level 0.02 m 0.10 rad Hard 0.05 m 0.30 rad
+> 43.3% 23.3% 13.3%
+
+(c) Mixed objects, four arms 
+
+Object-pose perturbation (position and yaw half-widths) 
+
+Figure 15: Complete transfers persist under wider object-pose o ff sets: Curves show full-team success across mild, training-level, and hard perturbations for simulated cube and mixed-object pick-and-place. Points give policy rates and bars show success intervals, with separate panels for each task and team size. 
+
+and Section 7.6 reports the latency of this selection. 
+
+7.5. Robustness and safety: completion persists under pose o ff sets and separation filtering 
+
+At the 0 .05 m position half-width, three- and four-arm mixed-object success is 14 .0% and 13 .3% (Fig. 15). This is five times the largest position o ff set reached during online training and 2 .5 times the final scheduled bound. Fixed task assignments and mounting geometry make this a test of object-pose sensitivity within the cell. Across mild, training-level, and hard perturbations, cube success is 72 .7%, 64 .7%, and 18 .0%; three-arm mixed-object success is 52 .7%, 43 .3%, and 14 .0%; and four-arm success is 43 .3%, 23 .3%, and 13 .3%. Appendix D.4 gives the perturbation settings. 24 0(pass-through) 0.22 0.33 
+
+> Separation threshold (m)
+> 0% 20% 40% 60% 80% 100%
+> Measured rate
+
+(a) Cube, four arms  
+
+> 0(pass-through) 0.22 0.33
+> Separation threshold (m)
+
+(b) Mixed objects, four arms     
+
+> Full-team success Arm–arm collision Figure 16: The 0.33 m separation threshold gives the highest observed completion on both tasks, with collisions at or below 2.0%: Points show full-team success and arm–arm collision rates for the pass-through control and two separation thresholds in simulated pick-and-place; bars show intervals for (a) cube and (b) mixed-object tasks. Table 6: CPU latency over ten episodes per policy with eight candidates, four integration steps, and four-decision chunks: Inference is measured per chunk-selection decision and simulation per environment step, with compilation warm-up excluded and concurrent training active. All entries are milliseconds.
+
+Arms Inference median Inference mean Simulation mean 3 17.60 17.64 28.82 4 21.16 21.33 32.41 
+
+End-e ff ector separation filter: For pass-through, 0 .22 m, and 0 .33 m thresholds, cube completion is 80 .4%, 80 .0%, and 81 .3%, with 1 .7%, 1 .7%, and 1 .3% collisions (Fig. 16). One four-arm mixed-object policy gives 50 .0%, 42 .0%, and 60 .0% completion, with 0%, 2 .0%, and 2 .0% collisions. The stricter threshold gives the highest observed comple-tion in both tasks. At 0 .33 m, the filter rejects the highest-scoring proposal on 25 .2% of cube selection decisions and uses maximum-separation fallback on 23 .5%; the mixed-object rates are 19 .3% and 18 .0%. Value ranking therefore operates within the admissible set, with a geometric fallback when every candidate crosses the threshold (settings in Appendix D.4). 
+
+Sampled swept-geometry filter: A separate filter checks complete arm and carried-object geometry at initial, end-point, and intermediate configurations. Its recorded latency is 357–570 ms per selection, against a 0 .133 s chunk. Appendix D.4 specifies its samples and fallback, which define this richer geometric test. 
+
+7.6. Computational cost 
+
+CC-MAC selects each four-decision chunk with one proposal-and-selection query. With eight candidates and four flow-integration steps on one CPU device of an Intel64 Family 6 Model 143 host, with compilation warm-up excluded and other training processes active, the median latency per decision is 17 .60 ms with three arms and 21 .16 ms with four arms (Table 6). A four-decision chunk spans 0 .133 s of execution, so a four-arm query takes 15 .9% of the command duration it selects. In reaching, priority planning first spends a median 40.70 s on held-out cubes and 58.24 s on mixed objects computing its full task-waypoint sequence (Fig. 5). Learned selection therefore takes a small fraction of the execution time it commands, whereas planner computation precedes motion. The factorized actor uses 557 ,468 learned parameters on the cube task, compared with 681 ,100 for the pooled joint actor, 666 ,736 for its matched-horizon control, and 722 ,032 for the ordered joint actor (Table 7). In the scaling study the factorized actor keeps 557 ,468 parameters at both three and four arms, while each flat reward critic grows from 919 ,810 to 934 ,146 parameters with the joint-chunk input, giving 3 ,316 ,898 and 3 ,359 ,906 learned controller parameters. A constant actor size thus accompanies quadratic directed-pair work and team-size-dependent critic inputs. 25 Table 7: Learned parameters of the four-arm cube controllers: Counts include a separate encoder and two ensemble members for each reward critic; the three reward critics have equal sizes within a row, and counts exclude target copies.                                         
+
+> Actor hActor parameters Each critic Factorized actor 4557,468 934,146 Pooled joint actor 5681,100 948,482 Settings-matched joint actor 4666,736 934,146 Ordered joint actor 4722,032 934,146
+> Table 8: Physical transfer settings: Control, transfer, and safety settings of the dual-Meca500 campaign, fixed before training.
+> Setting Value Arms N=2 Meca500 R3 Control rate and chunk 30 Hz, h=4 steps (0 .133 s) Proposals per decision M=8Decision cap 280 Success envelope 10 mm and 0 .10 rad per tool point Joint-angle noise ±0.5◦
+> Command delay 0–1 control step Speed scaling 0.8–1 .2Base-transform error ±2 mm, ±0.5◦
+> Inter-arm clearance 30 mm (sphere model) Joint-speed cap 2.0 rad /sTrials 2 layouts ×15 configurations
+
+7.7. Physical transfer to a dual-arm Meca500 cell 
+
+Cell and digital twin: Two opposed Meca500 R3 arms with parallel grippers share a two-position fixture and a central tote (Fig. 17). One cell computer reads both arms’ joint angles and sends joint-position waypoints to both arms. The world frame is the base frame of the first arm, and the base transform of the second arm comes from the cell calibration. The fixture-access layout assigns one fixture position to each arm, and the shared-tote layout places both targets in the tote region at the same time; targets are taught poses of the physical cell. The digital twin uses the calibrated base transforms, joint limits, and taught target poses. 
+
+Training and selection: The two-arm controller keeps the reaching interface with N = 2: per-arm joint positions and velocities, world tool-point pose, and target pose; directed-pair geometry; team progress; and per-step joint increments. Demonstrations come from the per-arm waypoint controller on inverse-kinematics targets, and online training follows the reaching recipe with the transfer settings of Table 8: joint-angle noise of ±0.5◦, a command delay of up to one control step, speed scaling of 0 .8–1 .2, and base-transform errors of ±2 mm and ±0.5◦. One controller is selected from three training runs on 40 twin validation resets by success, then fewest collisions, then shortest successful time. 
+
+Execution and protection: At each decision, the cell computer reads the joint angles, computes the observation by forward kinematics, draws M = 8 proposals, and selects one chunk with the critics. An independent monitor checks each of the four waypoint pairs against joint limits, workspace boxes, a 30 mm inter-arm clearance on a sphere model of both arms, and a joint-speed cap. A rejected chunk holds both arms for that decision, and the next decision draws new proposals. Accepted waypoints run with synchronized timing while the monitor tracks clearance. The joint velocity setting stays fixed for the whole campaign, and an operator held the emergency stop in every trial. 
+
+Trials and outcomes: Thirty initial joint configurations, fifteen at the fixture and fifteen at the shared tote, come from the twin reset distribution with reset identifiers outside the training and validation sets. Each was checked collision-free in the twin, and the list and its random order were fixed before the first trial. A trial succeeds when both tool points enter their 10 mm and 0 .10 rad envelopes before the decision cap, with no arm–arm contact and no safety stop. Holds, monitor stops, faults, and timeouts count as failures; a trial is void only for an external cause, namely a link loss, a power loss, or an emergency stop because a person entered the cell, and a void trial is repeated once from the same configuration. Success is measured from encoder joint angles through forward kinematics. 26 (a) Dual-arm cell (b) Fixture-access layout (c) Shared-tote layout   
+
+> Figure 17: Physical transfer cell: (a) Overview with the fixture between the arms and the tote at the center; (b) fixture-access targets, one fixture position per gripper; (c) shared-tote targets, with both grippers inside the tote region simultaneously.
+
+CC-MAC succeeded in every trial, at both the fixture and the shared tote, carrying the twin-trained coordination to the physical cell under independent contact protection. 
+
+7.8. Discussion 
+
+The reaching results and the settings-matched pick-and-place control support keeping arm records aligned with command rows. The ordered actor retains the complete observation yet trails CC-MAC on cubes, connecting the gain to the tested combination of row structure, sharing, fitting, and selection. Cube development comprised seven factorized-actor, five pooled-joint-actor, and one ordered-joint-actor recipes, so the cube comparison evaluates row structure, weight sharing, correspondence, fitting, and development allocation together. Coordination enters twice: teammate geometry conditions each row proposal, and critics rank intact team can-didates. Conditional independence describes fresh row noise at a fixed state, while the selected rows share a joint score. The candidate sweep (Table D.2) and Remark 1 emphasize proposal support alongside ranking: a single can-didate already reaches most of the measured success, and joint selection adds 4 .0 and 5 .3 percentage points at three and four arms. Invariant scoring adds relabeling symmetry, while the flat-critic comparisons establish the measured performance of their stated configurations. For cell integration, these measurements place CC-MAC as a per-chunk coordination layer above an existing robot controller and its safety system. One learned query selects each chunk within 15 .9% of the commanded chunk duration, whereas the reaching planners complete a full path search before motion. The actor size stays fixed as arms are added, and the candidate interface admits external geometric checks: the endpoint filter in simulation and the independent monitor on the physical cell both act on complete team chunks without retraining the controller. The controller asks of a task only per-arm task features, team-progress features, a completion predicate, and the task, coordination, and safety reward channels (Section 3). Target reaching with four arms, complete grasp, transport, and release sequences with three and four arms, and fixture and shared-tote reaching on the physical two-arm cell instantiate this interface with one architecture and di ff erent completion predicates. Pick-and-place is therefore one instance of the formulation, which equally describes other shared-workspace operations such as assembly, kitting, sorting, and cable routing. We will extend the measured reaching range from varied initial joint configurations at fixed object poses and assignments to fresh task layouts, using equally allocated learning recipes and a common computation budget. Mixed-object pick-and-place success of 14 .0% and 13 .3% for three and four arms at the hard 0 .05 m pose o ff set, following nominal-scene demonstrations, and exploratory reaching success of 0% on fresh-assignment scenes (Table C.7) will guide that extension. Physical trials will extend from two-arm reaching to pick-and-place at the shared fixture and tote, measuring completion, cycle time, and contact events. CC-MAC will also be trained on the cable-routing task of Fig. 4, where a support arm and a work arm share three routing forks. Whole-link clearance and motion between control boundaries will extend candidate filtering, building on the measured reaching rates and short executed motions. 27 8. Conclusion 
+
+CC-MAC aligns each arm’s record with its command row through one shared actor and ranks complete team chunks with joint critics. In simulated four-arm reaching from held-out initial joint configurations at fixed object poses and assignments, success is 73.8% on cubes against 35.0% and 40.0% for pooled and ordered joint actors, and 92.0% on mixed objects against 72.0% for the pooled actor. Successful motions take median 3.90 s and 3.07 s. With training settings held common in simulated cube pick-and-place, completion is 91 .9% against 10 .0% for the pooled actor. These headline controllers use flat critics; the critic comparison evaluates invariant scoring, which makes the selected chunk follow consistent arm relabeling. A two-arm controller trained only in a digital twin transfers to a physical dual-Meca500 cell, succeeding in every reaching trial under independent contact protection. Within the measured cell layouts, these results support arm-aligned proposals and joint ranking for learned multi-arm coordination. 
+
+CRediT authorship contribution statement Abderraouf Maoudj: Conceptualization, Methodology, Software, Investigation, Writing – original draft. 
+
+Brahim Brahmi, Abdelhadi Aouaichia, Abdelaziz Khater, Azhar Aulia Saputra, Anton Royanto Ahmad, and Mouad Boumediene: Supervision, Investigation, Writing – review & editing. 
+
+Declaration of competing interest 
+
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper. 
+
+Funding 
+
+This research did not receive any specific grant from funding agencies in the public, commercial, or not-for-profit sectors. 
+
+Acknowledgements 
+
+The authors acknowledge the support of King Fahd University of Petroleum & Minerals (KFUPM). 
+
+Data availability 
+
+The code, evaluation reset panels, trained models, demonstrations, and per-episode records will be available from the corresponding author on request. 
+
+Appendix A. Proofs of the theoretical properties 
+
+This appendix gives the complete proofs of the properties stated in Section 5. The notation follows Sections 3.2– 4.4. 
+
+Appendix A.1. Proof of Proposition 1 
+
+Shared arm and ordered-pair maps make the arm-local context equivariant, while symmetric pooling makes the team context invariant. In arm-row coordinates, write Fθ(s, X, τ ) = RFθ, fact (s, R−1 X, τ ). If the evolving chunk rows at integration step ℓ satisfy X′ 
+
+> ℓ
+
+= Pσ Xℓ, the shared field obeys 
+
+Fθ(Pσ s, Pσ Xℓ, τ ℓ) = PσFθ(s, Xℓ, τ ℓ). (A.1) Write E = R(ϵ) for the conversion from time-major noise to arm rows and define ( Mv E)(i) = Dv E(i) with the common row mask Dv = diag( v ⊗ 17). The masked initialization gives 
+
+X′ 
+
+> 0
+
+= Mv(Pσ E) = PσMv(E) = Pσ X0.
+
+The common Euler update and prefix mask preserve the induction hypothesis at every step. Coordinatewise projection also commutes with Pσ, establishing Eq. (49) in exact real arithmetic. □
+
+28 Appendix A.2. Proof of Proposition 2 
+
+Suppress the fixed inputs in the notation. For z ∈ Rd, define 
+
+Hi,0(z) = Dvz, Hi,ℓ +1(z) = Dv[︂ Hi,ℓ (z) + 1
+
+K f arm 
+
+> θ
+
+(︂ ui(s), g(s), Hi,ℓ (z), ℓ
+
+K)︂]︂ ,
+
+and 
+
+Ti(z) = Dv clip( Hi,K (z), −1, 1) .
+
+The map Hi,0 is linear and measurable. If Hi,ℓ is measurable, composition with the measurable field, addition, and multiplication by Dv show that Hi,ℓ +1 is measurable. Finite induction and continuous coordinate clipping therefore establish that Ti is Borel measurable. Induction in the sampling recursion gives 
+
+Xi,ℓ = Hi,ℓ (ϵ(i)), A(i) = Ti(ϵ(i)).
+
+Define the row law by the pushforward 
+
+μθ, i(· | s, v) = (Ti)#νi.
+
+For arbitrary Borel sets C1, . . . , CN ⊆ [−1, 1] d, independence of the noise rows gives 
+
+μθ(C1 × · · · × CN | s, v) = Pr (︂ 
+
+> N
+
+⋂︂ 
+
+> i=1
+
+{ϵ(i) ∈ T −1 
+
+> i
+
+(Ci)})︂ =
+
+> N
+
+∏︂ 
+
+> i=1
+
+νi(T −1 
+
+> i
+
+(Ci)) =
+
+> N
+
+∏︂ 
+
+> i=1
+
+μθ, i(Ci | s, v).
+
+Borel rectangles form a generating π-system for the finite product Borel sigma algebra. Uniqueness of probability measures agreeing on that system proves Eq. (50). The complete candidate is a deterministic measurable function of its complete noise array. Applying the same function to independent, identically distributed arrays proves the assertion about candidate slots. Shared parameters and state-derived context are fixed throughout the argument. Masking and coordinate clipping are already incorporated in each Ti, so the conclusion includes degenerate row laws and atoms on masked coordinates or action boundaries. Dependence between time coordinates within one row is compatible with the product law across rows. □
+
+Appendix A.3. Proof of Proposition 3 
+
+A consistent arm relabeling reorders the outputs of the shared arm encoder η(e) 
+
+> u
+
+and shared directed-pair encoder 
+
+ζ(e) 
+
+> u
+
+. Their means and coordinatewise maxima remain unchanged. The global record ct and scalar N are fixed by relabeling, so the ordered summary z(e) 
+
+> u
+
+and its scalar output remain unchanged, giving Eq. (51). □
+
+Appendix A.4. Proof of Lemma 1 
+
+The component weights λu and the ensemble reducer Ae are fixed and do not depend on the arm labels, so Proposition 3 gives ˜︁ Qu(Pσ s, Pσ A) =˜︁ Qu(s, A) for every component and hence Qtot (Pσ s, Pσ A) = Qtot (s, A) in Eq. (36). The per-arm e ff ort of Eq. (37) depends only on the arm’s own action row and on the common prefix v, so ¯ ei,v(Pσ A) =
+
+¯eσ−1(i),v(A). The variance and the minimum over arms in Eq. (38) are symmetric functions of the multiset of e ff orts, which gives bv(Pσ A) = bv(A). Adding the two terms proves Eq. (41). The score is a composition of measurable critic networks, the measurable reducer, fixed weights, and the continuous bias, so it is finite and measurable. □
+
+Appendix A.5. Proof of Theorem 1 
+
+Proposition 1 maps the candidate in each fixed slot m to its relabeled version. Score invariance leaves the ordered score vector unchanged, and the smallest-index tie rule preserves m∗. Applying Proposition 1 to that selected slot proves Eq. (53), including when several candidate scores coincide. □
+
+29 Appendix A.6. Proof of Corollary 1 
+
+Let E denote the complete array of candidate noises. The joint-law premise gives PσE d
+
+= E under the same sampling law at the two states. The selected-proposal map is measurable in the noise because each candidate is a measurable function of its noise array (Appendix A.2), the score is measurable (Appendix A.4), and the smallest-index maximizer is a measurable function of the score vector. Applying the pathwise identity of Theorem 1 therefore gives 
+
+ΠM (Pσ s, E; v) d
+
+= PσΠM (s, E; v),
+
+which is the distributional claim. □
+
+Appendix A.7. Atomless special case of the selection law 
+
+If the score law in Remark 1 is atomless, then Fs,v(q−) = Fs,v(q), and Eq. (56) reduces to dμM,s,v
+
+dμs,v
+
+(A) = MF s,v(S (s, A; v)) M−1.
+
+This is a Radon–Nikodym density relative to the proposal measure. Score atomlessness su ffi ces for this identity even when the proposal measure is singular. For a Lebesgue density formula for the maximum score, the additional hypothesis is absolute continuity of the score distribution: if Fs,v has density fs,v, then 
+
+fM,s,v(q) = MF s,v(q)M−1 fs,v(q)for Lebesgue-almost every q. Atomlessness alone permits singular continuous score distributions. Likewise, a Lebesgue density formula for the selected chunk additionally requires a Lebesgue density for the proposal on the chosen action space. Clipping and masking are compatible with Eqs. (54)–(55). Selection preserves absolute continu-ity relative to the proposal measure and can induce dependence between selected arm rows. 
+
+Appendix B. Implementation details 
+
+This appendix specifies the observation fields, episode boundaries, reward channels, training schedules, and com-parator networks used in Sections 6 and 7. 
+
+Appendix B.1. Observation fields and dimensions 
+
+The per-arm record of Eq. (4) has proprioceptive, task, and binary status components, 
+
+x(i)prop ,t =[︂ q(i) 
+
+> t
+
+, ˙q(i) 
+
+> t
+
+, g(i) 
+
+> t
+
+, ¯g(i)
+
+> t
+
+]︂ ∈ R14 , (B.1) 
+
+x(i)task ,t =[︁ p(i)ee ,t, r(i)ee ,t, p(i)obj ,t, r(i)obj ,t, p(i)obj ,t − p(i)ee ,t, pbin − p(i)obj ,t, pbin − p(i)ee ,t, h(i)
+
+> t
+
+]︁ ∈ R24 , (B.2) 
+
+x(i)stat ,t =[︂ b(i)att ,t, b(i)place ,t, b(i)lift ,t]︂ ∈ { 0, 1}3. (B.3) Here q(i) 
+
+> t
+
+and ˙ q(i) 
+
+> t
+
+are the six joint positions and velocities, g(i) 
+
+> t
+
+is the gripper state, ¯ g(i) 
+
+> t
+
+is the previous gripper command, 
+
+p(i)ee ,t ∈ R3 is the end-e ff ector position and r(i)ee ,t ∈ R4 its unit-quaternion orientation, p(i)obj ,t ∈ R3 and r(i)obj ,t ∈ R4 are the object position and unit-quaternion orientation, pbin ∈ R3 is the bin position, h(i) 
+
+> t
+
+is the lift height relative to reset, and the binary flags indicate whether arm i’s object is attached to the gripper, placed, and lifted. The base arm-record width is therefore p = 41. The controlled critic comparison appends five six-dimensional joint-di ff erence vectors to task waypoints, adding 30 task-input values and giving p = 71; these features preserve arm-row correspondence and provide the same additional task information to both compared critics. Base poses and mounting transforms are absent from the arm record, so mounting e ff ects enter through joint states and world-frame end-e ff ector and object relationships. With the four-dimensional directed-pair records and the four global values of Eq. (6), the centralized observation has width N p + 4N(N − 1) + 4, giving 94, 151, and 216 for base records at 
+
+N ∈ { 2, 3, 4}, and 336 for waypoint-augmented records at N = 4. Table B.1 lists the record and embedding widths. 30 Table B.1: Record and embedding dimensions: The pooled joint actor and the factorized actor use separate parameters; their arm descriptors have di ff erent widths, while their directed-pair descriptors share the listed width.             
+
+> Quantity Width Base arm record 41 Waypoint-augmented arm record 71 Proprioceptive embedding 64 Task embedding 64 Pooled joint actor arm descriptor 256 Factorized actor arm descriptor 128 Directed-pair descriptor 64 Pooled joint actor latent 256 Factorized actor team context 256 Primitive command per arm 7Chunk row per arm 7h
+
+An arm action consists of six normalized joint increments and one gripper command. The simulator rescales the joint subvector by a fixed factor before joint integration and maps the final scalar to a gripper open–close target. With 
+
+N = 4 and h = 4, the joint primitive action has width 28 and the chunk has width 112. A fixed coordinate permutation 
+
+R converts the time-major chunk to an N × 7h array, preserving each arm’s commands across time. 
+
+Appendix B.2. Episode boundaries and masking variants 
+
+The stored continuation c+ 
+
+> t
+
+∈ { 0, 1} equals zero at stage success and collision and one otherwise. An episode terminates at the curriculum objective, an arm–arm collision, or the fixed cap. A curriculum success below the full team count is an absorbing boundary for that stage; the required count and normalized time remaining make this stage-conditional finite-horizon state explicit. A generation prefix v is fixed from information available before fresh proposal noise is drawn, whereas the replay prefix w of Eq. (3) records the subsequently observed episode end and supplies the valid coordinates for supervised losses and value targets. 
+
+Fully masked implementation: For a replayed chunk A with replay prefix w, training uses the mask m = w ⊗ 17N ;with Gaussian noise ϵ and flow time τ ∼ U (0 , 1), the training inputs are 
+
+x1 = m ⊙ vec( A), x0 = m ⊙ ϵ, xτ = m ⊙ [(1 − τ)x0 + τx1], v⋆ = m ⊙ (x1 − x0). (B.4) The predicted velocity is ˆ v = m ⊙ Fθ(s, xτ, τ ). For a batch of B chunks, the loss is 
+
+Lflow =∑︁ 
+
+> Bb=1
+
+∑︁ h−1 
+
+> k=0
+
+wb,k∥ˆvb,k − v⋆
+
+> b,k
+
+∥22
+
+(7 N) max(1 ,∑︁ Bb=1∑︁ h−1 
+
+> k=0
+
+wb,k) . (B.5) Generation masks the noise, every Euler state, the projected output, the critic inputs, and the selection bias. Stored samples also zero invalid coordinates, and sampled windows contain consecutive transitions of one episode throughout their valid prefix. Changing the pre-mask contents of an invalid su ffi x therefore leaves the loss, candidate scores, selected valid coordinates, and target unchanged. This implementation is used in every run of the controlled critic comparison, including its flat-critic runs, and in the numerical equivariance check; it stores zero continuation at the fixed episode cap, so value targets at the cap carry no bootstrap term. 
+
+Partially masked implementation: The actor-path scaling study, cube task, component study, and robustness sweep multiply the per-coordinate squared flow error by the replay prefix wb,k and average over the fixed Bh (7 N) tensor. Exe-cution and target candidates span all h slots ( vt = v+ 
+
+> t
+
+= 1), and environment termination stops execution at the episode boundary. The replay prefix weights rewards and flow error and locates the bootstrap state, while the critic input and flow interpolation retain stored su ffi x rows. For the cube-task and component-study policies, the replay prefix also ends at the fixed cap, and value targets there bootstrap from the state reached at the cap. For the mixed-object scaling-study policies, the replay prefix ends only at stage success or collision, so a replay window that reaches the cap takes its remaining rewards, flow targets, and bootstrap state from the next stored episode. Relabeling symmetry and su ffi x31 isolation have separate premises: partial masking preserves row-relabeling symmetry because its operations commute with the permutation, while su ffi x isolation additionally requires valid coordinates to be independent of invalid su ffi xcontents (Table 1). 
+
+Appendix B.3. Reward channels 
+
+The dense task, coordination, and safety channels train separate chunk critics. With nplace  
+
+> t
+
+the placed-object count and nreq  
+
+> t
+
+the curriculum requirement, the task reward is 
+
+rtask  
+
+> t
+
+=
+
+> N
+
+∑︂ 
+
+> i=1
+
+[︂ 
+
+αp∆dbin ,(i) 
+
+> t
+
++ αr∆dreach ,(i) 
+
+> t
+
++ αh∆h(i) 
+
+> t
+
++ βgI[new grasp i] + βlI[first lift i] + βpI[new placement i]]︂ 
+
++ βcnreq  
+
+> t
+
+I[nplace  
+
+> t
+
+≥ nreq  
+
+> t
+
+] + β f I[nplace  
+
+> t
+
+= N]. (B.6) For arm i, ∆dbin ,(i) 
+
+> t
+
+is object-to-bin progress, ∆dreach ,(i) 
+
+> t
+
+is end-e ff ector-to-object progress, and ∆h(i) 
+
+> t
+
+is lift-height progress. Each per-step progress increment is clipped to ±0.05 m ( ±0.03 m for lift) before weighting. The coe ffi cients are (αp, α r, α h) = (1 .5, 0.3, 0.8) and ( βg, β l, β p, β c, β f ) = (0 .8, 0.6, 2.5, 4.0, 10). The coordination reward is 
+
+rcoord  
+
+> t
+
+= βpar max(0 , nactive  
+
+> t
+
+− 1) + βbal max (︂ 0, min  
+
+> i
+
+∆dbin ,(i) 
+
+> t
+
++ min  
+
+> i
+
+∆dreach ,(i) 
+
+> t
+
++ 12 min  
+
+> i
+
+∆h(i)
+
+> t
+
+)︂ , (B.7) where nactive  
+
+> t
+
+counts arms whose object-to-bin progress exceeds a small positive threshold. The first term favors parallel progress; the minimum in the second term expresses the slowest-arm dependence of full-team success, so an inactive arm reduces the available coordination bonus. The safety reward is 
+
+rsafe  
+
+> t
+
+= βclose ∑︂ i< j
+
+I[d(i, j) 
+
+> t
+
+< d0] d0 − d(i, j)
+
+> t
+
+d0
+
++ βcol I[collision] , (B.8) where d(i, j) 
+
+> t
+
+is the Euclidean distance between the end e ff ectors of arms i and j, ( βclose , β col ) = (−0.1, −4.0), and 
+
+d0 = 0.22 m. Positive safety critic weights therefore favor chunks with smaller predicted collision and close-approach penalties. 
+
+Appendix B.4. Demonstrations, exploration, and curriculum 
+
+Let Doff be the fixed successful-demonstration dataset and Bon the online bu ff er initialized from it. The bu ff er holds 120 ,000 transitions; each new transition then overwrites the oldest, starting with the seeded demonstrations, while Doff remains fixed. A training sample comes from Doff with probability βdemo (u) and from Bon otherwise. At a training chunk boundary, the controller executes a demonstrator chunk with probability pexp (u); otherwise it selects a policy chunk and adds Gaussian noise of standard deviation σexp (u) before clipping. With normalized online progress 
+
+pu = min(1 , m/(Mep − 1)), where m is the online episode index and Mep its budget, the schedules are linear, 
+
+βdemo (u) = β0 + (β1 − β0)pu, pexp (u) = p0 + (p1 − p0)pu, σexp (u) = σ0 + (σ1 − σ0)pu, (B.9) where Table 3 gives the endpoint values of βdemo and pexp . Until the bu ff er overwrites them, the second source also contains demonstration transitions, so βdemo (u) is a lower bound on the conditional probability of drawing a demonstration transition. Both sources enter online replay, and evaluation selects policy chunks from the observed state alone. The training records retain the scheduled probabilities; realized expert-chunk injections and the source of each stored transition are outside the logged quantities. The curriculum starts at nreq = 1 and advances after the stage-window success fraction reaches θc = 0.8, with a 100-episode window and at least 100 episodes per stage. Object-pose perturbation bounds ramp with ( nreq − 1) /(N − 1) toward final scheduled bounds of 0 .02 m and 0 .10 rad. Scaling-study training ended at the second stage, giving realized bounds of at most 0 .010 m and 0 .05 rad; its online records contain 12 third-placement threshold crossings, all during the two-object stage, and no fourth-placement crossing, while the full-team demonstrations cover placements three and four. The factorized cube policies record 300, 341, and 300 stage-four episodes at the three training seeds, the corresponding pooled joint policies record none, and the settings-matched joint and ordered joint controls each record 300. 32 Appendix B.5. Comparator networks and the factorized actor layout 
+
+The pooled joint actor and the flat critic have separate state encoders of the same construction. Multilayer percep-trons map each proprioceptive and task record to k(i) 
+
+> t
+
+= ϕkin (x(i)prop ,t) ∈ R64 and τ(i) 
+
+> t
+
+= ϕtask (x(i)task ,t) ∈ R64 , and form the arm and directed-pair descriptors 
+
+z(i) 
+
+> t
+
+= ϕarm ([ k(i) 
+
+> t
+
+, τ (i) 
+
+> t
+
+, x(i)stat ,t]) ∈ R256 , ei← jt = ϕpair (ρi← jt ) ∈ R64 . (B.10) With ¯ zt and zmax  
+
+> t
+
+the mean and coordinatewise maximum of the arm descriptors, and ¯ et and emax  
+
+> t
+
+the corresponding summaries over all ordered pairs, the pooled latent is 
+
+ψ(st) = ϕfuse ([¯ zt, zmax  
+
+> t
+
+, ¯et, emax  
+
+> t
+
+, ct]) ∈ R256 . (B.11) The pooled joint actor flow is Fθ, mono (s, x, τ ) = f mono  
+
+> θ
+
+(ψπ(s), x, τ ), where ψπ is the actor’s encoder and x ∈ R7Nh 
+
+is the evolving chunk; the ordered joint actor additionally receives the complete ordered raw observation. The flat component critic is 
+
+Q(e)
+
+> u,flat
+
+(st, At) = g(e) 
+
+> u
+
+([ ψu(st), vec( At)]) , (B.12) where ψu is the component’s pooled encoder and g(e) 
+
+> u
+
+its scalar output network. Pooling before action conditioning removes the explicit correspondence between arm records and action rows; the factorized actor retains it through shared row modules (Fig. B.1). In the factorized actor, the per-arm embeddings z(i) 
+
+> t
+
+∈ R128 and directed-pair embed-dings ei← jt ∈ R64 of Eqs. (14)–(15) form the arm-local context, and each row X(i) 
+
+> τ
+
+collects arm i’s seven-dimensional command at every chunk o ff set. Sharing the pair encoder over all N(N − 1) ordered pairs keeps its parameter count fixed while the encoding cost grows quadratically with team size. 
+
+Appendix B.6. Attachment and placement model 
+
+The pick-and-place simulator uses proximity-triggered rigid attachment. An unattached, unplaced object attaches when its desired grasp pose has position error below 0 .075 m and orientation error below 0 .6 rad relative to its arm’s measured end-e ff ector pose and the gripper command exceeds 0 .2; attachment snaps the object to the stored grasp transform, and a command below −0.2 releases it. Attachment is polled once after the eight physics substeps of each decision, giving 30 Hz polling at 240 Hz physics. With ℓ and u the bin’s axis-aligned bounding-box limits and x the object’s base position, an unattached object sets its persistent placement flag when 
+
+ℓx ≤ xx ≤ ux, ℓy ≤ xy ≤ uy, xz ≤ uz + 0.15 m . (B.13) Full-team success uses the persistent placement flags of every arm. The episode collision predicate checks contact points between distinct arm bodies, including gripper links, once after each decision’s eight physics substeps; arm–bin, arm–ground, arm–object, and self contacts are outside that termination predicate. 33 𝑔 𝑡 = 𝜙 team 
+
+([ ¯𝑧 𝑡 , 𝑧 max  
+
+> 𝑡
+
+, ¯𝑒 𝑡 , 𝑒 max  
+
+> 𝑡
+
+, 𝑐 𝑡 ]) ∈ R256 
+
+𝑔 𝑡 
+
+mean /max over all 
+
+𝑖 , (𝑖, 𝑗 ) 𝑐 𝑡 ∈ R4
+
+𝑢 (1)
+
+> 𝑡
+
+[𝑧 (1) 
+
+> 𝑡
+
+, mean 𝑗 ≠1 𝑒 1← 𝑗 𝑡 ,
+
+max 𝑗 ≠1 𝑒 1← 𝑗 𝑡 
+
+]
+
+𝑜 (1) 
+
+> 𝑡
+
+, 𝜌 1← 𝑗 𝑡 
+
+𝑓 arm 
+
+> 𝜃
+
+𝑢 (𝑖 )
+
+> 𝑡
+
+[𝑧 (𝑖 ) 
+
+> 𝑡
+
+, mean 𝑗 ≠𝑖 𝑒 𝑖 ← 𝑗 𝑡 ,
+
+max 𝑗 ≠𝑖 𝑒 𝑖 ← 𝑗 𝑡 
+
+]
+
+𝑜 (𝑖 ) 
+
+> 𝑡
+
+, 𝜌 𝑖 ← 𝑗 𝑡 
+
+𝑓 arm 
+
+> 𝜃
+
+𝑢 ( 𝑁 )
+
+> 𝑡
+
+[𝑧 ( 𝑁 ) 
+
+> 𝑡
+
+, mean 𝑗 ≠𝑁 𝑒 𝑁 ← 𝑗 𝑡 ,
+
+max 𝑗 ≠𝑁 𝑒 𝑁 ← 𝑗 𝑡 
+
+]
+
+𝑜 ( 𝑁 ) 
+
+> 𝑡
+
+, 𝜌 𝑁 ← 𝑗 𝑡 
+
+𝑓 arm 
+
+> 𝜃
+
+𝑥 𝜏 ∈ R7𝑁 ℎ (ℎ, 𝑁 , 7)→( 𝑁 ,ℎ, 7)
+
+−−−−−−−−−−−−−− → 𝑋 𝜏 ∈ R𝑁 ×7ℎ
+
+𝑋 (𝑖 ) 
+
+> 𝜏
+
+= [ 𝑥 (𝑖 ) 
+
+> 𝜏, 0
+
+, . . . , 𝑥 (𝑖 ) 
+
+> 𝜏,ℎ −1
+
+] ∈ R7ℎ , 𝜏 ∈ [0, 1]
+
+𝑋 (𝑖 ) 
+
+> 𝜏
+
+, 𝜏 ..................
+
+shared 𝜃 𝑖 = 1, . . . , 𝑁 
+
+ˆ𝑉 (𝑖 ) ∈ R7ℎ
+
+[ ˆ𝑉 (1) ; . . . ; ˆ 𝑉 ( 𝑁 ) ]∈ R𝑁 ×ℎ×7
+
+↓ swap ( 𝑁 , ℎ )
+
+Rℎ× 𝑁 ×7
+
+↓ vec 
+
+ˆ𝑣 ∈ R7𝑁 ℎ 
+
+ˆ𝑉 (1)
+
+ˆ𝑉 (𝑖 )
+
+ˆ𝑉 ( 𝑁 )
+
+ˆ𝑣 
+
+ˆ𝑣 = [ ˆ𝑣 0 , . . . , ˆ𝑣 ℎ−1 ]
+
+ˆ𝑣 𝑘 = [ ˆ𝑉 (1) 
+
+> 𝑘
+
+, . . . , ˆ𝑉 ( 𝑁 ) 
+
+> 𝑘
+
+]Figure B.1: Factorized actor: Each shared vector-field call combines an arm’s context and evolving action row with the team context; re-indexing the output rows forms the time-major joint action velocity. 
+
+Appendix C. Complete reaching outcomes 
+
+This appendix reports every controller’s reaching outcome with its interval, the paired outcomes behind Fig. 8, and the validation outcomes used for model selection. Held-out cube configurations use reset identifiers 60000–60079, the cube overlap panel uses 50000–50079, and mixed-object configurations use 20000–20049; the cube overlap identifiers also occur in online training. Tables C.1–C.3 give the test outcomes, Table C.4 the paired outcomes, Tables C.5 and C.6 the validation outcomes, and Table C.7 every controller on thirty exploratory mixed-object development configurations (identifiers 300–329). Validation selects the greatest success count, followed by the fewest collisions, the smallest successful median decision count, and the smallest model index. The selected cube and mixed-object models remain fixed across the respective test panels, so validation outcomes have a selection role and the test panels supply the reported comparison. The demonstrator row is a task-informed reference. 
+
+Simulation settings and timing definitions: Each decision executes eight physics steps at 240 Hz, giving a control period of 8 /240 s, and joint increments are bounded by 0 .08 rad. A target entry requires a position error of at most 34 Table C.1: Mixed objects reaching outcomes and successful completion times: Wilson 95% intervals accompany rates; exact binomial 95% intervals accompany successful medians. Online denotes planning or inference. Dashes indicate zero successes; NR denotes unrecorded computa-tion. Bold counts identify the highest success and lowest collision rates among the compared controllers; the demonstrator row is a task-informed reference. 
+
+Controller Success ↑
+
+k/n [Wilson 95%] Collisions ↓
+
+k/n [Wilson 95%] Decisions ↓ Execution (s) ↓ Online (s) ↓ Total (s) ↓
+
+CC-MAC 46 /50 (92.0%) 
+
+> [81.2–96.8]
+
+0/50 
+
+> [0.0–7.1]
+
+92 
+
+> [92–93]
+
+3.07  
+
+> [3.07–3.10]
+
+NR NR 
+
+Pooled joint 36 /50 (72.0%) 
+
+> [58.3–82.5]
+
+3/50 
+
+> [2.1–16.2]
+
+97.5 
+
+> [95–99]
+
+3.25  
+
+> [3.17–3.30]
+
+NR NR 
+
+Ha et al. 0/50 (0.0%) 
+
+> [0.0–7.1]
+
+1/50  
+
+> [0.4–10.5]
+
+— — — —Uncoordinated 47 /50 (94.0%) 
+
+> [83.8–97.9]
+
+0/50 
+
+> [0.0–7.1]
+
+93 
+
+> [92–94]
+
+3.10 
+
+> [3.07–3.13]
+
+2.12 
+
+> [2.05–2.18]
+
+5.22 
+
+> [5.14–5.30]
+
+Priority 45 /50 (90.0%) 
+
+> [78.6–95.7]
+
+0/50 
+
+> [0.0–7.1]
+
+93 
+
+> [92–94]
+
+3.10 
+
+> [3.07–3.13]
+
+58.24 
+
+> [57.47–58.64]
+
+61.33 
+
+> [60.56–61.80]
+
+Composite 30 /50 (60.0%) 
+
+> [46.2–72.4]
+
+0/50 
+
+> [0.0–7.1]
+
+120 
+
+> [120–122]
+
+4.00 
+
+> [4.00–4.07]
+
+5.80 
+
+> [5.73–5.90]
+
+9.86 
+
+> [9.73–9.96]
+
+Straight-line 44 /50 (88.0%) 
+
+> [76.2–94.4]
+
+0/50 
+
+> [0.0–7.1]
+
+93 
+
+> [92–94]
+
+3.10 
+
+> [3.07–3.13]
+
+0.01 
+
+> [0.01–0.01]
+
+3.11 
+
+> [3.07–3.14]
+
+Demonstrator 48 /50 (96.0%) 
+
+> [86.5–98.9]
+
+1/50 
+
+> [0.4–10.5]
+
+90.5 
+
+> [90–91]
+
+3.02  
+
+> [3.00–3.03]
+
+NR NR 
+
+0.075 m and an orientation error of at most 0 .6 rad. Execution time is the number of executed decisions to first team success multiplied by the control period. For planners, recorded computation is the native path-planning time for the supplied full task-waypoint sequence. The tables give successful-trial medians with exact binomial order-statistic intervals of at least 95% coverage, and the execution-plus-computation median is calculated after adding the two measurements within each successful trial. Learned controllers select each chunk with one proposal-and-selection query, whose latency is measured separately (Section 7.6). 
+
+Paired outcomes: Each paired row joins controllers by the initial-configuration identifier, so paired trials share the same recorded scene geometry. The contingency cells report both controllers succeeding, CC-MAC alone succeeding, the comparator alone succeeding, and both failing. 35 Table C.2: Cube reaching outcomes and successful completion times: Wilson 95% intervals accompany rates; exact binomial 95% intervals accompany successful medians. Online denotes planning or inference. Dashes indicate zero successes; NR denotes unrecorded computation. Bold counts identify the highest success and lowest collision rates among the compared controllers; the demonstrator row is a task-informed reference. 
+
+Controller Success ↑
+
+k/n [Wilson 95%] Collisions ↓
+
+k/n [Wilson 95%] Decisions ↓ Execution (s) ↓ Online (s) ↓ Total (s) ↓
+
+CC-MAC 59 /80 (73.8%) 
+
+> [63.2–82.1]
+
+3/80 
+
+> [1.3–10.5]
+
+117 
+
+> [114–119]
+
+3.90  
+
+> [3.80–3.97]
+
+NR NR 
+
+Pooled joint 28 /80 (35.0%) 
+
+> [25.5–45.9]
+
+2/80 
+
+> [0.7–8.7]
+
+125.5 
+
+> [118–136]
+
+4.18  
+
+> [3.93–4.53]
+
+NR NR 
+
+Ordered joint 32 /80 (40.0%) 
+
+> [30.0–51.0]
+
+6/80 
+
+> [3.5–15.4]
+
+147.5 
+
+> [129–163]
+
+4.92  
+
+> [4.30–5.43]
+
+NR NR 
+
+Ha et al. 0/80 (0.0%) 
+
+> [0.0–4.6]
+
+50 /80  
+
+> [51.5–72.3]
+
+— — — —Uncoordinated 76 /80 (95.0%) 
+
+> [87.8–98.0]
+
+0/80 
+
+> [0.0–4.6]
+
+100.5 
+
+> [79–121]
+
+3.35 
+
+> [2.63–4.03]
+
+4.50 
+
+> [4.39–4.66]
+
+7.93 
+
+> [7.29–8.65]
+
+Priority 71 /80 (88.8%) 
+
+> [80.0–94.0]
+
+0/80 
+
+> [0.0–4.6]
+
+80 
+
+> [79–92]
+
+2.67 
+
+> [2.63–3.07]
+
+40.70 
+
+> [39.99–41.36]
+
+43.99 
+
+> [43.08–44.66]
+
+Composite 39 /80 (48.8%) 
+
+> [38.1–59.5]
+
+0/80 
+
+> [0.0–4.6]
+
+91 
+
+> [90–93]
+
+3.03 
+
+> [3.00–3.10]
+
+23.84 
+
+> [23.02–24.37]
+
+27.08 
+
+> [26.55–28.12]
+
+Straight-line 42 /80 (52.5%) 
+
+> [41.7–63.1]
+
+0/80 
+
+> [0.0–4.6]
+
+238 
+
+> [217–264]
+
+7.93 
+
+> [7.23–8.80]
+
+0.01 
+
+> [0.01–0.01]
+
+7.94 
+
+> [7.24–8.81]
+
+Flow-BC 75 /80 (93.8%) 
+
+> [86.2–97.3]
+
+0/80 
+
+> [0.0–4.6]
+
+116 
+
+> [114–117]
+
+3.87  
+
+> [3.80–3.90]
+
+NR NR 
+
+Demonstrator 79 /80 (98.8%) 
+
+> [93.3–99.8]
+
+0/80 
+
+> [0.0–4.6]
+
+117 
+
+> [116–118]
+
+3.90  
+
+> [3.87–3.93]
+
+NR NR 
+
+36 Table C.3: Cube overlap reaching outcomes and successful completion times: Wilson 95% intervals accompany rates; exact binomial 95% intervals accompany successful medians. Online denotes planning or inference. Dashes indicate zero successes; NR denotes unrecorded computa-tion. Bold counts identify the highest success and lowest collision rates among the compared controllers; the demonstrator row is a task-informed reference. 
+
+Controller Success ↑
+
+k/n [Wilson 95%] Collisions ↓
+
+k/n [Wilson 95%] Decisions ↓ Execution (s) ↓ Online (s) ↓ Total (s) ↓
+
+CC-MAC 59 /80 (73.8%) 
+
+> [63.2–82.1]
+
+1/80 
+
+> [0.2–6.7]
+
+116 
+
+> [114–117]
+
+3.87  
+
+> [3.80–3.90]
+
+NR NR 
+
+Pooled joint 25 /80 (31.3%) 
+
+> [22.2–42.1]
+
+5/80 
+
+> [2.7–13.8]
+
+123 
+
+> [117–129]
+
+4.10  
+
+> [3.90–4.30]
+
+NR NR 
+
+Ordered joint 28 /80 (35.0%) 
+
+> [25.5–45.9]
+
+1/80 
+
+> [0.2–6.7]
+
+139.5 
+
+> [129–148]
+
+4.65  
+
+> [4.30–4.93]
+
+NR NR 
+
+Ha et al. 0/80 (0.0%) 
+
+> [0.0–4.6]
+
+50 /80  
+
+> [51.5–72.3]
+
+— — — —Uncoordinated 71 /80 (88.8%) 
+
+> [80.0–94.0]
+
+0/80 
+
+> [0.0–4.6]
+
+118 
+
+> [94–137]
+
+3.93 
+
+> [3.13–4.57]
+
+4.42 
+
+> [4.20–4.64]
+
+8.33 
+
+> [7.80–8.91]
+
+Priority 74 /80 (92.5%) 
+
+> [84.6–96.5]
+
+0/80 
+
+> [0.0–4.6]
+
+82 
+
+> [79–110]
+
+2.73 
+
+> [2.63–3.67]
+
+41.14 
+
+> [40.58–41.40]
+
+44.91 
+
+> [44.18–45.52]
+
+Composite 29 /80 (36.3%) 
+
+> [26.6–47.2]
+
+0/80 
+
+> [0.0–4.6]
+
+91 
+
+> [90–93]
+
+3.03 
+
+> [3.00–3.10]
+
+25.01 
+
+> [24.35–25.71]
+
+28.25 
+
+> [27.46–28.99]
+
+Straight-line 37 /80 (46.3%) 
+
+> [35.7–57.1]
+
+0/80 
+
+> [0.0–4.6]
+
+274 
+
+> [208–338]
+
+9.13 
+
+> [6.93–11.27]
+
+0.01 
+
+> [0.01–0.01]
+
+9.14 
+
+> [6.94–11.27]
+
+Flow-BC 74 /80 (92.5%) 
+
+> [84.6–96.5]
+
+0/80 
+
+> [0.0–4.6]
+
+115 
+
+> [114–116]
+
+3.83  
+
+> [3.80–3.87]
+
+NR NR 
+
+Demonstrator 80 /80 (100.0%) 
+
+> [95.4–100.0]
+
+0/80 
+
+> [0.0–4.6]
+
+116 
+
+> [115–117]
+
+3.87  
+
+> [3.83–3.90]
+
+NR NR 
+
+37 Table C.4: Paired reaching outcomes identify complementary successes: Each row compares identical initial configurations. The two exclusive columns count configurations solved by one controller, and the shared columns count joint successes and joint failures. The demonstrator is a separate reference in the full outcome tables. 
+
+Task Comparator Both succeed CC-MAC alone Comparator alone Both fail Paired n
+
+Mixed objects Pooled joint 35 11 1 3 50 Mixed objects Ha et al. 0 46 0 4 50 Mixed objects Uncoordinated 44 2 3 1 50 Mixed objects Priority 42 4 3 1 50 Mixed objects Composite 28 18 2 2 50 Mixed objects Straight-line 42 4 2 2 50 Cube Pooled joint 19 40 9 12 80 Cube Ordered joint 22 37 10 11 80 Cube Ha et al. 0 59 0 21 80 Cube Uncoordinated 56 3 20 1 80 Cube Priority 53 6 18 3 80 Cube Composite 28 31 11 10 80 Cube Straight-line 33 26 9 12 80 Cube Flow-BC 55 4 20 1 80 Cube overlap Pooled joint 18 41 7 14 80 Cube overlap Ordered joint 20 39 8 13 80 Cube overlap Ha et al. 0 59 0 21 80 Cube overlap Uncoordinated 52 7 19 2 80 Cube overlap Priority 55 4 19 2 80 Cube overlap Composite 23 36 6 15 80 Cube overlap Straight-line 28 31 9 12 80 Cube overlap Flow-BC 55 4 19 2 80 
+
+38 Table C.5: Cube validation outcomes: Wilson 95% intervals accompany rates; exact binomial 95% intervals accompany successful medians. Letters distinguish trained models; asterisks mark the selected model. Online denotes planning or inference. Dashes indicate zero successes; NR denotes unrecorded computation. 
+
+Controller Success ↑
+
+k/n [Wilson 95%] Collisions ↓
+
+k/n [Wilson 95%] Decisions ↓ Execution (s) ↓ Online (s) ↓ Total (s) ↓
+
+CC-MAC model A 19 /80 
+
+> [15.8–34.1]
+
+0/80 
+
+> [0.0–4.6]
+
+111 
+
+> [107–119]
+
+3.70  
+
+> [3.57–3.97]
+
+NR NR 
+
+CC-MAC model B 8/80 
+
+> [5.2–18.5]
+
+23 /80 
+
+> [20.0–39.5]
+
+120 
+
+> [115–126]
+
+4.00  
+
+> [3.83–4.20]
+
+NR NR 
+
+CC-MAC model C ∗ 62 /80 
+
+> [67.2–85.3]
+
+3/80 
+
+> [1.3–10.5]
+
+115 
+
+> [114–119]
+
+3.83  
+
+> [3.80–3.97]
+
+NR NR 
+
+Pooled joint model A ∗ 24 /80 
+
+> [21.1–40.8]
+
+6/80 
+
+> [3.5–15.4]
+
+124.5 
+
+> [119–131]
+
+4.15  
+
+> [3.97–4.37]
+
+NR NR 
+
+Pooled joint model B 24 /80 
+
+> [21.1–40.8]
+
+8/80 
+
+> [5.2–18.5]
+
+131 
+
+> [123–142]
+
+4.37  
+
+> [4.10–4.73]
+
+NR NR 
+
+Pooled joint model C 0/80 
+
+> [0.0–4.6]
+
+9/80  
+
+> [6.0–20.0]
+
+— — — —Ordered joint model A ∗ 37 /80 
+
+> [35.7–57.1]
+
+2/80 
+
+> [0.7–8.7]
+
+138 
+
+> [127–150]
+
+4.60  
+
+> [4.23–5.00]
+
+NR NR 
+
+Ordered joint model B 0/80 
+
+> [0.0–4.6]
+
+43 /80  
+
+> [42.9–64.3]
+
+— — — —Ordered joint model C 4/80 
+
+> [2.0–12.2]
+
+52 /80 
+
+> [54.1–74.5]
+
+144 
+
+> [0– ∞]
+
+4.80  
+
+> [0– ∞]
+
+NR NR 
+
+Ha et al. 0/80 
+
+> [0.0–4.6]
+
+44 /80  
+
+> [44.1–65.4]
+
+— — — —Uncoordinated 73 /80 
+
+> [83.0–95.7]
+
+0/80 
+
+> [0.0–4.6]
+
+112 
+
+> [81–137]
+
+3.73 
+
+> [2.70–4.57]
+
+4.33 
+
+> [4.21–4.54]
+
+8.13 
+
+> [7.54–8.78]
+
+Priority 76 /80 
+
+> [87.8–98.0]
+
+0/80 
+
+> [0.0–4.6]
+
+80.5 
+
+> [79–104]
+
+2.68 
+
+> [2.63–3.47]
+
+42.22 
+
+> [40.83–43.08]
+
+46.01 
+
+> [44.83–46.87]
+
+Composite 35 /80 
+
+> [33.4–54.7]
+
+0/80 
+
+> [0.0–4.6]
+
+92 
+
+> [91–94]
+
+3.07 
+
+> [3.03–3.13]
+
+24.28 
+
+> [23.50–25.79]
+
+27.79 
+
+> [27.14–29.61]
+
+Straight-line 45 /80 
+
+> [45.3–66.6]
+
+0/80 
+
+> [0.0–4.6]
+
+224 
+
+> [202–259]
+
+7.47 
+
+> [6.73–8.63]
+
+0.01 
+
+> [0.01–0.01]
+
+7.47 
+
+> [6.74–8.64]
+
+Flow-BC model A ∗ 78 /80 
+
+> [91.3–99.3]
+
+2/80 
+
+> [0.7–8.7]
+
+114.5 
+
+> [114–116]
+
+3.82  
+
+> [3.80–3.87]
+
+NR NR 
+
+Flow-BC model B 77 /80 
+
+> [89.5–98.7]
+
+0/80 
+
+> [0.0–4.6]
+
+117 
+
+> [117–119]
+
+3.90  
+
+> [3.90–3.97]
+
+NR NR 
+
+Flow-BC model C 0/80 
+
+> [0.0–4.6]
+
+23 /80  
+
+> [20.0–39.5]
+
+— — — —Demonstrator 80 /80 
+
+> [95.4–100.0]
+
+0/80 
+
+> [0.0–4.6]
+
+116 
+
+> [115–117]
+
+3.87  
+
+> [3.83–3.90]
+
+NR NR 
+
+39 Table C.6: Mixed-object validation outcomes: Wilson 95% intervals accompany rates; exact binomial 95% intervals accompany successful medians. Letters distinguish trained models; asterisks mark the selected model. Online denotes planning or inference. Dashes indicate zero successes; NR denotes unrecorded computation. 
+
+Controller Success ↑
+
+k/n [Wilson 95%] Collisions ↓
+
+k/n [Wilson 95%] Decisions ↓ Execution (s) ↓ Online (s) ↓ Total (s) ↓
+
+CC-MAC model A 49 /50 
+
+> [89.5–99.6]
+
+0/50 
+
+> [0.0–7.1]
+
+91 
+
+> [91–92]
+
+3.03  
+
+> [3.03–3.07]
+
+NR NR 
+
+CC-MAC model B ∗ 50 /50 
+
+> [92.9–100.0]
+
+0/50 
+
+> [0.0–7.1]
+
+92 
+
+> [91–93]
+
+3.07  
+
+> [3.03–3.10]
+
+NR NR 
+
+CC-MAC model C 50 /50 
+
+> [92.9–100.0]
+
+0/50 
+
+> [0.0–7.1]
+
+93 
+
+> [91–93]
+
+3.10  
+
+> [3.03–3.10]
+
+NR NR 
+
+Pooled joint model A ∗ 32 /50 
+
+> [50.1–75.9]
+
+0/50 
+
+> [0.0–7.1]
+
+98 
+
+> [97–104]
+
+3.27  
+
+> [3.23–3.47]
+
+NR NR 
+
+Pooled joint model B 20 /50 
+
+> [27.6–53.8]
+
+0/50 
+
+> [0.0–7.1]
+
+104 
+
+> [100–106]
+
+3.47  
+
+> [3.33–3.53]
+
+NR NR 
+
+Pooled joint model C 27 /50 
+
+> [40.4–67.0]
+
+0/50 
+
+> [0.0–7.1]
+
+98 
+
+> [94–103]
+
+3.27  
+
+> [3.13–3.43]
+
+NR NR 
+
+Ha et al. 0/50 
+
+> [0.0–7.1]
+
+5/50  
+
+> [4.3–21.4]
+
+— — — —Uncoordinated 45 /50 
+
+> [78.6–95.7]
+
+0/50 
+
+> [0.0–7.1]
+
+93 
+
+> [92–94]
+
+3.10 
+
+> [3.07–3.13]
+
+1.96 
+
+> [1.90–2.04]
+
+5.11 
+
+> [5.02–5.14]
+
+Priority 45 /50 
+
+> [78.6–95.7]
+
+0/50 
+
+> [0.0–7.1]
+
+93 
+
+> [92–94]
+
+3.10 
+
+> [3.07–3.13]
+
+60.77 
+
+> [60.49–61.37]
+
+63.92 
+
+> [63.61–64.83]
+
+Composite 34 /50 
+
+> [54.2–79.2]
+
+0/50 
+
+> [0.0–7.1]
+
+120 
+
+> [119–122]
+
+4.00 
+
+> [3.97–4.07]
+
+6.36 
+
+> [6.15–6.66]
+
+10.46 
+
+> [10.21–10.68]
+
+Straight-line 42 /50 
+
+> [71.5–91.7]
+
+0/50 
+
+> [0.0–7.1]
+
+93 
+
+> [92–94]
+
+3.10 
+
+> [3.07–3.13]
+
+0.01 
+
+> [0.01–0.01]
+
+3.11 
+
+> [3.07–3.14]
+
+Demonstrator 49 /50 
+
+> [89.5–99.6]
+
+0/50 
+
+> [0.0–7.1]
+
+91 
+
+> [90–92]
+
+3.03  
+
+> [3.00–3.07]
+
+NR NR 
+
+40 Table C.7: Mixed-object development outcomes: Wilson 95% intervals accompany rates; exact binomial 95% intervals accompany successful medians. Online denotes planning or inference. Dashes indicate zero successes; NR denotes unrecorded computation. 
+
+Controller Success ↑
+
+k/n [Wilson 95%] Collisions ↓
+
+k/n [Wilson 95%] Decisions ↓ Execution (s) ↓ Online (s) ↓ Total (s) ↓
+
+CC-MAC 0/30 
+
+> [0.0–11.4]
+
+6/30  
+
+> [9.5–37.3]
+
+— — — —Pooled joint 0/30 
+
+> [0.0–11.4]
+
+11 /30  
+
+> [21.9–54.5]
+
+— — — —Ha et al. 0/30 
+
+> [0.0–11.4]
+
+16 /30  
+
+> [36.1–69.8]
+
+— — — —Uncoordinated 6/30 
+
+> [9.5–37.3]
+
+3/30 
+
+> [3.5–25.6]
+
+176.5 
+
+> [102–267]
+
+5.88 
+
+> [3.40–8.90]
+
+27.16 
+
+> [1.96–39.73]
+
+34.38 
+
+> [5.36–45.86]
+
+Priority 5/30 
+
+> [7.3–33.6]
+
+1/30 
+
+> [0.6–16.7]
+
+164 
+
+> [0– ∞]
+
+5.47 
+
+> [0– ∞]
+
+86.37 
+
+> [0– ∞]
+
+91.84 
+
+> [0– ∞]
+
+Composite 0/30 
+
+> [0.0–11.4]
+
+2/30  
+
+> [1.8–21.3]
+
+— — — —Straight-line 1/30 
+
+> [0.6–16.7]
+
+3/30 
+
+> [3.5–25.6]
+
+102 
+
+> [0– ∞]
+
+3.40 
+
+> [0– ∞]
+
+0.01 
+
+> [0– ∞]
+
+3.41 
+
+> [0– ∞]
+
+Demonstrator 5/30 
+
+> [7.3–33.6]
+
+3/30 
+
+> [3.5–25.6]
+
+215 
+
+> [0– ∞]
+
+7.17  
+
+> [0– ∞]
+
+NR NR 
+
+41 Table D.1: Episode and training-seed uncertainty: Full-team success gives pooled k/n, rate, and Wilson 95% interval beside the Student 95% interval over three training-seed rates.                                                     
+
+> Task System Pooled k/n, rate [Wilson] Seed mean [Student] Cube, N=4Factorized actor 390 /480, 0 .8125 [0.775, 0.845] 0.8125 [0.584, 1.041] Cube, N=4Pooled joint actor 50 /480, 0 .1042 [0.080, 0.135] 0.1042 [-0.193, 0.401] Scaling, N=3Factorized actor 107 /150, 0 .7133 [0.636, 0.780] 0.7133 [0.506, 0.920] Scaling, N=3Pooled joint actor 50 /150, 0 .3333 [0.263, 0.412] 0.3333 [-0.112, 0.779] Scaling, N=4Factorized actor 87 /150, 0 .5800 [0.500, 0.656] 0.5800 [0.381, 0.779] Scaling, N=4Pooled joint actor 11 /150, 0 .0733 [0.041, 0.127] 0.0733 [-0.030, 0.177] Scaling, N=2Pooled joint actor 56 /150, 0 .3733 [0.300, 0.453] 0.3733 [0.043, 0.704] Critic study Invariant critic 435 /900, 0 .4833 [0.451, 0.516] 0.4833 [0.293, 0.674] Critic study Flat critic 371 /900, 0 .4122 [0.381, 0.445] 0.4122 [0.170, 0.655]
+
+Appendix D. Pick-and-place measurements 
+
+This appendix gives the training-seed uncertainty, the critic-comparison protocol, the candidate-count sweep, and the perturbation and filter settings behind Sections 7.3–7.5. 
+
+Appendix D.1. Training-seed uncertainty 
+
+The scaling study reports three independent training seeds per configuration, with pooled joint actors at N ∈{2, 3, 4} and factorized actors at N ∈ { 3, 4}; each policy has 50 test episodes, giving 150 pooled episodes per configura-tion. The cube-task policies use two disjoint initial-configuration test sets of the training layout with 80 episodes each, giving 160 episodes per seed and 480 per actor path. Pooled Wilson 95% intervals describe episode precision condi-tional on the trained policies. The seed mean receives a Student t 95% interval with two degrees of freedom, computed from the unrounded per-seed counts; it treats training seeds as independent, approximately normal observations, and its bounds may fall outside [0 , 1]. Table D.1 separates the two scales of uncertainty. The mean factorized-minus-pooled-joint success di ff erence is 0.708 on the cube task, with seed-paired Student 95% interval [0 .605 , 0.812], and 0 .507 for four-arm scaling, with interval [0 .306 , 0.707]. Three-arm scaling gives 0 .380 with interval [ −0.067 , 0.827], so its seed-level interval spans zero while the pooled episode intervals separate. The component study reports one training seed per control under its stated recipe, and its contrasts are descriptive. The full configuration reaches 147 /160 successes, against 0 .100 for the settings-matched joint actor and 0 .413 for Flow-BC; one-candidate, task-only, and one-step controls range from 0 .631 to 0 .731. 
+
+Appendix D.2. Critic comparison protocol 
+
+The controlled critic comparison trains eight policies for 15 ,000 o ffl ine updates on 189 demonstration scenes. The six principal runs share M = 12, K = 4, h = 4, critic weights (1 .0, 1.0, 0.9), full masking, waypoint-augmented records, and the same three training seeds; the selection-bias coe ffi cients are (0 .12 , 0.08), and the ensemble reducer is the arithmetic mean. Each policy is evaluated on 100 benchmark scenes (identifiers 300–399) with three policy-noise seeds per scene, giving 300 episodes per policy and 900 per critic; the same scenes served the architecture choice. The invariant-minus-flat di ff erences at the three seeds are 29 /300, 12 /300, and 23 /300, with mean 0 .0711, seed-paired Student 95% interval [ −0.000280 , 0.142503], and paired hierarchical-bootstrap interval [0 .0222 , 0.1178]; the bootstrap resamples training seeds and scene clusters with each scene’s three replicates kept together. Two structural controls at the first seed replace the factorized actor with the ordered joint actor or the four-step chunk with one-step actions. A control enters the critic analysis when it reaches at least 5 successes in its first 90 evaluation episodes, a criterion fixed before evaluation: the one-step control qualifies with 7 /90 (23 /300 overall), and the ordered joint actor records 0 /90 (1 /300 overall). 
+
+Appendix D.3. Candidate-count sweep 
+
+Table D.2 evaluates the same trained factorized policies with 1 to 32 candidates, using evaluation seeds separate from the actor-path scaling comparison. The training setting M = 8 gives the highest mean at both team sizes, and larger candidate counts give nonmonotonic completion. 42 Table D.2: Candidate-count sweep: Full-team success of the three- and four-arm factorized policies, with 50 episodes per training seed for each candidate count.                             
+
+> Candidates N=3N=4
+> M=1101 /150 (67 .3%) 72 /150 (48 .0%)
+> M=4105 /150 (70 .0%) 68 /150 (45 .3%)
+> M=8107 /150 (71 .3%) 80 /150 (53 .3%)
+> M=16 101 /150 (67 .3%) 71 /150 (47 .3%)
+> M=32 97 /150 (64 .7%) 76 /150 (50 .7%)
+
+Appendix D.4. Pose perturbation and separation filter settings 
+
+The pose test fixes each selected policy and evaluates 50 episodes per training seed at mild (0 .01 m , 0.05 rad), training-level (0 .02 m , 0.10 rad), and hard (0 .05 m , 0.30 rad) position and yaw half-widths of uniform object-pose o ff -sets. Cube perturbation resets use identifiers 50000–50049 for each of the three selected policies, and scaling-policy robustness uses 60000–60049. The endpoint separation filter predicts each candidate’s minimum pairwise end-e ff ector link-frame separation across chunk endpoints in an isolated forward-kinematic copy of the current joint state, assuming exact tracking of the clipped, scaled joint increments. Selection takes the highest-scoring candidate that meets the threshold; when every candidate violates it, selection takes the candidate with the greatest predicted separation and records a fallback. Thresholds are 0, 0 .22, and 0 .33 m, with 0 the pass-through control. Each cube policy uses the first 80-episode reset set with initial-joint noise 0 .04 rad, and one scaling policy uses 50 resets with 0 .08 rad. The swept-geometry filter checks distinct robot bodies, carried objects, and their pairs in an isolated kinematic world at the initial state and at the midpoint and endpoint of each primitive joint-target segment. Among admissible candidates it selects the highest value; when every candidate violates the sampled clearance margin, it selects the candidate with the greatest prefix-minimum clearance, executes its first primitive, and replans. Its recorded latency of 357–570 ms per selection covers candidate prediction and filter selection on the loaded machine. 
+
+References 
+
+Chi, C., Xu, Z., Feng, S., Cousineau, E., Du, Y., Burchfiel, B., Tedrake, R., Song, S., 2025. Di ff usion policy: Visuomotor policy learning via action di ff usion. The International Journal of Robotics Research 44, 1684–1704. doi: 10.1177/02783649241273668 .David, H.A., Nagaraja, H.N., 2003. Order Statistics. 3rd ed., John Wiley & Sons. doi: 10.1002/0471722162 .Erdmann, M., Lozano-Pérez, T., 1987. On multiple moving objects. Algorithmica 2, 477–521. doi: 10.1007/BF 01840371 .Fu, H., Liu, W., Zhou, S., 2025. Intrinsic-motivation multi-robot social formation navigation with coordinated ex-ploration. Engineering Applications of Artificial Intelligence 159, 111740. doi: 10.1016/j.engappai.2025. 111740 .Gai, Y., Zhang, J., Wu, D., Chen, K., 2024. Local connection reinforcement learning method for e ffi cient robotic peg-in-hole assembly. Engineering Applications of Artificial Intelligence 133, 108520. doi: 10.1016/j.engapp ai.2024.108520 .Güitta-López, L., Güitta-López, L., Boal, J., López-López, Á.J., 2025. Sim-to-real transfer via a Style-Identified Cycle Consistent Generative Adversarial Network: Zero-shot deployment on robotic manipulators through visual domain adaptation. Engineering Applications of Artificial Intelligence 159, 111510. doi: 10.1016/j.engappai .2025.111510 .Gupta, J.K., Egorov, M., Kochenderfer, M., 2017. Cooperative multi-agent control using deep reinforcement learning, in: Autonomous Agents and Multiagent Systems. Springer. volume 10642 of Lecture Notes in Computer Science ,pp. 66–83. doi: 10.1007/978-3-319-71682-4_5 .43 Ha, H., Xu, J., Song, S., 2021. Learning a decentralized multi-arm motion planner, in: Proceedings of the 2020 Conference on Robot Learning, PMLR. pp. 103–114. URL: https://proceedings.mlr.press/v155/ha21a .html .He, C., Sznaier Camps, G.M., Liu, X., Schwager, M., Sartoretti, G.A., 2025. Latent theory of mind: A decentralized di ff usion architecture for cooperative manipulation, in: Proceedings of The 9th Conference on Robot Learning, PMLR. pp. 392–405. URL: https://proceedings.mlr.press/v305/he25a.html .Hendi, S.R., 2026. Wire-harness routing robot. GitHub repository. URL: https://github.com/rezahendi/wir e-harness-robot . accessed 2026-09-28. Huang, P., Liu, R., Aggarwal, S., Liu, C., Li, J., 2025. APEX-MR: Multi-robot asynchronous planning and execution for cooperative assembly, in: Proceedings of Robotics: Science and Systems. doi: 10.15607/RSS.2025.XXI.098 .Idoko, S., Jadhav, P., Singh, A.K., 2026. Flow-opt: Scalable centralized multi-robot trajectory optimization with flow matching and di ff erentiable optimization. IEEE Transactions on Automation Science and Engineering 23, 10656–10675. doi: 10.1109/TASE.2026.3696443 .Jermann, T., Kolvenbach, H., Esquivel Estay, F., Kramer, K., Hutter, M., 2024. An e ffi cient multi-robot arm coor-dination strategy for pick-and-place tasks using reinforcement learning. arXiv preprint arXiv:2409.13511 URL: 
+
+https://arxiv.org/abs/2409.13511 , doi: 10.48550/arXiv.2409.13511 .Jose, W.J., Li, Y., Deng, Z., Zhang, H., 2026. Adapting execution-time objectives for multi-robot policies via collab-orative flow policy guidance, in: Proceedings of Robotics: Science and Systems. URL: https://www.robotics proceedings.org/rss22/p033.html , doi: 10.15607/RSS.2026.XXII.033 .Ku ff ner, J.J., LaValle, S.M., 2000. RRT-connect: An e ffi cient approach to single-query path planning, in: Proceedings of the IEEE International Conference on Robotics and Automation (ICRA), pp. 995–1001. doi: 10.1109/ROBOT. 2000.844730 .Lee, D., Lee, D., Zhang, A., 2026. Multi-agent coordination via flow matching, in: Proceedings of the In-ternational Conference on Learning Representations (ICLR). URL: https://arxiv.org/abs/2511.05005 ,
+
+arXiv:2511.05005 .Li, Q., Zhou, Z., Levine, S., 2025. Reinforcement learning with action chunking, in: Advances in Neural Information Processing Systems 38 (NeurIPS), pp. 61781–61816. doi: 10.52202/085713-1856 . arXiv:2507.07969. Lipman, Y., Chen, R.T.Q., Ben-Hamu, H., Nickel, M., Le, M., 2023. Flow matching for generative modeling, in: International Conference on Learning Representations. URL: https://openreview.net/forum?id=PqvMRDCJ T9t . arXiv:2210.02747. Liu, I.J., Yeh, R.A., Schwing, A.G., 2020. PIC: Permutation invariant critic for multi-agent deep reinforcement learning, in: Proceedings of the Conference on Robot Learning, PMLR. pp. 590–602. URL: https://proceedi ngs.mlr.press/v100/liu20a.html .Lowe, R., Wu, Y., Tamar, A., Harb, J., Abbeel, P., Mordatch, I., 2017. Multi-agent actor-critic for mixed cooperative-competitive environments, in: Advances in Neural Information Processing Systems, pp. 6379– 6390. URL: https://proceedings.neurips.cc/paper/2017/hash/68a9750337a418a86fe06c1991a1d 64c-Abstract.html .Parimi, V., Williams, B.C., 2025. Di ff usion-guided multi-arm motion planning, in: Proceedings of The 9th Conference on Robot Learning, PMLR. pp. 4684–4696. URL: https://proceedings.mlr.press/v305/parimi25a.htm l.Rashid, T., Samvelyan, M., Schroeder, C., Farquhar, G., Foerster, J., Whiteson, S., 2018. QMIX: Monotonic value function factorisation for deep multi-agent reinforcement learning, in: Proceedings of the 35th International Confer-ence on Machine Learning, pp. 4295–4304. URL: https://proceedings.mlr.press/v80/rashid18a.html .44 Shaoul, Y., Chen, Z., Mohamed, M.N.G., Pecora, F., Likhachev, M., Li, J., 2025a. Collaborative multi-robot non-prehensile manipulation via flow-matching co-generation. doi: 10.48550/arXiv.2511.10874 ,
+
+arXiv:2511.10874 .Shaoul, Y., Mishani, I., Likhachev, M., Li, J., 2024. Accelerating search-based planning for multi-robot manipula-tion by leveraging online-generated experiences, in: Proceedings of the International Conference on Automated Planning and Scheduling (ICAPS), pp. 523–531. doi: 10.1609/icaps.v34i1.31513 .Shaoul, Y., Mishani, I., Vats, S., Li, J., Likhachev, M., 2025b. Multi-robot motion planning with di ff usion models, in: The Thirteenth International Conference on Learning Representations. URL: https://openreview.net/forum ?id=AUCYptvAf3 , arXiv:2410.03072 .Solis, I., Motes, J., Sandström, R., Amato, N.M., 2021. Representation-optimal multi-robot motion planning using conflict-based search. IEEE Robotics and Automation Letters 6, 4608–4615. doi: 10.1109/LRA.2021.3068910 .Xu, Z., Bollig, B., Függer, M., Nowak, T., Le Dréau, V., 2025. Centralized permutation equivariant policy for cooperative multi-agent reinforcement learning. URL: https://arxiv.org/abs/2508.11706 , doi: 10.48550/ arXiv.2508.11706 , arXiv:2508.11706 .Yang, J., Zhu, B., Chen, J., Jiang, Y.G., 2026. Actor-critic for continuous action chunks: A reinforcement learning framework for long-horizon robotic manipulation with sparse reward, in: Proceedings of the AAAI Conference on Artificial Intelligence, pp. 18692–18700. doi: 10.1609/aaai.v40i22.38937 .Yu, C., Velu, A., Vinitsky, E., Gao, J., Wang, Y., Bayen, A., Wu, Y., 2022. The surprising e ff ectiveness of PPO in cooperative multi-agent games, in: Advances in Neural Information Processing Systems, pp. 24611–24624. URL: https://proceedings.neurips.cc/paper_files/paper/2022/hash/9c1535a02f0ce079433344e 14d910597-Abstract.html , doi: 10.52202/068431-1787 .Zaheer, M., Kottur, S., Ravanbakhsh, S., Póczos, B., Salakhutdinov, R., Smola, A.J., 2017. Deep sets, in: Advances in Neural Information Processing Systems. URL: https://proceedings.neurips.cc/paper/2017/hash/f22e 4747da1aa27e363d86d40ff442fe-Abstract.html .Zhang, T., Yu, C., Su, S., Wang, Y., 2025. ReinFlow: Fine-tuning flow matching policy with online reinforcement learning, in: Advances in Neural Information Processing Systems 38. URL: https://proceedings.neurips.cc /paper_files/paper/2025/hash/98d6f928497d9eaad9f320fb2db3040d-Abstract-Conference.html ,doi: 10.52202/085713-3547 .Zhao, T.Z., Kumar, V., Levine, S., Finn, C., 2023. Learning fine-grained bimanual manipulation with low-cost hardware, in: Proceedings of Robotics: Science and Systems (RSS). doi: 10.15607/RSS.2023.XIX.016 .45

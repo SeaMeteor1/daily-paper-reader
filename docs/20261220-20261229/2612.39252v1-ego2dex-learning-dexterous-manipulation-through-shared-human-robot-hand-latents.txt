@@ -1,0 +1,554 @@
+Title: Ego2Dex: Learning Dexterous Manipulation through Shared Human-Robot Hand Latents
+
+URL Source: https://arxiv.org/pdf/2612.39252v1
+
+Published Time: Thu, 24 Dec 2026 03:38:52 GMT
+
+Number of Pages: 20
+
+Markdown Content:
+# Ego2Dex: Learning Dexterous Manipulation through Shared Human–Robot Hand Latents 
+
+## Qingyu Fan 1,2,3 Yong Wang 2 Lei Zhou 2 Jinkun Hao 2 Tianyu Wang 2
+
+## Yanhong Zeng 2 Kecheng Zheng 2,†,* Xing Zhu 2 Yujun Shen 2 Zuxuan Wu 1,3,* 
+
+> 1
+
+Institute of Trustworthy Embodied AI, Fudan University 2Robbyant 3Shanghai Innovation Institute 
+
+> †
+
+Project Lead, *Corresponding Authors 
+
+https://robbyant-research.github.io/Ego2Dex Ego2Dex Egocentric Demonstrations 
+
+~2,000 h   
+
+> Human (MANO)
+> Sharpa Allegro
+> Wuji Shadow
+
+Shared Hand Latent Space               
+
+> Relative Success Rates (π 0.5 = 1)
+> Spatial + Dynamics + Appearance Reference Spatial Visual Combined Instructions Long-horizon Memory Few-shot Generalization
+> 1× 2×
+> DexJoCo Bench2Dex BiDex-100
+> Ego2Dex π0.5 (1×) GR00T N1.7 LingBot-VLA v2
+> Real-World Manipulation Multiple Embodiments Diverse Tasks Generalization & Robustness
+> Unscrew cap Collect a tennis ball
+> Water plants Place vegetables
+> Allegro Sharpa
+> Wuji Shadow
+> Grill food Store frozen food
+> Shelf-to-tray transfer Bimanual watering
+> Object pose Table height
+> Visual Dynamics
+
+Figure 1. Ego2Dex connects human hand poses and native robot joint configurations through a shared hand latent space, enabling world– action model pretraining on egocentric demonstrations and adaptation to dexterous robots. It achieves state-of-the-art performance across simulation benchmarks spanning multiple robot hands, diverse tasks, and evaluation conditions, with further real-world validation. 
+
+## Abstract 
+
+Collecting robot demonstrations for dexterous manipulation at scale is costly. Egocentric human demonstrations capture diverse hand-object interactions and provide scalable super-vision for policy pretraining. However, transferring human hand-motion supervision to multiple robot hands requires an action interface that connects human poses with robot-specific control spaces. We present Ego2Dex, a framework that preserves human hand-pose supervision during pretrain-ing while enabling adaptation to multiple dexterous robot hands through a shared hand latent space. Hand-specific Transformer encoders and decoders learn this space from human hand poses and native robot joint configurations us-ing self-reconstruction and paired cross-hand supervision. We train a world–action model to jointly predict future vi-sual latents and action chunks composed of relative wrist motion and hand latents. Our method achieves state-of-the-art performance across multiple dexterous manipulation benchmarks, with further validation in real-world manipula-tion. Ablation studies show the advantages of hand latents over the fixed-slot action representation and the benefits of a dedicated human-hand branch for cross-hand decoding. 
+
+## 1. Introduction 
+
+Dexterous manipulation requires coordinating wrist motion and finger articulation while interacting with tools, articu-lated objects, and deformable materials. Robot foundation models increasingly connect visual and linguistic knowledge to executable actions [3, 16, 30, 54], but collecting robot 1arXiv:2612.39252v1 [cs.RO] 23 Dec 2026 demonstrations at scale across different dexterous hands re-mains expensive. Target-robot demonstrations provide super-vision for downstream adaptation, while policy pretraining can draw on broader manipulation experience to learn trans-ferable priors. Human egocentric demonstrations provide a scalable source of such pretraining supervision: they capture varied tasks from an interaction-centered viewpoint, with language and hand-motion annotations becoming available at scale [11, 51]. A central challenge is mapping human hand poses to robot joint commands across differences in kinematics and param-eterization. UniDex [49] and EgoScale [51] retarget human demonstrations into robot joint targets before policy learn-ing, making the pretraining labels dependent on the selected robot kinematics and retargeting procedure. For cross-hand control, UniDex uses the Function–Actuator–Aligned Space (FAAS) to align functionally similar actuators through pre-defined slots [49], but the slot mapping itself does not learn cross-hand pose correspondences. XL-VLA [14] learns a shared latent action space for robot hands, but does not ex-plicitly encode human hand poses for policy pretraining. We therefore seek a shared hand latent space that connects hu-man poses with native robot joint configurations, allowing human demonstrations to provide policy-pretraining targets that can be decoded into commands for multiple robot hands. In this paper, we introduce Ego2Dex , a framework for learning dexterous robot policies from human egocentric demonstrations. Ego2Dex combines an Articulation VAE with a world–action model, using a common hand-latent action interface for egocentric pretraining and subsequent robot adaptation. We train a variational autoencoder (Articulation VAE) with hand-specific Transformer encoders and decoders on MANO-derived 3D human hand keypoints [34] and native robot joint configurations. Paired configurations obtained by geometrically retargeting a subset of human poses supervise cross-hand decoding, while independent human and robot samples extend self-reconstruction coverage. During policy pretraining, the frozen human-hand encoder maps annotated human poses to hand-latent action targets. At inference, robot-specific decoders recover native joint commands from the learned hand latents. Together with wrist motion ex-pressed relative to the current wrist pose, these hand latents form a common action representation for policy learning. Beyond hand-pose supervision, egocentric videos also capture how objects and scenes evolve during manipulation. To exploit both sources of supervision, we pretrain a Mixture-of-Transformers (MoT) world–action model (WAM) on hu-man egocentric demonstrations, jointly predicting future visual latents and action chunks in this common representa-tion. The Articulation VAE remains frozen throughout pol-icy learning, maintaining a consistent representation across human pretraining and robot adaptation. During robot post-training, we fine-tune the pretrained policy on target-robot demonstrations without reinitializing the action components, additionally conditioning on the robot’s proprioceptive state. Our main contributions are threefold: (1) We develop an Articulation VAE with hand-specific Transformer encoders and decoders to learn shared latents for human hand poses and native robot joint configurations. (2) We propose an egocentric-to-dexterous transfer frame-work that uses this representation as a common action inter-face for world–action pretraining on human demonstrations and adaptation to multiple dexterous robot hands. (3) We demonstrate leading performance among the com-pared methods across multiple simulation benchmarks, com-plemented by real-world bimanual evaluations and analyses of hand latents, human-hand modeling, and egocentric pre-training. 
+
+## 2. Related Work 
+
+Robot Foundation Models include Transformer-based policies and vision–language–action (VLA) models that map visual observations and language instructions to robot actions [4, 8, 16, 54]. Diffusion- and flow-based ap-proaches enable continuous action generation across em-bodiments [2, 3, 24, 30, 43]. World–action models (WAMs) leverage pretrained video-generation models to couple fu-ture visual prediction with robot action generation through various architectures [7, 13, 17, 20, 35, 40, 47]. 
+
+Robot Learning from Human Data seeks to exploit hu-man demonstrations despite visual and kinematic embod-iment gaps. Prior work learns reusable visual representa-tions [27, 29] or leverages human demonstrations for im-itation learning, co-training, adaptation, and transfer [15, 22, 25, 31, 32, 38, 42]. Annotated egocentric datasets [11] support action-supervised policy pretraining [21, 44, 52], while human videos complement robot demonstrations in generalist VLAs [19, 43]. For gripper-based manipulation, EgoWAM explores world-prediction supervision through human–robot co-training [18]. For dexterous manipula-tion, EgoScale combines retargeted hand-action pretraining with aligned human–robot mid-training [51], while UniDex and EgoEngine convert human demonstrations into robot-executable trajectories [26, 49]. Ego2Dex instead separates human egocentric pretraining from robot-specific action con-version, retaining human hand-pose supervision while using limited pose correspondences to enable transfer across dex-terous hands. 
+
+Cross-Embodiment Action Representations help rec-oncile heterogeneous action spaces for transferable robot learning. Video-based methods infer latent actions from vi-sual transitions without robot action labels [5, 46], whereas 2(a) Articulation VAE (b) Cross-Hand Latent Learning (c) World–Action Learning      
+
+> Current state
+> Text Encoder State Projection Language + State context
+> Current image Future images Action targets Hand type h
+> ×30 ×30
+
+Video Expert Action Expert  
+
+> AdaLN(τ ᵥ) + QKV AdaLN(τ ₐ) + QKV
+
+Joint Self-Attention     
+
+> Cross-Attention Cross-Attention AdaLN(τ ᵥ) + FFN AdaLN(τ ₐ) + FFN
+> Denoised future latents
+> Hand Decoder D r
+> Hand configuration xh
+> Hand-specific Encoder E h
+> Hand-specific Decoder D h
+> Articulation Tokenizer xᵢWᵢ+ b ᵢ
+
+xh Learnable CLS token  
+
+> CMHSA + FFN ×2
+> Mean μ Log-variance
+> CLS
+
+z                   
+
+> Linear Layer +MHSA + FFN ×2 Articulation Readout
+> Learnable target queries x̂ h
+> Human Sharpa Allegro Shadow Wuji
+> Shared 32D latent
+> Self-reconstruction Cross-hand decoding
+> 5 paths
+> Human →human Robot →same robot
+> 16 paths
+> Human →robot Robot →other robot
+> Task prompt
+> “Folding the yellow paper strip” Post-training only Inference only Paired & independent Paired only Wrist Pose Recovery
+> Current wrist pose T t
+> Training only
+> Wan VAE Encoder Rel. wrist motion Hand Encoder E h
+> Current visual latents Future visual latents
+> Add noise
+> Clean motion
+> Add noise
+> Clean hand latents
+> Add noise
+
+Figure 2. Framework. (a) Before policy pretraining, hand-specific Transformer encoders and decoders learn a shared 32D articulation latent space from human keypoints and native robot joints. (b) Paired configurations supervise self-reconstruction and cross-hand decoding, while independent samples extend self-reconstruction coverage. (c) A dual-stream world–action model jointly predicts future visual latents and action chunks comprising relative wrist motion and hand latents. The Articulation VAE remains frozen during policy learning. Robot post-training adds proprioceptive conditioning, and robot-specific decoders recover native joint commands at inference. 
+
+explicit motion representations establish correspondences through hand retargeting, eigengrasps, or aligned actua-tor spaces [10, 48, 49]. Learned approaches further in-clude contrastive pose alignment [1], robot-hand-specific autoencoders with geometric constraints [14], factorized shared and embodiment-specific action codes [6], and latent-conditioned cross-embodiment world models [12]. Ego2Dex learns hand-articulation latents from human keypoints and native robot joints using paired cross-hand decoding and independent self-reconstruction, providing a fixed action in-terface for world–action pretraining and robot adaptation. 
+
+## 3. Method 
+
+We introduce Ego2Dex, a framework for learning dexterous policies from human egocentric demonstrations (Fig. 2). 
+
+3.1. Problem Formulation 
+
+We consider language-conditioned single-arm and bimanual dexterous manipulation. Let Dhum denote human egocen-tric demonstrations containing RGB observations, language instructions, wrist poses, and MANO-derived 3D hand key-points. For a target robot r, demonstrations Dr provide RGB observations, instructions, measured proprioceptive states, and native wrist-pose and finger-joint command targets. At query time t, let ct denote the conditioning context, comprising a visual observation It and language instruction 
+
+ℓ; robot post-training and execution additionally condition on the measured state st. Let At = ( at,k )Kk=1 denote an ordered action chunk in a shared representation, and let V+
+
+t
+
+denote the latent representation of future visual observations. We formulate Ego2Dex as a conditional world–action model: 
+
+( ˆAt, ˆV+
+
+t ) ∼ pθ (At, V+
+
+t | ct). The predicted actions are converted into native robot commands for execution. 
+
+3.2. Shared Hand Articulation Latent Space 
+
+Hand Representations and Supervision. Let H =
+
+{hum } ∪ R denote the human hand and four robot hands, with R = {Sharpa , Allegro , Shadow , Wuji }. For the hu-man hand, xhum consists of 21 MANO-derived [34] 3D keypoints in a wrist-local, canonical right-hand frame, nor-malized by a fixed metric scale that preserves variations in hand size and shape. For robot hand r, xr contains native joint angles normalized using hand-specific joint limits. We construct paired configurations P by geometrically retargeting human hand poses derived from an additional, non-public egocentric demonstration corpus to the four robot hands. These pairs provide supervision for cross-hand de-coding. Independent samples Uh from each hand domain further extend self-reconstruction coverage. Retargeting is used to construct VAE training pairs rather than to convert 3Table 1. DexJoCo simulation results. Success rates (%) across 11 Panda–Allegro tasks under three evaluation conditions, reported as mean 
+
+± sample SD over three evaluation seeds. Bold and underlined values denote the highest and second-highest column means, respectively. Method Task groups Evaluation conditions Overall 
+
+Single-arm Bimanual Spatial Spatial + Dynamics Spatial + Appearance EgoSteer 58 .9 23 .6 47 .2 ±0.6 44 .3 ±0.9 37 .1 ±0.6 42 .8 ±0.3
+
+EgoWAM 31 .9 6.9 27 .9 ±0.7 28 .4 ±1.3 5.4 ±0.7 20 .5 ±0.5
+
+GR00T N1.7 51 .7 10 .3 33 .9 ±2.3 33 .4 ±0.9 31 .4 ±1.4 32 .9 ±1.1
+
+LD4WAM 57 .4 38 .3 54 .2 ±2.7 53 .5 ±3.4 38 .5 ±1.5 48 .7 ±2.2
+
+LingBot-VLA v2 55 .3 29 .5 44 .8 ±1.5 45 .5 ±1.6 40 .4 ±0.5 43 .6 ±1.0
+
+π0.5 53 .7 22 .7 40 .8 ±1.5 41 .2 ±1.4 36 .8 ±1.2 39 .6 ±0.7
+
+OpenWAM 64 .1 46 .1 62 .4 ±1.7 61 .9 ±2.5 43 .4 ±0.4 55 .9 ±1.0
+
+Ego2Dex 67 .0 46 .7 63 .7 ±1.2 62 .7 ±0.8 46 .9 ±1.0 57 .8 ±1.0
+
+the full egocentric video corpus into robot actions. 
+
+Articulation VAE Architecture. Each hand h ∈ H has a separate Transformer encoder Eh and decoder Dh. The en-coder embeds each keypoint or joint coordinate as an articu-lation token using articulation-specific tokenizers inspired by FT-Transformer [9] and aggregates them through a learned CLS token to parameterize a 32-dimensional Gaussian latent 
+
+zh. Each decoder reconstructs its hand representation using latent-conditioned learned output queries and hand-specific readouts. For paired configurations, a latent zh can also be decoded into a target robot hand r as ˆxr←h = Dr (zh).Training includes five self-reconstruction routes and 16 di-rected cross-hand routes: four human-to-robot and 12 robot-to-robot routes. The human decoder receives only human latents. The hand-specific encoders and decoders do not share parameters, and we impose no explicit latent equality or contrastive objective. Instead, paired cross-hand decoding encourages compatibility across hand representations. 
+
+Learning Objective. Paired configurations supervise both self-reconstruction and cross-hand decoding, while inde-pendent samples contribute to self-reconstruction and KL regularization. The self-reconstruction loss Lself measures MSE over normalized human keypoints or robot joint coor-dinates, with equal weighting across hand types and between paired and independent samples. For human-to-robot de-coding, Lq additionally supervises the predicted robot joint configurations against their paired targets. For all cross-hand routes h → r, we apply differentiable forward kinematics (FK) to the decoded robot joints. Let 
+
+ˆvi and vri denote the predicted and target-robot thumb-to-finger vectors, respectively. We supervise both their relative distances and directions: 
+
+ℓgap =⟨︁ wi(∥ˆvi∥2 − ∥ vri ∥2)2⟩︁ i ,ℓdir = ⟨wi(1 − cos(ˆ vi, v ri )) ⟩i , (1) where wi = exp( −α∥vhum  
+
+> i
+
+∥2) uses the corresponding hu-man thumb-to-fingertip distance to emphasize smaller gaps. The losses Lgap and Ldir average these terms over valid cross-hand routes. For robot self-reconstruction, we addi-tionally apply FK-based fingertip-position, thumb-gap, and finger-direction constraints, denoted Lgeom .Together with the Gaussian KL regularizer LKL , the com-plete objective is 
+
+LVAE = Lself + Lq + λgap Lgap 
+
++ λdir Ldir + Lgeom + λKL LKL . (2) 
+
+3.3. World–Action Model 
+
+Action Representation. We combine relative wrist motion and hand articulation latents into a common action represen-tation. For each side b ∈ { L, R }, let T bt = ( Rbt , p bt ) denote the query wrist pose and T b,⋆ t,k = ( Rb,⋆ t,k , p b,⋆ t,k ) the kth target wrist pose. All wrist targets in an action chunk are expressed relative to the same query-time frame: 
+
+∆pbt,k = ( Rbt )⊤(pb,⋆ t,k − pbt ),
+
+∆Rbt,k = ( Rbt )⊤Rb,⋆ t,k . (3) Each wrist target is represented as wbt,k =[∆ pbt,k , ρ 6(∆ Rbt,k )] ∈ R9, where ρ6 is the continuous 6D ro-tation representation [53]. Human keypoints and native robot joint targets are encoded into hand latents using the posterior means of their corresponding Articulation VAE encoders. After normalization, the common action representation is 
+
+at,k = [ ¯ wLt,k , ¯wRt,k , ¯zLt,k , ¯zRt,k ] ∈ R82 , (4) where the bars denote normalized components. Validity masks handle missing hands and unavailable annotations. 
+
+Model Architecture. We adopt the dual-stream Mixture-of-Transformers (MoT) architecture following OpenWAM-4Table 2. Bench2Dex simulation results. Success rates (%) across eight task–embodiment settings (3 Sharpa, 2 Wuji, 2 Shadow, 1 Allegro), with equal weighting across tasks and conditions. Our evaluations report mean ± sample SD over three evaluation seeds. †Published results retain their original protocols. V+P denotes vision and proprioception; +T adds tactile input. Bold and underlined values indicate the highest and second-highest column means, including ties at reported precision. Method Task groups Evaluation conditions Overall 
+
+Sharpa Wuji Shadow Allegro Reference Spatial Visual Combined ACT † 5.2 9.8 0.8 2.0 13 .8 3.0 1.3 1.3 4.8
+
+GR00T N1.7 (V+P) † 12 .2 21 .8 3.3 13 .0 21 .8 6.0 10 .3 11 .8 12 .4
+
+GR00T N1.7 (+T) † 11 .3 27 .0 1.8 11 .5 25 .3 4.8 11 .0 10 .5 12 .9
+
+π0.5 11 .8 26 .3 7.8 21 .0 23 .5 ±0.4 12 .2 ±0.6 13 .6 ±1.3 13 .0 ±1.3 15 .6 ±0.8
+
+LingBot-VLA v2 12 .2 27 .5 18 .0 23 .7 28 .9 ±1.4 17 .8 ±0.5 14 .5 ±2.4 14 .3 ±0.8 18 .9 ±1.0
+
+Ego2Dex 21 .1 47 .4 27 .8 47 .5 41 .3 ±0.6 27 .3 ±1.1 32 .2 ±0.9 29 .9 ±2.2 32 .7 ±0.7
+
+α [40], comprising a video DiT and an action DiT that pre-dict future visual latents V+ 
+
+> t
+
+and action chunks At, respec-tively. The video VAE encodes the current observation into a clean visual prefix. Joint self-attention enables interaction between the two streams while preventing the clean prefix from attending to noisy future tokens. Both streams addi-tionally attend to language context through cross-attention. 
+
+3.4. Egocentric-to-Dexterous Transfer 
+
+Egocentric Pretraining. With the Articulation VAE fixed, we pretrain the world–action model on human egocentric demonstrations, using human hand annotations as latent action targets without retargeting the video corpus to robot joint spaces. We initialize the video DiT from Wan2.2-TI2V-5B [37] and adopt its pretrained video VAE and UMT5 text encoder, while initializing the action DiT from scratch. Both DiTs are optimized with flow matching [23, 40], while both VAEs and the text encoder remain frozen. 
+
+Robot Post-Training and Inference. We fine-tune both DiTs on target-robot demonstrations using the same objec-tive, while keeping the Articulation VAE, video VAE, and text encoder frozen. A learned projection maps the measured proprioceptive state, comprising wrist poses and joint values in an actuator-aligned layout [49], to a conditioning token appended to the language context. At inference, the two streams are jointly denoised, but only actions are decoded for control. Hand latents are de-standardized and mapped to native joint commands through the target robot’s Articulation VAE decoder, while relative wrist motions are transformed back into executable targets. 
+
+## 4. Experiments 
+
+We evaluate our method in simulation and on a real-world bimanual platform, with ablation studies and an analysis of the Articulation VAE. Additional details are provided in the supplementary material. 
+
+Table 3. Action representation and egocentric pretraining. Over-all SR (%) and pretraining gains ( ∆, in percentage points), reported as mean ± sample SD over three evaluation seeds. Gains are com-puted relative to None within each representation. Pretraining FAAS Hand latents SR ∆ SR ∆
+
+DexJoCo 
+
+None 49 .2 ±0.9 — 51 .5 ±1.4 —Ego 54 .8 ±2.1 +5 .6 ±2.3 57 .8 ±1.0 +6 .3 ±2.2
+
+Bench2Dex 
+
+None 25 .2 ±1.2 — 28 .1 ±1.0 —Ego 28 .4 ±1.8 +3 .2 ±1.4 32 .7 ±0.7 +4 .6 ±1.6
+
+4.1. Experimental Setup 
+
+Data and Training. Our pretraining corpus comprises ap-proximately 800 h of EgoDex [11] and 1,200 h of the addi-tional corpus, totaling about 2,000 h of human egocentric demonstrations. We pretrain on this corpus for 15k updates with a global batch size of 4,096, then post-train for 30k updates on DexJoCo and 20k updates on Bench2Dex, both with a global batch size of 256. 
+
+Benchmarks. DexJoCo [39] comprises 11 Panda–Allegro tasks, including six single-arm and five bimanual tasks covering tool use and coordinated manipulation. We use 100 robot demonstrations per task for post-training. On Bench2Dex [45], we evaluate eight task–embodiment set-tings spanning Wuji, Sharpa, Shadow, and Allegro hands on UR5, IIWA7, and Panda arms, with 50 training demonstra-tions per task. Our policies use a single overhead RGB view on both benchmarks, without wrist-camera or tactile inputs. 
+
+Evaluation Conditions. On DexJoCo, Spatial randomizes object poses and table height, while Spatial + Dynamics 
+
+5Table 4. Real-world manipulation results. Progress scores (Score) and success rates (SR, %) across five tasks. Each method is evaluated over 20 trials per task after 30k mixed-task training updates. Overall averages the five tasks. Bold and underlined values denote the highest and second-highest results per column, including ties. Method Tennis ball collection Bottle cap unscrewing Plant watering Vegetable placement Towel stowing Overall                                                                            
+
+> Score SR Score SR Score SR Score SR Score SR Score SR
+> π0.542 .525 .053 .050 .067 .545 .043 .530 .036 .520 .048 .634 .0
+> GR00T N1.7 73 .860 .035 .025 .070 .050 .037 .530 .070 .040 .057 .341 .0
+> LingBot-VLA v2 51 .335 .037 .025 .078 .540 .043 .520 .065 .540 .055 .132 .0
+> Ego2Dex (w/o pretraining) 50 .035 .013 .05.059 .030 .022 .010 .037 .010 .036 .218 .0
+> Ego2Dex 68 .860 .042 .035 .074 .545 .052 .540 .059 .045 .059 .445 .0RealSense D435 UR7e UR7e Sharpa Wave W01 Sharpa Wave W01
+> Figure 3. Real-world platform and task objects. Two Universal Robots UR7e arms are equipped with Sharpa Wave W01 hands; a head-mounted RealSense D435 camera observes the workspace.
+
+additionally varies task-dependent physical parameters. Spa-tial + Appearance adds table-texture and lighting variations to Spatial while keeping the training camera pose fixed. On Bench2Dex, four conditions correspond to the official None, Equivariance-only, Invariance-only, and Full channels. Ref-erence replays anchor scene configurations; Spatial varies object poses and table height; Visual varies background, ta-ble texture, lighting, clutter, and camera pose; and Combined 
+
+independently varies both spatial and visual factors. 
+
+Metrics and Execution. We report episode success rate (SR) using the task-specific success criteria. For our simula-tion evaluations, each task–condition pair is evaluated over 50 episodes for each of three evaluation seeds. We average tasks and conditions equally within each seed and report the mean and sample standard deviation across seeds. Our policies predict 32-step action chunks, using asynchronous inference on DexJoCo and synchronous execution of the first 16 targets on Bench2Dex. 
+
+Baselines. On DexJoCo, we compare against generalist VLAs and WAM-based approaches, including methods lever-aging egocentric human data [2, 18, 30, 36, 40, 43, 52]. For Bench2Dex, we include published results and our own reproductions of π0.5 and LingBot-VLA v2 on the same eight task–embodiment settings [2, 30, 43, 50]. Across both benchmarks, baselines trained by us use the same number of training updates and global batch size as our method, while retaining their method-specific initialization and action inter-faces. 
+
+4.2. Simulation Results 
+
+DexJoCo. Ego2Dex achieves 57.8% overall SR, outper-forming OpenWAM by 1.9 percentage points (pp) despite using only ∼2,000 h of egocentric data and 15k pretraining updates, compared with OpenWAM’s ∼6,400 h of human and robot data and 156k updates [40] (Table 1). Ego2Dex leads across both task groups and all three evaluation condi-tions, with its largest margin over OpenWAM under appear-ance variations (3.5 pp). Performance remains stable under dynamics perturbations but drops under appearance changes, highlighting challenges in visual robustness. 
+
+Bench2Dex. Ego2Dex achieves 32.7% overall SR across eight task–embodiment settings, outperforming LingBot-VLA v2 by 13.8 pp (Table 2). It also leads across all four evaluation conditions, although performance declines under perturbations relative to the Reference setting. This advan-tage extends across all four hand-specific task groups, with particularly large margins on Wuji and Allegro. Ego2Dex also achieves state-of-the-art performance on BiDex-100 [41], which evaluates general-purpose manipula-tion capabilities (see supplementary material). 6Table 5. Articulation VAE reconstruction and cross-hand decod-ing. H→R and R →R denote human-to-robot and robot-to-robot decoding, respectively. Robot self-reconstruction uses native hand joint commands also used in VAE training, whereas cross-hand decoding uses held-out human demonstrations. Metric / dataset DexLatent Larger DexLatent Articulation VAE (ours) Parameters (M) 0.221 0.909 0.899                      
+
+> Human self-reconstruction (MPJPE, mm ↓)
+> EgoDex 1.444 1.347 1.073
+> Additional corpus 1.837 1.495 1.183
+> Robot self-reconstruction (fingertip error, mm ↓)
+> DexJoCo 1.801 1.238 0.755
+> Bench2Dex 2.249 1.470 0.971
+> Cross-hand decoding (fingertip error, mm ↓)
+> H→R2.696 1.741 1.246
+> R→R4.805 4.332 2.863
+
+4.3. Ablation Studies 
+
+Egocentric Pretraining and Action Representation. We compare FAAS [49] and our hand latents using the same world–action backbone and source data, with matched train-ing schedules (Table 3). For the FAAS baseline, human hand motions are represented by precomputed joint trajectories retargeted to Sharpa, following EgoScale [51], then normal-ized and mapped to FAAS actuator slots. Our method instead encodes human keypoints directly through the frozen human branch of the Articulation VAE. For each representation, 
+
+None trains the world–action model directly on target-robot demonstrations, whereas Ego starts robot post-training from an egocentric pretraining checkpoint. Both hand-latent set-tings use the same pretrained, frozen Articulation VAE. Egocentric pretraining improves overall SR for both rep-resentations on both benchmarks. Hand latents outperform FAAS even without egocentric pretraining, and the advan-tage persists after pretraining. Their observed pretraining gains are also numerically larger than those of FAAS (6.3 ver-sus 5.6 pp on DexJoCo and 4.6 versus 3.2 pp on Bench2Dex). Together, these results support the use of direct human-hand latent supervision for egocentric-to-robot transfer. 
+
+4.4. Real-World Experiments 
+
+Setup and Tasks. We evaluate five real-world tasks on the platform shown in Fig. 3: Tennis Ball Collection , Bot-tle Cap Unscrewing , Plant Watering , Vegetable Placement ,and Towel Stowing . These tasks assess bimanual coordina-tion, precise manipulation, and instruction following. Post-training uses 150 demonstrations per task. We report task success rates and task progress scores, with scoring criteria and illustrated task procedures provided in the supplemen-                       
+
+> Table 6. Effect of explicit human-hand modeling. The ablation removes the human encoder, decoder, and associated supervision while retaining human-derived robot pose pairs and geometric weighting. R→R denotes robot-to-robot decoding. Policy SR is evaluated without egocentric pretraining and reported as mean ±
+> sample SD over three evaluation seeds. Human branch R→R decoding Policy SR (%) ↑
+> Tip error (mm) ↓
+> Joint MAE (◦)↓DexJoCo Bench2Dex Without 5.139 6.756 50 .5±1.726 .3±0.4
+> With 2.863 4.000 51 .5±1.428 .1±1.0
+
+tary material. All methods are trained for 30k updates on mixed-task demonstrations and evaluated over 20 trials per task (Ta-ble 4). Egocentric pretraining raises overall success rates from 18.0% to 45.0%, with gains across all five tasks. On Vegetable Placement, Ego2Dex achieves the highest success rate (40.0%) and the largest pretraining gain in progress score (+30.5 points), suggesting benefits for language-guided ma-nipulation. Despite leading overall, Ego2Dex trails π0.5 on Bottle Cap Unscrewing, indicating room for improvement in precision-intensive manipulation. 
+
+4.5. Articulation VAE Evaluation 
+
+Comparison with DexLatent. We evaluate our Articu-lation VAE against DexLatent, the hand-latent model in-troduced by XL-VLA [14], and a wider DexLatent variant (Larger DexLatent). DexLatent uses separate MLP encoders and decoders for each robot hand. For a controlled compari-son, we extend DexLatent with a human keypoint branch and retrain both baselines using the same training data, protocol, and objectives as our model. The wider DexLatent controls for parameter count (Table 5). All models use 32D latents and are trained from random initialization for 60k updates using the same training seed. Evaluation uses deterministic posterior means. 
+
+Evaluation Protocol. Human reconstruction uses fixed 20k-frame subsets held out from VAE training, one from EgoDex and one from the additional corpus. Robot recon-struction uses native hand joint commands from DexJoCo and Bench2Dex that are also used in VAE training. Cross-hand decoding uses 20k paired configurations derived from human demonstrations held out from VAE training, with er-rors averaged over four human-to-robot or 12 robot-to-robot routes against target-robot labels. Human reconstruction reports mean per-joint position error (MPJPE) over 20 non-wrist keypoints; robot reconstruction reports fingertip error over the thumb, index, middle, and ring fingertips, and joint mean absolute error (MAE). MPJPE and fingertip error are 7UMAP 1 UMAP 2 UMAP 3                   
+
+> UMAP 1 UMAP 2 UMAP 3
+> UMAP 1 UMAP 2 UMAP 3
+> UMAP 1 UMAP 2 UMAP 3
+> UMAP 1 UMAP 2 UMAP 3
+> UMAP 1 UMAP 2 UMAP 3
+> 050 100
+> (a) DexLatent (b) Larger DexLatent (c) Articulation VAE (d) Source pose type (e) Minimum thumb gap (f) Source hand side
+> mm Human Sharpa Allegro Shadow Wuji Pinch Small gap Envelope Open Other Left Right
+
+Figure 4. Hand-latent structure. (a)–(c) Independently fitted UMAP projections of 32D posterior means from the same 20k paired configurations. (d)–(f) The projection in (c), recolored by source hand-pose type, thumb-to-fingertip gap, and original hand side (before right-hand canonicalization). Pose types and gaps are computed from the source MANO hand and shared across all five paired representations. The gap is the minimum thumb-tip distance to the index, middle, or ring fingertip (mm), clipped at 100 mm. 
+
+wrist-local Euclidean distances in millimeters without per-example scale fitting or Procrustes alignment; joint MAE is reported in degrees. 
+
+Reconstruction and Cross-Hand Decoding. Our Artic-ulation VAE achieves lower human keypoint and robot fin-gertip reconstruction errors than both DexLatent variants (Table 5). Compared with the similarly sized wider DexLa-tent, it further reduces human-to-robot and robot-to-robot fingertip errors by 28.5% and 33.9%, respectively. These results support the effectiveness of our articulation-token Transformer architecture over MLP-based alternatives at comparable model sizes. 
+
+Role of Explicit Human-Hand Modeling. Human hand poses span a broad range of articulations and can serve as a shared reference for heterogeneous robot hands. To ex-amine the benefit of explicitly modeling this reference, we remove the human encoder, decoder, and associated supervi-sion while retaining the human-derived robot pose pairs and their geometric weighting (Table 6). Including the human branch reduces robot-to-robot fingertip error by 44.3% and joint MAE by 40.8%, while native Bench2Dex fingertip self-reconstruction remains nearly unchanged (0.971 mm with the branch versus 0.958 mm without it). With policy training Human input Sharpa Allegro Shadow Wuji 
+
+> (a)
+> (b)
+> (c)
+
+Figure 5. Human-to-robot hand decoding. Each row shows a source MANO hand mesh alongside robot-hand predictions de-coded from the corresponding human posterior mean. Rows (a)–(c) illustrate pinch, small gap, and envelope poses, respectively. All panels use a common rendering scale. 
+
+using only target-robot demonstrations, the human branch also improves downstream SR by 1.0 and 1.8 pp on DexJoCo and Bench2Dex, respectively. These results support the role of explicit human-hand modeling in learning compatible representations across robot hands. 
+
+Latent Structure and Qualitative Decoding. Figure 4 compares the hand-latent representations of our Articulation VAE and the adapted DexLatent variants using UMAP [28]. While the DexLatent variants form largely separated clusters by hand type, our Articulation VAE exhibits greater overlap across hands, consistent with its lower cross-hand decod-ing errors (Table 5). Within the Articulation VAE projec-tion, different source hand-pose types overlap, the minimum thumb-to-fingertip gap varies gradually, and samples from the original left and right hands are largely intermingled after canonicalization. Figure 5 illustrates how the same human hand latent can be decoded into native joint configurations for four robot hands. Across diverse source poses, the decoded hands exhibit corresponding articulation patterns, from pinching to envelope configurations, despite differences in robot-hand kinematics. 
+
+## 5. Conclusion 
+
+We present Ego2Dex, a framework for learning dexterous manipulation from human egocentric demonstrations. By incorporating human hand poses alongside native robot joint configurations, Ego2Dex uses diverse human articulations as a shared reference for learning compatible representations across multiple dexterous robot hands. It achieves state-of-the-art performance on multiple simulation benchmarks and demonstrates its effectiveness in real-world dexterous manipulation. 8References 
+
+[1] Erik Bauer, Elvis Nava, and Robert K. Katzschmann. Latent action diffusion for cross-embodiment manipulation. In 2026 IEEE International Conference on Robotics and Automation (ICRA) , 2026. 3 [2] Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia, Danny Driess, Adnan Esmail, Michael Robert Equi, Chelsea Finn, Niccolo Fusai, Manuel Y. Galliker, Dibya Ghosh, Lachy Groom, Karol Hausman, brian ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Devin LeBlanc, Sergey Levine, Adrian Li-Bell, Mohith Mothukuri, Suraj Nair, Karl Pertsch, Allen Z. Ren, Lucy Xiaoyang Shi, Laura Smith, Jost Tobias Springenberg, Kyle Stachowicz, James Tanner, Quan Vuong, Homer Walke, Anna Walling, Haohuan Wang, Lili Yu, and Ury Zhilinsky. π0.5: a vision-language-action model with open-world generalization. In Proceedings of The 9th Con-ference on Robot Learning , pages 17–40. PMLR, 2025. 2, 6[3] Kevin Black, Noah Brown, Danny Driess, Adnan Esmail, Michael Robert Equi, Chelsea Finn, Niccolo Fusai, Lachy Groom, Karol Hausman, Brian Ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Sergey Levine, Adrian Li-Bell, Mo-hith Mothukuri, Suraj Nair, Karl Pertsch, Lucy Xiaoyang Shi, Laura Smith, James Tanner, Quan Vuong, Anna Walling, Haohuan Wang, and Ury Zhilinsky. π0: A Vision-Language-Action Flow Model for General Robot Control. In Proceed-ings of Robotics: Science and Systems , LosAngeles, CA, USA, 2025. 1, 2 [4] Anthony Brohan, Noah Brown, Justice Carbajal, Yevgen Chebotar, Joseph Dabis, Chelsea Finn, Keerthana Gopalakr-ishnan, Karol Hausman, Alexander Herzog, Jasmine Hsu, Julian Ibarz, Brian Ichter, Alex Irpan, Tomas Jackson, Sally Jesmonth, Nikhil Joshi, Ryan Julian, Dmitry Kalashnikov, Yuheng Kuang, Isabel Leal, Kuang-Huei Lee, Sergey Levine, Yao Lu, Utsav Malla, Deeksha Manjunath, Igor Mordatch, Ofir Nachum, Carolina Parada, Jodilyn Peralta, Emily Perez, Karl Pertsch, Jornell Quiambao, Kanishka Rao, Michael S Ryoo, Grecia Salazar, Pannag R Sanketi, Kevin Sayed, Jaspiar Singh, Sumedh Sontakke, Austin Stone, Clayton Tan, Huong Tran, Vincent Vanhoucke, Steve Vega, Quan H Vuong, Fei Xia, Ted Xiao, Peng Xu, Sichun Xu, Tianhe Yu, and Bri-anna Zitkovich. RT-1: Robotics Transformer for Real-World Control at Scale. In Proceedings of Robotics: Science and Systems , Daegu, Republic of Korea, 2023. 2 [5] Qingwen Bu, Yanting Yang, Jisong Cai, Shenyuan Gao, Guanghui Ren, Maoqing Yao, Ping Luo, and Hongyang Li. Learning to Act Anywhere with Task-centric Latent Actions. In Proceedings of Robotics: Science and Systems , LosAnge-les, CA, USA, 2025. 2 [6] Qingyuan Cai, Bo Zhang, Yongzhen Huang, and Jianyu Chen. EXE: Egocentric cross-embodiment pretraining via factorized latent actions for VLA models. arXiv preprint arXiv:2610.33685 , 2026. 3 [7] Chi-Lam Cheang, Guangzeng Chen, Ya Jing, Tao Kong, Hang Li, Yifeng Li, Yuxiao Liu, Hongtao Wu, Jiafeng Xu, Yichu Yang, Hanbo Zhang, and Minzhao Zhu. GR-2: A generative video-language-action model with web-scale knowledge for robot manipulation. arXiv preprint arXiv:2410.06158 , 2024. 2[8] Dibya Ghosh, Homer Rich Walke, Karl Pertsch, Kevin Black, Oier Mees, Sudeep Dasari, Joey Hejna, Tobias Kreiman, Charles Xu, Jianlan Luo, You Liang Tan, Lawrence Yun-liang Chen, Quan Vuong, Ted Xiao, Pannag R Sanketi, Dorsa Sadigh, Chelsea Finn, and Sergey Levine. Octo: An Open-Source Generalist Robot Policy. In Proceedings of Robotics: Science and Systems , Delft, Netherlands, 2024. 2 [9] Yury Gorishniy, Ivan Rubachev, Valentin Khrulkov, and Artem Babenko. Revisiting deep learning models for tab-ular data. In Advances in Neural Information Processing Systems , pages 18932–18943. Curran Associates, Inc., 2021. 4[10] Ankur Handa, Karl Van Wyk, Wei Yang, Jacky Liang, Yu-Wei Chao, Qian Wan, Stan Birchfield, Nathan Ratliff, and Dieter Fox. DexPilot: Vision-based teleoperation of dexterous robotic hand-arm system. In 2020 IEEE International Confer-ence on Robotics and Automation (ICRA) , pages 9164–9170, 2020. 3, 13 [11] Ryan Hoque, Peide Huang, David Yoon, Mouli sivapurapu, and Jian Zhang. EgoDex: Learning dexterous manipulation from large-scale egocentric video. In International Confer-ence on Learning Representations , pages 4218–4237, 2026. 2, 5, 13, 15 [12] Huang Huang, Sriram Yenamandra, Arjun Majumdar, Elie Aljalbout, Tushar Nagarajan, Tsung-Yen Yang, Akshara Rai, Michael Rabbat, Li Fei-Fei, Jiajun Wu, Tingfan Wu, and Franziska Meier. Cross-embodiment robot foundation world models with latent actions. In Proceedings of the 43rd Interna-tional Conference on Machine Learning , pages 48175–48191. PMLR, 2026. 3 [13] Wei Huang, Bohan Zhang, Chenzhi Liu, Isabella Liu, Shuai Yang, Weian Mao, Luozhou Wang, Yicheng Xiao, Weifeng Lin, Qixin Hu, Bryan Chu, Sifei Liu, Linxi Fan, Xiao-juan Qi, Song Han, and Yukang Chen. Long-WAM: Scal-ing the context of world-action models. arXiv preprint arXiv:2610.10528 , 2026. 2 [14] Guangqi Jiang, Yutong Liang, Jianglong Ye, Jia-Yang Huang, Changwei Jing, Rocky Duan, Pieter Abbeel, Xiaolong Wang, and Xueyan Zou. Cross-hand latent representation for vision-language-action models. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pages 13496–13507, 2026. 2, 3, 7, 13, 14 [15] Simar Kareer, Dhruv Patel, Ryan Punamiya, Pranay Mathur, Shuo Cheng, Chen Wang, Judy Hoffman, and Danfei Xu. EgoMimic: Scaling imitation learning via egocentric video. In 2025 IEEE International Conference on Robotics and Au-tomation (ICRA) , pages 13226–13233, 2025. 2 [16] Moo Jin Kim, Karl Pertsch, Siddharth Karamcheti, Ted Xiao, Ashwin Balakrishna, Suraj Nair, Rafael Rafailov, Ethan P Foster, Pannag R Sanketi, Quan Vuong, Thomas Kollar, Ben-jamin Burchfiel, Russ Tedrake, Dorsa Sadigh, Sergey Levine, Percy Liang, and Chelsea Finn. OpenVLA: An open-source vision-language-action model. In Proceedings of The 8th Conference on Robot Learning , pages 2679–2713. PMLR, 2025. 1, 2 
+
+9[17] Moo Jin Kim, Yihuai Gao, Tsung-Yi Lin, Yen-Chen Lin, Yunhao Ge, Grace Lam, Percy Liang, Shuran Song, Ming-Yu Liu, Chelsea Finn, and Jinwei Gu. Cosmos Policy: Fine-tuning video models for visuomotor control and planning. In 
+
+International Conference on Learning Representations , pages 71531–71552, 2026. 2 [18] Baoyu Li, Xinchen Yin, Mengying Lin, Yixin Zhang, and Danfei Xu. EgoWAM: World action models beyond pixels with in-the-wild egocentric human data. In Proceedings of the Conference on Robot Learning (CoRL) , 2026. 2, 6 [19] Hao Li, Ganlong Zhao, Yufei Liu, Haotian Hou, Guoquan Ye, Tongyan Fang, Chunxiao Liu, Siyuan Huang, Jianbo Liu, Xiaogang Wang, and Hongsheng Li. ACE-Ego: Unifying Egocentric Human and Robotic Data for VLA Pretraining. In 
+
+Proceedings of the Conference on Robot Learning (CoRL) ,2026. 2 [20] Lin Li, Qihang Zhang, Yiming Luo, Shuai Yang, Ruilin Wang, Luyao Zhang, Mingrui Yu, Zelin Gao, Nan Xue, Boyu Zhou, Xing Zhu, Mingyu Ding, Yujun Shen, and Yinghao Xu. Causal World Modeling for Robot Control. In Proceedings of Robotics: Science and Systems , Sydney, Australia, 2026. 2 [21] Qixiu Li, Yu Deng, Yaobo Liang, Lin Luo, Lei Zhou, Cheng-tang Yao, Lingqi Zeng, Zhiyuan Feng, Huizhi Liang, Sicheng Xu, Yizhong Zhang, Xi Chen, Hao Chen, Lily Sun, Dong Chen, Jiaolong Yang, and Baining Guo. Scalable vision-language-action model pretraining for robotic manipulation with real-life human activity videos. In Proceedings of the IEEE International Conference on Robotics and Automation (ICRA) , 2026. 2 [22] Xingyao Lin, Guojin Zhong, Tianyi Lu, Ziyi Ye, Yichen Zhu, Zuxuan Wu, and Yu-Gang Jiang. ActiveMimic: Egocentric video pretraining with active perception. In Proceedings of the Conference on Robot Learning (CoRL) , 2026. 2 [23] Yaron Lipman, Ricky T. Q. Chen, Heli Ben-Hamu, Maxim-ilian Nickel, and Matthew Le. Flow matching for genera-tive modeling. In The Eleventh International Conference on Learning Representations , 2023. 5 [24] Songming Liu, Lingxuan Wu, Bangguo Li, Hengkai Tan, Huayu Chen, Zhengyi Wang, Ke Xu, Hang Su, and Jun Zhu. RDT-1B: a diffusion foundation model for bimanual manipu-lation. In International Conference on Learning Representa-tions , pages 29982–30009, 2025. 2 [25] Vincent Liu, Ademi Adeniji, Haotian Zhan, Siddhant Hal-dar, Raunaq Bhirangi, Pieter Abbeel, and Lerrel Pinto. EgoZero: Robot learning from smart glasses. arXiv preprint arXiv:2505.20290 , 2025. 2 [26] Yangcen Liu, Shuo Cheng, Xinchen Yin, Woo Chul Shin, Alfred Cueva, Yiran Yang, Zhenyang Chen, Chuye Zhang, and Danfei Xu. EgoEngine: From egocentric human videos to high-fidelity dexterous robot demonstrations. In Proceedings of the Conference on Robot Learning , 2026. 2 [27] Yecheng Jason Ma, Shagun Sodhani, Dinesh Jayaraman, Os-bert Bastani, Vikash Kumar, and Amy Zhang. VIP: Towards universal visual reward and representation via value-implicit pre-training. In The Eleventh International Conference on Learning Representations , 2023. 2 [28] Leland McInnes, John Healy, and James Melville. UMAP: Uniform manifold approximation and projection for dimen-sion reduction. arXiv preprint arXiv:1802.03426 , 2020. 8 [29] Suraj Nair, Aravind Rajeswaran, Vikash Kumar, Chelsea Finn, and Abhinav Gupta. R3M: A universal visual representation for robot manipulation. In Proceedings of The 6th Conference on Robot Learning , pages 892–909. PMLR, 2023. 2 [30] NVIDIA, Johan Bjorck, Fernando Casta˜ neda, Nikita Cher-niadev, Xingye Da, Runyu Ding, Linxi ”Jim” Fan, Yu Fang, Dieter Fox, Fengyuan Hu, Spencer Huang, Joel Jang, Zhenyu Jiang, Jan Kautz, Kaushil Kundalia, Lawrence Lao, Zhiqi Li, Zongyu Lin, Kevin Lin, Guilin Liu, Edith Llontop, Loic Magne, Ajay Mandlekar, Avnish Narayan, Soroush Nasiriany, Scott Reed, You Liang Tan, Guanzhi Wang, Zu Wang, Jing Wang, Qi Wang, Jiannan Xiang, Yuqi Xie, Yinzhen Xu, Zhen-jia Xu, Seonghyeon Ye, Zhiding Yu, Ao Zhang, Hao Zhang, Yizhou Zhao, Ruijie Zheng, and Yuke Zhu. GR00T N1: An open foundation model for generalist humanoid robots. arXiv preprint arXiv:2503.14734 , 2025. 1, 2, 6 [31] Ryan Punamiya, Dhruv Patel, Patcharapong Aphiwetsa, Pranav Kuppili, Lawrence Zhu, Simar Kareer, Judy Hoffman, and Danfei Xu. EgoBridge: Domain adaptation for generaliz-able imitation from egocentric human data. In Advances in Neural Information Processing Systems , pages 47092–47122. Curran Associates, Inc., 2025. 2 [32] Yuzhe Qin, Yueh-Hua Wu, Shaowei Liu, Hanwen Jiang, Rui-han Yang, Yang Fu, and Xiaolong Wang. DexMV: Imitation learning for dexterous manipulation from human videos. In 
+
+Computer Vision – ECCV 2022 , pages 570–587. Springer, 2022. 2 [33] Yuzhe Qin, Wei Yang, Binghao Huang, Karl Van Wyk, Hao Su, Xiaolong Wang, Yu-Wei Chao, and Dieter Fox. AnyTeleop: A General Vision-Based Dexterous Robot Arm-Hand Teleoperation System. In Proceedings of Robotics: Science and Systems , Daegu, Republic of Korea, 2023. 13 [34] Javier Romero, Dimitrios Tzionas, and Michael J. Black. Embodied hands: modeling and capturing hands and bodies together. ACM Trans. Graph. , 36(6), 2017. 2, 3, 13 [35] Yichao Shen, Fangyun Wei, Zhiying Du, Yaobo Liang, Yan Lu, Jiaolong Yang, Nanning Zheng, and Baining Guo. VideoVLA: Video generators can be generalizable robot ma-nipulators. In Advances in Neural Information Processing Systems , pages 95597–95621. Curran Associates, Inc., 2025. 2[36] Zhenhao Shen, Jiaqi Liang, Jasper Lu, Feng Jiang, Yuran Wang, Chuanbo Wei, Jiayi Liu, Jianchun Yang, Qize Yu, Jiadi You, Ce Hao, Guanqi He, Chen Xie, and Ruihai Wu. LD4WAM: Learning latent dynamics from human videos for world action models. arXiv preprint arXiv:2608.22403 , 2026. 6[37] Team Wan, Ang Wang, Baole Ai, Bin Wen, Chaojie Mao, Chen-Wei Xie, Di Chen, Feiwu Yu, Haiming Zhao, Jianx-iao Yang, Jianyuan Zeng, Jiayu Wang, Jingfeng Zhang, Jin-gren Zhou, Jinkai Wang, Jixuan Chen, Kai Zhu, Kang Zhao, Keyu Yan, Lianghua Huang, Mengyang Feng, Ningyi Zhang, Pandeng Li, Pingyu Wu, Ruihang Chu, Ruili Feng, Shiwei Zhang, Siyang Sun, Tao Fang, Tianxing Wang, Tianyi Gui, Tingyu Weng, Tong Shen, Wei Lin, Wei Wang, Wei Wang, Wenmeng Zhou, Wente Wang, Wenting Shen, Wenyuan Yu, 
+
+10 Xianzhong Shi, Xiaoming Huang, Xin Xu, Yan Kou, Yangyu Lv, Yifei Li, Yijing Liu, Yiming Wang, Yingya Zhang, Yi-tong Huang, Yong Li, You Wu, Yu Liu, Yulin Pan, Yun Zheng, Yuntao Hong, Yupeng Shi, Yutong Feng, Zeyinzi Jiang, Zhen Han, Zhi-Fan Wu, and Ziyu Liu. Wan: Open and advanced large-scale video generative models. arXiv preprint arXiv:2503.20314 , 2025. 5, 15 [38] Chen Wang, Linxi Fan, Jiankai Sun, Ruohan Zhang, Li Fei-Fei, Danfei Xu, Yuke Zhu, and Anima Anandkumar. Mim-icPlay: Long-horizon imitation learning by watching human play. In Proceedings of The 7th Conference on Robot Learn-ing , pages 201–221. PMLR, 2023. 2 [39] Hanwen Wang, Weizhi Zhao, Xiangyu Wang, Siyuan Huang, He Lin, Boyuan Zheng, Rongtao Xu, Gang Wang, Yao Mu, He Wang, Lue Fan, Hongsheng Li, Zhaoxiang Zhang, and Tieniu Tan. DexJoCo: A benchmark and toolkit for task-oriented dexterous manipulation on MuJoCo. arXiv preprint arXiv:2605.16257 , 2026. 5, 16 [40] Yuran Wang, Siqiao Huang, Mingleyang Li, Chenhao Zhang, Jiaqi Liang, Weiyang Jin, Yue Chen, Xuemin Chi, Donghao Zhou, Qize Yu, Yu-Kai Wang, Yuhan Rui, Shenzhe Yao, Zhen Yuan, Zhenhao Shen, Kefei Zhu, Zijie Zhu, Ning Gao, Xi-aowei Chi, Guanqi He, Shanghang Zhang, Hao Dong, Lin Shao, and Hang Zhao. OpenWAM: An open, modular ex-ploration towards systematic world-action model pretraining. 
+
+arXiv preprint arXiv:2609.07398 , 2026. 2, 5, 6, 15 [41] Yong Wang, Kecheng Zheng, Xing Zhu, Chao Xu, Yujun Shen, and Shengze Cai. BiDex-100: A comprehensive bench-mark for bimanual dexterous manipulation across 100+ sim-ulation tasks. arXiv preprint arXiv:2610.25459 , 2026. 6, 18 [42] Zhi Wang, Botao He, Kelin Yu, Seungjae Lee, Ruohan Gao, Furong Huang, and Yiannis Aloimonos. HumanEgo: Zero-shot robot learning from minutes of human egocentric videos. 
+
+arXiv preprint arXiv:2605.24934 , 2026. 2 [43] Wei Wu, Fangjing Wang, Fan Lu, He Sun, Shi Liu, Yunnan Wang, Yibin Yan, Yong Wang, Shuailei Ma, Xinyang Wang, Yibin Liu, Shuai Yang, Tianxiang Zhou, Kejia Zhang, Lei Zhou, Cheng Su, Nan Xue, Bin Tan, Han Zhang, Youchao Zhang, Fei Liao, Xing Zhu, Yujun Shen, and Kecheng Zheng. From foundation to application: Improving VLA models in practice. arXiv preprint arXiv:2607.06403 , 2026. 2, 6 [44] Ruihan Yang, Qinxi Yu, Yecheng Wu, Rui Yan, Borui Li, An-Chieh Cheng, Xueyan Zou, Yunhao Fang, Xuxin Cheng, Ri-Zhao Qiu, Hongxu Yin, Sifei Liu, Song Han, Yao Lu, and Xiaolong Wang. EgoVLA: Learning Vision-Language-Action Models from Egocentric Human Videos. In 2026 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS) , 2026. 2 [45] Zhenjie Yang, Yideng Zhang, Dongjie Zhang, Chenyu Jiang, Xianshuai Liu, Yufeng Li, Zuhao Ge, Xingyu Jiao, Zheng Zhang, Kaiyu He, He Wang, Yuwen Zhong, Yi Deng, Muyun Jiang, Xianliang Huang, Haisheng Su, Donghang Zhang, Jian Zhang, Xue Yang, Hongyang Li, Zuxuan Wu, Yu-Gang Jiang, Xiaosong Jia, and Junchi Yan. Bench2Dex: Benchmarking visuo-tactile bimanual dexterous manipulation across dex-terous hands. arXiv preprint arXiv:2609.15726 , 2026. 5, 16 [46] Seonghyeon Ye, Joel Jang, Byeongguk Jeon, Se June Joo, Jianwei Yang, Baolin Peng, Ajay Mandlekar, Reuben Tan, Yu-Wei Chao, Bill Yuchen Lin, Lars Liden, Kimin Lee, Jianfeng Gao, Luke Zettlemoyer, Dieter Fox, and Minjoon Seo. Latent action pretraining from videos. In International Conference on Learning Representations , pages 28213–28239, 2025. 2 [47] Seonghyeon Ye, Yunhao Ge, Kaiyuan Zheng, Shenyuan Gao, Sihyun Yu, George Kurian, Suneel Indupuru, You Liang Tan, Chuning Zhu, Jiannan Xiang, Ayaan Malik, Kyungmin Lee, William Liang, Nadun Ranawaka, Jiasheng Gu, Yinzhen Xu, Guanzhi Wang, Fengyuan Hu, Avnish Narayan, Johan Bjorck, Jing Wang, Gwanghyun Kim, Dantong Niu, Ruijie Zheng, Yuqi Xie, Jimmy Wu, Qi Wang, Ryan Julian, Danfei Xu, Yilun Du, Yevgen Chebotar, Scott Reed, Jan Kautz, Yuke Zhu, Linxi Fan, and Joel Jang. World action models are zero-shot policies. In Proceedings of the 10th Conference on Robot Learning , 2026. 2 [48] Haoqi Yuan, Bohan Zhou, Yuhui Fu, and Zongqing Lu. Cross-embodiment dexterous grasping with reinforcement learning. In International Conference on Learning Representations ,pages 81413–81434, 2025. 3 [49] Gu Zhang, Qicheng Xu, Haozhe Zhang, Jianhan Ma, Long He, Yiming Bao, Zeyu Ping, Zhecheng Yuan, Chenhao Lu, Chengbo Yuan, Tianhai Liang, Xiaoyu Tian, Maanping Shao, Feihong Zhang, Mingyu Ding, Yang Gao, Hao Zhao, Hang Zhao, and Huazhe Xu. UniDex: A robot foundation suite for universal dexterous hand control from egocentric human videos. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , pages 1841–1852, 2026. 2, 3, 5, 7, 15 [50] Tony Z. Zhao, Vikash Kumar, Sergey Levine, and Chelsea Finn. Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware. In Proceedings of Robotics: Science and Systems , Daegu, Republic of Korea, 2023. 6 [51] Ruijie Zheng, Dantong Niu, Yuqi Xie, Jing Wang, Mengda Xu, Yunfan Jiang, Fernando Casta˜ neda, Fengyuan Hu, You Liang Tan, Letian Fu, Trevor Darrell, Furong Huang, Yuke Zhu, Danfei Xu, and Linxi Fan. EgoScale: Scaling dexterous manipulation with diverse egocentric human data. In Conference on Robot Learning , 2026. 2, 7, 16 [52] Yifan Zhong, Zhang Chen, Tianrui Guan, Fanlian Zeng, Ka Nam Lui, Yuyao Ye, Tingrui Zhang, Jiayi Li, Tianjia He, Wenjie Lou, Ruilin Yan, Xinhao Ji, Guangyu Zhao, Ji-ayuan Zhang, Wenxi Xu, Chengdong Ma, Yuanpei Chen, and Yaodong Yang. EgoSteer: An open-source full-stack system towards steerable dexterous manipulation from egocentric videos. arXiv preprint arXiv:2607.09701 , 2026. 2, 6 [53] Yi Zhou, Connelly Barnes, Jingwan Lu, Jimei Yang, and Hao Li. On the continuity of rotation representations in neural networks. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , 2019. 4 [54] Brianna Zitkovich, Tianhe Yu, Sichun Xu, Peng Xu, Ted Xiao, Fei Xia, Jialin Wu, Paul Wohlhart, Stefan Welker, Ayzaan Wahid, Quan Vuong, Vincent Vanhoucke, Huong Tran, Radu Soricut, Anikait Singh, Jaspiar Singh, Pierre Sermanet, Pannag R. Sanketi, Grecia Salazar, Michael S. Ryoo, Krista Reymann, Kanishka Rao, Karl Pertsch, Igor Mordatch, Henryk Michalewski, Yao Lu, Sergey Levine, Lisa 
+
+11 Lee, Tsang-Wei Edward Lee, Isabel Leal, Yuheng Kuang, Dmitry Kalashnikov, Ryan Julian, Nikhil J. Joshi, Alex Ir-pan, Brian Ichter, Jasmine Hsu, Alexander Herzog, Karol Hausman, Keerthana Gopalakrishnan, Chuyuan Fu, Pete Flo-rence, Chelsea Finn, Kumar Avinava Dubey, Danny Driess, Tianli Ding, Krzysztof Marcin Choromanski, Xi Chen, Yev-gen Chebotar, Justice Carbajal, Noah Brown, Anthony Bro-han, Montserrat Gonzalez Arenas, and Kehang Han. RT-2: Vision-language-action models transfer web knowledge to robotic control. In Proceedings of The 7th Conference on Robot Learning , pages 2165–2183. PMLR, 2023. 1, 2 
+
+12 Ego2Dex: Learning Dexterous Manipulation through Shared Human–Robot Hand Latents 
+
+# Supplementary Material 
+
+## Contents 
+
+A. Articulation VAE Training and Evaluation 13 B. World–Action Model Pretraining and Adaptation 15 C. Evaluation on DexJoCo and Bench2Dex 16 D. BiDex-100 Protocol and Results 18 E. Real-World Task Procedures and Scoring 19 
+
+## A. Articulation VAE Training and Evaluation 
+
+A.1. Hand Representations and Training Data 
+
+The Articulation VAE encodes one hand pose at a time. We express the 21 human keypoints derived from MANO [34] in the wrist frame, reflect left hands into the right-hand con-vention, and divide all coordinates by 0.1 m . This common scale preserves differences in hand size. For Sharpa, Alle-gro, Shadow, and Wuji, the input contains 22, 16, 22, and 20 kinematic joint coordinates, respectively. We map each coordinate linearly from its joint limits to [−1, 1] . The policy represents wrist motion relative to the query-time wrist pose (Sec. B.1). 
+
+Paired configurations. Each entry in the paired training set P links one human pose to retargeted configurations of all four robot hands. We construct one million entries from the training split of the additional, non-public egocentric corpus. Of these, 600k are observed poses. We generate 200k by perturbing the 15 local joint rotations with indepen-dent Gaussian noise (standard deviation 3◦ per axis) while retaining the MANO shape coefficients and scale of each source pose. For the remaining 200k, we draw correlated rotations from a Gaussian fitted in the 45-dimensional pose tangent space and reject draws outside empirical training bounds. Each of these poses inherits its shape and scale from a training example. 
+
+Offline retargeting. We retarget each human pose inde-pendently to each robot hand using a customized version of 
+
+dex-retargeting [33]. For each robot hand, we com-pute a fixed rigid transform by aligning the palm axes and the centroids of the non-thumb knuckles in the neutral human and robot poses. The initial fingertip fit and final optimiza-tion use the transformed wrist-local human keypoints at their original metric scale. We obtain the initial fit with 1,000 AdamW steps using a fingertip inverse-kinematics procedure adapted from DexLatent [14]. A second, DexPilot-style esti-mate [10] fits wrist-to-fingertip and inter-fingertip vectors ad-justed for the robot’s hand proportions. For a third estimate, we refine the initial fingertip fit with a self-collision penalty. We also try the vector-based initialization for this refinement when it satisfies the error bounds below. Starting from each estimate, we run sequential least-squares programming with joint limits. The objective penalizes errors in fingertip posi-tion, distal finger-segment direction, and thumb-to-fingertip displacement, with a separate angular penalty on the direc-tion of each displacement. Additional terms penalize large segment-direction errors and deviations from the robot’s ref-erence joint configuration. During refinement, we allow each fingertip position error and each absolute thumb-to-fingertip distance error to increase by at most 2 mm from its value in the initial fingertip fit (numerical tolerance 1 μm). Among the candidates satisfying these constraints and the joint lim-its, we select the one with the lowest objective value. We store joint angles, fingertip positions from forward kinemat-ics (FK), and a validity flag per hand. All four hands passed these checks on every paired training entry. We record resid-ual self-collisions for diagnostic purposes only. 
+
+Independent configurations. Each hand h also has an independent set Uh for self-reconstruction. For humans, we use a fixed pool of 5 million observed single-hand poses from EgoDex [11] and 5 million from the additional corpus. At each training step, we draw equally from the two sources, use 75% of the sampled poses directly, and perturb the local joint rotations of the remaining 25%. We recompute the per-turbed keypoints using the shape coefficients and effective scale of the sampled hand pose. For each robot hand, we use recorded joint commands for 50% of samples. We generate another 25% by perturbing recorded commands and clip-ping the resulting angles to the joint limits. For the remain-ing 25%, we sample each joint uniformly within its limits. The recorded commands come from Bench2Dex for all four hands, DexJoCo for Allegro, and an additional collection of native Sharpa trajectories. For each pose to be perturbed, we draw a standard deviation uniformly from {0.5, 1, 2, 5}
+
+degrees and apply independent zero-mean Gaussian noise to each human rotation axis or robot joint. The perturbed pose itself is the reconstruction target. 13 A.2. Architecture, Losses, and Optimization 
+
+Each hand has its own encoder and decoder. An articulation-specific affine map embeds each 3D human keypoint or scalar robot joint as a 64-dimensional token. The encoder prepends a learned CLS token. Both networks use two pre-layer-normalized Transformer blocks with four atten-tion heads, a feedforward width of 192, GELU activations, and zero dropout. Two linear projections of the final CLS-token representation give the mean and log variance of a 32-dimensional diagonal Gaussian. The decoder adds a lin-ear projection of the latent to one learned query per output keypoint or joint, then applies the Transformer and a separate readout per query. The human decoder fixes the wrist at zero. Robot decoders apply tanh before mapping outputs back to joint angles. For each source hand h in a paired training entry, we draw one latent zh from its encoder posterior. We pass zh to its own decoder Dh for self-reconstruction and to each robot decoder Dr with r̸ = h for cross-hand decoding. On the five self-reconstruction routes, Lself is the mean squared error (MSE) over the normalized coordinates of the 20 non-wrist human keypoints or all normalized joint angles of the source robot. On the four human-to-robot routes, Lq measures MSE between predicted and target robot joint angles in normalized coordinates. All 16 cross-hand routes use the gap and direction losses in Eq. (1) of the main paper. On Shadow →Allegro, for example, we apply Allegro FK to the joint angles decoded from zShadow . We compare the lengths and directions of the resulting thumb-to-fingertip vectors with those of the paired Allegro pose. All thumb-to-fingertip vectors are in meters. For both losses, we compute wi from the gap ∥vhum  
+
+> i
+
+∥2 on the paired human hand, with α = 12 m −1. A paired example contributes to a route only if its source and target hand labels are both valid. Routes involving Allegro use three finger pairs, and the others use four. We include a direction term only if the reference gap on the target robot is at least 3 mm .For each loss, we divide each route’s sum of weighted errors by its number of valid terms, then average equally over routes with at least one valid term. Robot self-reconstruction also supervises fingertip po-sitions, thumb-to-fingertip gaps, and the directions of the distal finger segments. We divide position and gap errors by 
+
+0.1 m before squaring and measure segment direction error as one minus cosine similarity. For self-reconstruction and KL regularization, we average the paired and independent batch means within each hand, then average equally across hands. The geometric self-reconstruction terms use the four robot hands. Table S1 gives the loss weights from Eq. (2) of the main paper and the training schedule. We add a human keypoint branch to DexLatent [14] and its wider variant, Larger DexLatent. We train both MLP baselines and the Articulation VAE from random                       
+
+> Table S1. Articulation VAE training. The upper rows give loss weights. Each update uses one shared batch of paired poses and a separate batch of independent poses per hand. Batch sizes are global. Setting Value Self-reconstruction MSE / human-to-robot joint MSE
+> 1/1
+> Cross-hand gap / direction 2000 /5
+> Robot self-reconstruction (tip / gap / direction)
+> 1/0.5/0.3
+> KL regularization 10 −5
+> Paired batch / independent batch per hand 4,096 / 16,384 Optimizer / updates / warmup AdamW / 60k / 1k Peak / final learning rate (cosine decay) 10 −3/10 −4
+> Weight decay / gradient norm limit 0.01 /1
+> Precision / GPUs / training seed FP32 / 4 / 92546
+
+initialization with the same data, losses, schedule, and seed. DexLatent and Larger DexLatent have hidden widths of (64 , 128 , 64) and (140 , 280 , 140) , respectively, giving 0.221M and 0.909M parameters across the five hands, com-pared with 0.899M for the Articulation VAE. For the DexLa-tent and Articulation VAE ablations, we remove the human encoder, decoder, and associated supervision. Both ablations retain the paired robot configurations and the human-derived fingertip-gap weights. We evaluate all variants after 60k training updates. 
+
+A.3. Self-Reconstruction and Cross-Hand Decoding 
+
+For human self-reconstruction in Table 5 of the main paper, each corpus contributes a fixed set of 20k frames held out from VAE training. We report mean per-joint position error (MPJPE) in millimeters over the 20 non-wrist keypoints in the wrist frame. Robot self-reconstruction uses native com-mand sets that also contributed to VAE training and model selection. We evaluate 828,533 valid hand frames from DexJoCo and 572,640 from Bench2Dex against the recorded commands clipped to each hand’s joint limits. We give equal weight to the eleven DexJoCo tasks. For Bench2Dex recon-struction, we first average tasks within each hand and then average the four hands equally. To form the paired test set for Table S2, we retarget 20k observed human hand poses from the held-out split of the ad-ditional corpus to all four robot hands (Sec. A.1). Each target decoder takes the source hand’s posterior mean. Fingertip error averages the Euclidean distance between predicted and retargeted positions of the thumb, index, middle, and ring fin-gertips. We compute both fingertip error and MPJPE in the wrist frame without per-example scale fitting or Procrustes alignment. Joint mean absolute error (MAE) averages abso-lute angle errors over the target robot’s joints. 14 Table S2. Decoding errors on the paired test set. Each cell gives fingertip error (mm) / joint mean absolute error ( ◦) for the Articulation VAE. Same-hand entries measure self-reconstruction of retargeted robot poses. Across the 12 robot-to-robot routes, mean fingertip errors (mm) are 2.863 (ours), 4.332 (Larger DexLatent), 4.805 (DexLatent), and 5.139 (ours without the human branch). Bold and underlined values denote the lowest and second-lowest means, respectively. Target robot Source Sharpa Allegro Shadow Wuji Human 1.21 /1.07 1 .00 /0.76 1 .40 /1.34 1 .37 /1.46     
+
+> Sharpa 0.91 /0.63 2 .28 /2.20 2 .24 /3.08 2 .54 /3.55
+> Allegro 2.72 /5.43 0 .83 /0.53 2 .66 /5.09 3 .19 /5.95
+> Shadow 3.24 /4.86 3 .50 /2.89 1 .10 /0.74 3 .88 /5.31
+> Wuji 2.68 /3.73 2 .63 /2.43 2 .79 /3.48 1 .00 /0.82
+
+## B. World–Action Model Pretraining and Adap-tation 
+
+B.1. Observation Windows, Action Targets, and State Conditioning 
+
+At time t, the model conditions on the current RGB image It
+
+and the language instruction. For video supervision, we take nine frames from the same episode at t, t + 4 , . . . , t + 32 ,resizing to 256 × 320 pixels (height × width) by bicubic interpolation when needed. The video VAE compresses the sequence to three latent frames. The first represents It and serves as the clean visual prefix. The other two are the future visual targets. Each window also contains 32 action targets. For egocen-tric pretraining, we construct them from the annotated wrist and hand poses at t + 1 , . . . , t + 32 . For robot post-training, we use the commands issued at t, . . . , t + 31 , starting with the command paired with It. All wrist targets in a chunk are relative to the corresponding hand’s wrist pose at t (main paper, Sec. 3.3). 
+
+Action target encoding and robot state inputs. For each annotated hand, we use the wrist-local MANO keypoints provided for that frame, which incorporate the corresponding shape coefficients and effective scale. We reflect left-hand keypoints into the canonical right-hand frame. For robots, we use native finger-joint commands. In both cases, the hand target is the posterior mean of the corresponding frozen Articulation VAE encoder. Within each training domain, we pool valid left- and right-hand targets to standardize each latent coordinate. Bench2Dex also pools all four robot hands. Standardized hand latents are unclipped. For each wrist coordinate at each action offset, we map the 1st and 99th percentiles to 
+
+−1 and 1. On DexJoCo, we clip the resulting wrist targets   
+
+> Table S3. World–action model training schedules. Each robot dataset has a separate post-training run. Global batch size counts training windows across all devices per optimizer update.
+
+Stage Updates Global batch size Egocentric pretraining 15k 4,096 DexJoCo 30k 256 Bench2Dex 20k 256 BiDex-100 30k 512 Real-world tasks 30k 256 to [−1.5, 1.5] . We leave these targets unclipped during ego-centric pretraining and on Bench2Dex, BiDex-100, and the real-world tasks. Robot post-training and execution also condition on the measured state at t. On each side, we represent the abso-lute wrist pose by nine normalized coordinates and map normalized joint measurements to 32 slots in the Function– Actuator–Aligned Space (FAAS) [49]. We set invalid coor-dinates to zero and linearly project the full 82-dimensional state to a single 4,096-dimensional token appended to the language context. On Bench2Dex, all four hands share this state projection. Each hand uses its own validity mask and Articulation VAE encoder and decoder. 
+
+B.2. Stage-Wise Training and Inference 
+
+Egocentric pretraining uses approximately 2,000 hours of demonstrations from EgoDex [11] and the additional corpus described in Sec. A.1. We initialize the video diffusion Transformer (DiT) from Wan2.2-TI2V-5B [37] and use its video VAE and UMT5 text encoder. We randomly initialize the action DiT. For robot post-training, we transfer both DiTs and the learned action input and output projections, add a trainable state projection, and start a new optimizer. Both stages update the DiTs and keep both VAEs and the text encoder frozen. Post-training and execution use the target domain’s normalization statistics. Both stages use the OpenWAM-α [40] flow-matching schedule (1,000 steps, shift factor 5). For each training window, we independently draw one video timestep and one action timestep, both uniformly from this schedule. Given a clean target x, noise level σ, and independent noise 
+
+ϵ ∼ N (0 , I ), each stream predicts the velocity ϵ − x from 
+
+(1 − σ)x + σϵ . Only the two future latent frames contribute to the video MSE. The Ego2Dex action loss averages sepa-rate MSEs for valid wrist coordinates and valid hand-latent coordinates, omitting empty groups. We sum the timestep-weighted video and action losses and average over the batch. During egocentric pretraining, we sample the start frame 
+
+t uniformly from the annotated frames. We draw again if the window defined in Sec. B.1 is incomplete, crosses a subtask boundary, or has no valid action target. For BiDex-15 100 and the real-world tasks, we identify valid windows in advance and sample uniformly from all such windows in each dataset. On DexJoCo and Bench2Dex, we give each task equal weight and sample uniformly among its valid windows. All runs in Table S3 use AdamW with (β1, β 2) =(0 .9, 0.95) , ϵ = 10 −8, weight decay 0.01, gradient norm clipping at 1, and seed 42. We warm up linearly to 10 −4
+
+over 1k updates on Bench2Dex and 1.5k elsewhere, then apply cosine decay with a 10 −6 floor. Egocentric pretraining uses the first 15k updates of a 30k-update schedule, with two 32-window microbatches per update on each of 64 devices. 
+
+Action representation and egocentric pretraining. 
+
+Table 3 of the main paper compares two action represen-tations with and without egocentric pretraining. None starts from the Wan video initialization and trains directly on robot demonstrations. For Ego , both representations use the same human demonstrations and pretraining budget. Ego2Dex encodes the annotated human keypoints directly. The FAAS baseline uses precomputed Sharpa joint trajectories retar-geted from those poses following EgoScale [51]. It normal-izes the 22 joint angles per hand and maps them to actuator slots. Both hand-latent variants use the same frozen Articu-lation VAE. 
+
+Video–action denoising and robot command decoding. 
+
+At each robot query, we initialize future visual latents and actions with independent Gaussian noise and integrate both streams with ten Euler updates, restoring the clean visual prefix after each update. In simulation and on the real robot, we compare the two most recent velocity predictions within each stream. If both cosine similarities are at least 0.99 for every example in the batch, we reuse the latest predictions for up to three consecutive Euler updates. We also trim excess text padding and cache the text encoder outputs for repeated instructions. Video tokens at the same noise level share timestep embeddings and modulation vectors. The predicted video stays in latent space during control. To recover native joint commands, we undo hand-latent stan-dardization and apply the target robot’s decoder. We undo wrist normalization and compose all 32 offsets for each hand with its measured wrist pose at the query. On DexJoCo, we recover this reference pose by clipping the normalized wrist state to [−1.5, 1.5] and then inverting the state normaliza-tion. Table S4 reports inference time during simulation rollouts. We sum inference wall time across policy servers and divide by the number of 32-step action chunks returned. DexJoCo and Bench2Dex return one chunk per request. BiDex-100 batches queries from multiple environments, so its per-chunk time reflects batched throughput.       
+
+> Table S4. Ego2Dex inference time on NVIDIA L20 GPUs. Tim-ings include each episode’s first query. Only DexJoCo uses separate GPUs for rendering and inference. The BiDex-100 server processes each request in microbatches of up to four chunks. Its timer in-cludes lock acquisition and noise generation. Benchmark Amortized server time (ms/chunk) DexJoCo 197.5 Bench2Dex 191.5 BiDex-100 126.5
+
+## C. Evaluation on DexJoCo and Bench2Dex 
+
+C.1. Tasks, Observations, and Perturbations 
+
+Ego2Dex receives one RGB image, the task instruction, and the measured robot state per query. The overhead view described in Sec. 4.1 of the main paper applies to biman-ual DexJoCo tasks and all Bench2Dex tasks. Single-arm DexJoCo tasks use a third-person RGB view. The controller takes absolute wrist poses and native finger-joint targets for the active hands. We mask the absent side in the state on single-arm tasks. 
+
+DexJoCo. We post-train one policy on 100 demonstra-tions per task across six single-arm and five bimanual Panda– Allegro tasks [39]. All three test conditions vary initial object poses and table height. Spatial + Dynamics addi-tionally varies task-specific physical parameters, such as hammer mass on Hammer Nail. Spatial + Appearance 
+
+varies table texture and illumination in addition to the spatial changes. The observation camera stays at its training pose. Table S5 gives the task criteria and success rates underlying the Ego2Dex row in Table 1 of the main paper. 
+
+Bench2Dex. Table S6 lists the eight Bench2Dex task– embodiment settings we evaluate across four robot hands [45]. We post-train on the original RGB renderings of 50 teleoperated trajectories per task. The Reference condition uses 50 fixed scenes per task, 25 from the original renderings of those trajectories and 25 from their appearance-augmented replays. Spatial changes only object poses and table height. Visual changes only the background, table surface, illumination, clutter, and camera pose. Combined samples both sets of factors independently in a new scene. The benchmark calls these conditions None, Equivariance-only, Invariance-only, and Full, respectively. 
+
+C.2. Chunk Execution and Episode Termination 
+
+DexJoCo. The 30 Hz controller requests a 32-step chunk every five steps. Each chunk starts contributing to the com-mand at its fourth target, three steps after the query. The con-troller holds the initial measured pose until the first chunk 16 Table S5. Ego2Dex on DexJoCo. Success rates (%) over 150 episodes per task and condition (50 per seed). Each criterion must hold for the indicated number of consecutive control steps (one if unspecified). The last column averages conditions and the last row averages tasks. Task Success criterion Spatial Spatial + Dynamics Spatial + Appearance Mean 
+
+Single-arm 
+
+Click Mouse Mouse stays on the pad with the screen blue for 10 steps after a click. 84.0 87.3 73.3 81.6 Fold Glasses Glasses stay inside the case with both temples folded for 50 steps. 77.3 86.7 64.0 76.0 Hammer Nail Nail insertion depth reaches 4 cm. 18.0 14.7 4.7 12.4 Pick Bucket Bucket lifted at least 15 cm with boxed food inside. 92.7 88.7 92.0 91.1 Pinch Tongs After three or more registered pinches, the tongs stay at least 10 cm above the table for 30 steps. 66.7 50.0 62.0 59.6 Water Plant Spray trigger held for 30 steps inside the target region around the plant. Spraying outside the region immediately ends the episode in failure. 88.0 86.0 69.3 81.1 
+
+Bimanual 
+
+Assembly Peg remains in contact with the bottom of the socket for 30 steps. 16.0 16.0 9.3 13.8 Hanoi All three disks rest in size order on the target peg for 20 steps. 73.3 76.0 18.7 56.0 Microwave Cook Food inside the microwave, door closed, and start button touched. 92.7 88.7 76.7 86.0 Photograph Shutter pressed with the handheld camera at the target pose. 62.0 64.0 41.3 55.8 Unlock iPad Screen stays unlocked for 10 steps after the correct passcode is entered. 30.0 31.3 4.7 22.0 All tasks 63.7 62.7 46.9 57.8 Table S6. Ego2Dex on Bench2Dex. Success rates (%) over 150 episodes per task and evaluation condition. The last column averages over the four conditions and the last row over the eight tasks. Task Success criterion (held for 0.5 s) Reference Spatial Visual Combined Mean 
+
+Sharpa / dual IIWA7 
+
+Canned Food Tray Arrangement Four items upright and at rest on the upright tray. 52.0 28.0 31.3 31.3 35.7 Baking Tray Preparation Two boxes, spatula, and brush at rest on the upright tray. 35.3 16.7 21.3 19.3 23.2 Jigsaw Puzzle Assembly Four outer pieces at rest in a rectangle around the fixed piece. 11.3 0.7 4.0 2.0 4.5 
+
+Wuji / dual UR5 
+
+Condiment Box Loading Three condiments at rest inside the upright box, both bottles upright. 73.3 49.3 64.0 56.0 60.7 Ball Box Loading Four balls at rest inside the upright basket. 41.3 24.7 38.0 32.7 34.2 
+
+Shadow / dual UR5 
+
+Fridge Fruit Shelf Sorting Both fruits at rest in their target zones, fridge doors closed. 49.3 52.7 48.0 47.3 49.3 Soup Serving Two scoops served, ladle returned to pot, bowl upright in serving zone. 11.3 2.0 8.0 4.0 6.3 
+
+Allegro / dual Panda 
+
+Sports Ball Cup Sort Four balls at rest in their designated upright cups. 56.7 44.0 42.7 46.7 47.5 All tasks 41.3 27.3 32.2 29.9 32.7 
+
+takes effect. It enforces the delay by buffering early re-sponses and pausing the simulation clock for late ones. At step j = 1 , . . . , m of an m-step overlap, the new chunk receives weight j/ (m + 1) . We blend positions and joint angles linearly and wrist quaternions by shortest-arc spheri-cal interpolation. Click Mouse includes a 30-step alignment phase before the first query. We count success once the crite-rion in Table S5 is met and stop at environment termination or 1,500 policy-controlled steps, whichever comes first. 
+
+Bench2Dex. The controller executes the first 16 targets of each 32-step chunk at 20 Hz. It uses inverse kinematics for the arms, applies the decoded finger-joint commands, and holds each target for up to three 60 Hz physics steps. An 17 Table S7. BiDex-100 results. For each domain and overall, we report strict success rate (SR, %) / mean progress (0–100) over 106 tasks. Capability columns give SR across both domains, with task counts in parentheses. Published baseline results come from BiDex-100 [41]. Both Ego2Dex variants use the same frozen Articulation VAE and 30k robot post-training updates. The ablation omits egocentric policy pretraining. Bold marks the best value for each metric. Strict SR / progress Strict SR by capability (%) Method ID OOD Overall Generalization (40) Instruction following (20) Limited demonstrations (26) Long horizon (10) Memory (10) GR00T N1.7 42.32 / 63.43 5.45 / 20.65 23.89 / 42.04 25.6 13.9 35.8 17.7 12.3                                 
+
+> π0.550.40 / 68.97 3.30 / 14.77 26.85 / 41.87 28.9 19.5 36.3 17.2 18.4
+> LingBot-VLA v2 52.21 / 70.22 1.68 / 11.54 26.94 / 40.88 31.5 18.4 34.8 19.1 13.4 Ego2Dex (w/o pretraining) 51.75 / 69.54 2.57 / 13.14 27.16 / 41.34 29.9 22.0 34.9 23.0 10.8 Ego2Dex 55.64 / 71.88 6.98 / 22.36 31.31 / 47.12 34.0 26.1 40.0 26.2 13.4
+
+episode succeeds once the task condition in Table S6 has held continuously for 0.5 s. The time limit is 1.5 times the expert completion time for the task, with a fallback of 800 control steps if this time is unavailable. 
+
+C.3. Results and Baselines 
+
+For each evaluation seed (0, 1, and 2), we run 50 episodes per task and condition and average the success rates equally over tasks and conditions. The main paper reports the mean and sample standard deviation across these three evaluations of a fixed policy (training seed 42). Ego2Dex succeeds in 2,859 of 4,950 DexJoCo episodes and 1,568 of 4,800 Bench2Dex episodes. From Spatial to Spatial + Appearance 
+
+on DexJoCo, success drops from 73.3% to 18.7% on Hanoi and from 92.7% to 92.0% on Pick Bucket. On Bench2Dex, success ranges from 4.5% on Jigsaw Puzzle Assembly to 60.7% on Condiment Box Loading. Because each hand is evaluated on different tasks, the hand-specific means in Table 2 of the main paper reflect both task and embodiment. We reproduce all seven DexJoCo baselines (main paper, Table 1). On Bench2Dex, we reproduce π0.5 and LingBot-VLA v2 on the same eight tasks as Ego2Dex. All reproduced models retain their own initializations and action interfaces and match Ego2Dex in post-training updates and global batch size. For ACT and GR00T N1.7 (with and without tac-tile input), we average the official Bench2Dex leaderboard’s per-task success rates over these eight tasks (main paper, Table 2). 
+
+## D. BiDex-100 Protocol and Results 
+
+D.1. Task Suites, Test Domains, and Metrics 
+
+BiDex-100 [41] evaluates 106 bimanual tasks in both in-domain (ID) and out-of-domain (OOD) settings. Table S7 groups them by the capability tested. The generalization group includes 30 Franka and 10 Astribot tasks. Both plat-forms use Sharpa hands. ID episodes start from a robot pose drawn from a demonstration and sample object placements from the original task distribution. OOD episodes start from the default robot pose and vary scene appearance, camera poses, and task-specific layouts or objects. We post-train both Ego2Dex variants on 8,080 demonstra-tions spanning all 106 tasks. Only the full model starts from the 15k-update egocentric checkpoint in Sec. B.2. Both poli-cies receive one head-camera RGB image, the instruction, and the measured robot state per query. We decode their predictions into absolute wrist poses and native finger-joint targets and execute all 32 steps unless the episode ends first. The controller runs at 25 Hz with 500 Hz physics. The pub-lished baselines use three RGB views (head and both wrists) and predict 58-dimensional joint targets. LingBot-VLA v2 and π0.5 use 60k post-training updates, and GR00T N1.7 uses 400k [41]. For each Ego2Dex variant, we run 50 ID and 50 OOD episodes per task (10,600 in total), with 25 episodes per seed (0 and 1 for ID, 2 and 3 for OOD). Both domains use the same task time limits and scoring rules. Strict success rate (SR) is the fraction of episodes that earn credit for every required subtask. Progress is the percentage of the task’s total subtask weight earned. Milestones retain credit once reached. Final-state conditions must hold at episode end. Taking a prohibited action forfeits credit for the correspond-ing subtask. We average equally over tasks within each domain or capability group and give the two domains equal weight overall. 
+
+D.2. Results by Domain and Capability 
+
+At the same robot post-training budget, egocentric pretrain-ing raises overall SR from 27.16% to 31.31% and mean progress from 41.34 to 47.12 (Table S7). Mean OOD progress rises from 13.14 to 22.36. The pretrained pol-icy completes 6.98% of OOD episodes and 55.64% of ID episodes. For the full Ego2Dex model and the three published base-18 lines, Fig. 1 of the main paper plots each capability SR in Table S7 divided by the π0.5 SR for the same capability. Its 
+
+Instructions and Few-shot axes denote instruction following and limited demonstrations, respectively. Ego2Dex achieves the highest SR in four of the five groups. On memory tasks, 
+
+π0.5 leads with 18.4%, followed by Ego2Dex and LingBot-VLA v2 at 13.4%. 
+
+## E. Real-World Task Procedures and Scoring 
+
+Platform and deployment. We use two UR7e arms, each equipped with a Sharpa Wave W01 hand, and a head-mounted RealSense D435 camera (Fig. 3 of the main paper). Ego2Dex receives an RGB image, the language instruction, and the measured wrist poses and finger joint angles of both hands. Each method is post-trained jointly on 150 demonstra-tions per task across the five tasks for 30k updates. Ego2Dex uses the training configuration in Sec. B.2 and Table S3, with synchronous inference and action targets executed at 30 Hz. 
+
+Task, example instruction, and success criterion Recorded trial and progress milestones (points) 
+
+Tennis Ball Collection 
+
+Put tennis ball on the table into the tube. 
+
+Success. The robot releases the single ball inside the tube. The tube need not be returned or closed. 
+
+Pick up the tube (25), pick up the ball (25), and place it inside the tube (50). 
+
+Bottle Cap Unscrewing 
+
+Unscrew the bottle cap, then place the cap and the open bottle on the table. 
+
+Success. The cap comes completely off the bottle. Neither the cap nor the bottle needs to be placed on the table. Pick up the bottle (10), loosen the cap (20), and fully unscrew it (70). 
+
+Plant Watering 
+
+Water the potted plant using the watering can, then place the can back on the table. 
+
+Success. The watering motion is assessed visually: the can must be clearly tilted with its spout directed toward the plant. The robot must then return the can to the table and release it. 
+
+Pick up the can with the right hand (30), visibly tilt it with the spout aimed at the plant (40), and set it back on the table with the right hand (30). 
+
+Vegetable Placement 
+
+Use the left hand to place the tomato on the left blue plate, then use the right hand to place the lemon on the right pink plate. 
+
+Success. The robot releases both target objects on their assigned plates, using the specified hands in the instructed order. 
+
+For each target object, grasp it with the specified hand (20) and place it on the specified plate (30). 
+
+Towel Stowing 
+
+Put all three cloth items on the table into the basket. 
+
+Success. The robot releases all three towels in the basket. Folding is not required, and the towels may be placed in any order. Place and release each towel in the basket. The two towels initially on the right earn 30 points each, and the towel initially on the left earns 40. Figure S1. Real-world task procedures and scoring criteria. Each row shows three frames in chronological order from one Ego2Dex trial. In Vegetable Placement, the bold object names vary across instructions. Left and right are given from the robot’s perspective. 
+
+19 Evaluation protocol. For each task, we record 20 initial layouts with randomized object positions and pair each lay-out with an evaluation instruction. All methods use the same 20 layout-instruction pairs. Before each trial, objects are repositioned by visually matching the corresponding head-camera reference image, yielding approximately matched layouts across methods. No human intervention is allowed during policy execution. The policy may make at most one autonomous recovery attempt per trial, starting from the state reached after an intermediate failure. Recovery pro-ceeds without a scene reset and counts as part of the same trial. The trial ends if the experimenter observes an unin-tended collision, a collision triggers a protective stop, or the recovery attempt fails. 
+
+Progress scores and success rates. We sum the points for completed milestones in Fig. S1 to score each trial from 0 to 100. In Plant Watering , an empty can is used. In Towel Stowing , placing only the left towel and either right towel in the basket earns 70 points and counts as an unsuccessful trial. Table 4 of the main paper reports the mean progress score ( Score ) and the percentage of successful trials ( SR )over 20 trials per method and task. For each metric, Overall 
+
+is the equally weighted mean across tasks, computed before rounding. 20

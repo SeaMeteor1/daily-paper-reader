@@ -48,17 +48,17 @@
 <section class="dpr-home-dashboard-card dpr-home-report-card">
   <div class="dpr-home-dashboard-header">
     <div>
-      <span class="dpr-home-dashboard-kicker">2026-12-08 ~ 2026-12-17</span>
+      <span class="dpr-home-dashboard-kicker">2026-12-20 ~ 2026-12-29</span>
       <h3 class="dpr-home-dashboard-title">今日汇总</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">共 30 篇</strong>
+    <strong class="dpr-home-dashboard-count">共 29 篇</strong>
   </div>
   <dl class="dpr-home-dashboard-stats">
     <div class="dpr-home-dashboard-stat"><dt>累计更新</dt><dd>1 次</dd></div>
     <div class="dpr-home-dashboard-stat"><dt>精读</dt><dd>18</dd></div>
-    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>12</dd></div>
+    <div class="dpr-home-dashboard-stat"><dt>速读</dt><dd>11</dd></div>
   </dl>
-  <p class="dpr-home-dashboard-body">最近更新：2026-12-17 17:55:34 UTC<br>状态：成功</p>
+  <p class="dpr-home-dashboard-body">最近更新：2026-12-29 14:06:58 UTC<br>状态：成功</p>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-brief-card">
   <div class="dpr-home-dashboard-header">
@@ -69,7 +69,9 @@
     <strong class="dpr-home-dashboard-count">AI</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<p>2026-12-08至12-17共筛出30篇论文，精读18篇、速读12篇，重点聚焦机器人跨本体迁移与全身控制。最值得看的是两篇10分精读《AgentMimic》和《LAXE》，分别指向人形全身控制中的跨本体迁移与统一潜动作空间。普通读者可先读这两篇高分精读，再用《SuperDynamics》《PIVOT》等8分速读补足连续时间策略与部署优化视角。</p>
+<p>2026-12-20 至 12-29 共筛选 29 篇论文，其中精读 18 篇、速读 11 篇，聚焦机器人操作与全身控制方向。</p>
+<p>最值得看的是两篇 9.0 分的精读论文：《TARGET-VLA》用掩码引导的视觉检索提升机器人操作，《Scaling Robotic Problem Solving Agents through RL in Programmable Physical Worlds》用可编程物理世界中的强化学习扩展机器人问题求解能力；速读部分则以 8.0 分的参考引导全身移动操作、无训练的三维定位操作和 CLEAR 场景变化与动作轨迹控制作为补充。</p>
+<p>建议普通读者优先精读这两篇 9 分论文，理解视觉检索与强化学习两条主线，再按兴趣从三篇 8 分速读中挑选，以补充全身控制与免训练方法方面的认识。</p>
   </div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-deep-card">
@@ -81,9 +83,9 @@
     <strong class="dpr-home-dashboard-count">18 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="AgentMimic: Cross-Embodiment Transfer for Humanoid Whole-Body Control with Agentic Weight Editing">AgentMimic: Cross-Embodiment Transfer for Humanoid Whole-Body Control with Agentic Weight Editing</span></li><li><span class="dpr-home-dashboard-paper-title" title="LAXE: Learning a Unified Latent Action Space across Embodiments">LAXE: Learning a Unified Latent Action Space across Embodiments</span></li><li><span class="dpr-home-dashboard-paper-title" title="Mapless Asynchronous Coordination of Heterogeneous Robot Teams via Multi-Agent Reinforcement Learning">Mapless Asynchronous Coordination of Heterogeneous Robot Teams via Multi-Agent Reinforcement Learning</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="TARGET-VLA: Mask-Guided Visual Retrieval for Robotic Manipulation">TARGET-VLA: Mask-Guided Visual Retrieval for Robotic Manipulation</span></li><li><span class="dpr-home-dashboard-paper-title" title="Scaling Robotic Problem Solving Agents through RL in Programmable Physical Worlds">Scaling Robotic Problem Solving Agents through RL in Programmable Physical Worlds</span></li><li><span class="dpr-home-dashboard-paper-title" title="DRIBench: A Benchmark for Distributed Robot Interaction in Manipulation">DRIBench: A Benchmark for Distributed Robot Interaction in Manipulation</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">x-embodiment <strong>15</strong></span><span class="dpr-home-dashboard-tag">robotics-ai <strong>3</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robotics-ai <strong>18</strong></span></div>
 </section>
 <section class="dpr-home-dashboard-card dpr-home-skim-card">
   <div class="dpr-home-dashboard-header">
@@ -91,12 +93,12 @@
       <span class="dpr-home-dashboard-kicker">今日累计</span>
       <h3 class="dpr-home-dashboard-title">速读推荐</h3>
     </div>
-    <strong class="dpr-home-dashboard-count">12 篇</strong>
+    <strong class="dpr-home-dashboard-count">11 篇</strong>
   </div>
   <div class="dpr-home-dashboard-body">
-<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="SuperDynamics: Learning Implicit Policies as Continuous-Time Action Functions">SuperDynamics: Learning Implicit Policies as Continuous-Time Action Functions</span></li><li><span class="dpr-home-dashboard-paper-title" title="A Portable Data Collection System with Human Gaze toward Coarse-to-Fine Imitation Learning">A Portable Data Collection System with Human Gaze toward Coarse-to-Fine Imitation Learning</span></li><li><span class="dpr-home-dashboard-paper-title" title="PIVOT: Policy Improvement via Trust-Region Optimization from Deployment Experience">PIVOT: Policy Improvement via Trust-Region Optimization from Deployment Experience</span></li></ul>
+<ul class="dpr-home-dashboard-paper-list"><li><span class="dpr-home-dashboard-paper-title" title="Density-Aware Policy Adaptation for Reference-Guided Whole-Body Loco-Manipulation">Density-Aware Policy Adaptation for Reference-Guided Whole-Body Loco-Manipulation</span></li><li><span class="dpr-home-dashboard-paper-title" title="Free-RUA: Training-Free Robotic Manipulation via Action-Conditioned 3D Grounding">Free-RUA: Training-Free Robotic Manipulation via Action-Conditioned 3D Grounding</span></li><li><span class="dpr-home-dashboard-paper-title" title="CLEAR: Combining Scene Changes and Action Trajectories for Robot Control">CLEAR: Combining Scene Changes and Action Trajectories for Robot Control</span></li></ul>
   </div>
-  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robotics-ai <strong>7</strong></span><span class="dpr-home-dashboard-tag">x-embodiment <strong>5</strong></span></div>
+  <div class="dpr-home-dashboard-tags"><span class="dpr-home-dashboard-tag">robotics-ai <strong>11</strong></span></div>
 </section>
 </div>
 

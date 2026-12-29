@@ -1,0 +1,274 @@
+Title: An Empirical Study of Nonparametric Replay for Few-Shot Robot Manipulation
+
+URL Source: https://arxiv.org/pdf/2612.33305v1
+
+Published Time: Tue, 22 Dec 2026 04:21:51 GMT
+
+Number of Pages: 11
+
+Markdown Content:
+# An Empirical Study of Nonparametric Replay for Few-Shot Robot Manipulation 
+
+Sanghwan Jang 
+
+POSTECH 
+
+s.jang@postech.ac.kr 
+
+Hwanjo Yu 
+
+POSTECH 
+
+hwanjoyu@postech.ac.kr 
+
+## Abstract 
+
+Despite recent advances in vision-language-action (VLA) models and world action models (WAMs), generalization to unseen tasks and environments remains chal-lenging. In-context imitation learning (ICIL) addresses this limitation by leveraging demonstrations at test time without updating model parameters. In this work, we investigate how effectively new tasks can be performed through action retrieval and replay alone. We consider Pixel-Guided Action Replay (PAR), a nonparametric policy that retrieves and replays action chunks based on pixel-space similarity, without any visual encoder, learned parameters, or prior training. Our empirical analysis on LIBERO and RoboTwin 2.0 shows that even such a simple policy can produce action sequences consistent with the target task. These findings highlight the potential of nonparametric replay to provide action priors that ICIL policies could refine for more effective adaptation to unseen tasks and environments. 
+
+## 1 Introduction 
+
+A central goal of robot learning is to develop generalist policies capable of performing diverse tasks and adapting to new situations. Recent advances in vision-language-action (VLA) models [1–3] and world action models (WAMs) [4–6] have made substantial progress toward this goal. However, recent evaluations reveal that their ability to generalize to tasks or environments unseen during training remains limited [7–9]. In-context imitation learning (ICIL) has emerged as a promising approach to addressing this limitation [10–12]. By leveraging a small number of demonstrations of the target task at test time, ICIL enables robot policies to adapt to new tasks without updating their parameters. Several recent ICIL methods achieve this by retrieving demonstration segments relevant to the robot’s current observation and using them as context for action prediction. We explore how a nonparametric policy can perform a new task by retrieving and replaying actions from just a few demonstrations. Prior work has explored policies that use learned visual features to match the current observation to demonstration frames and then select or combine the corresponding actions [13, 14]. For our analysis, we use Pixel-Guided Action Replay (PAR), a nonparametric baseline with no visual encoder or learned parameters. In its simplest form, PAR compares the current image with demonstration frames in pixel space and replays the action chunk associated with the closest match. PAR relies solely on the few demonstrations provided at test time and requires no training, even on other tasks in the same domain. Our empirical analysis on LIBERO [15] and RoboTwin 2.0 [16] shows that PAR can produce action sequences consistent with the target task without any training or learned parameters. These findings highlight the potential of nonparametric replay as a source of action priors for ICIL. By building upon these action priors and refining them to account for differences between the demonstrated and current scenes, ICIL policies could adapt more effectively to unseen tasks and environments.          
+
+> Preprint. arXiv:2612.33305v1 [cs.RO] 20 Dec 2026 (a) Visual query (b) Frame retrieval (c) Action replay
+> Previous ( t−H)Current ( t)
+> Pool and subtract the mean image
+> 32 32 pixels per view Top Kframes by weighted cosine similarity
+
+τ1
+
+τ2
+
+τ3            
+
+> Past frame ( i−H)Retrieved frame ( i)
+> H-step chunks Stepwise mean 0Step ( h)H−1
+> Execute
+> Next query ( t+H)Repeat every Hsteps
+
+Figure 1: Pixel-Guided Action Replay (PAR). (a) For each camera view, PAR pools the RGB images and subtracts the mean image computed across demonstration frames. (b) Using the resulting pixel representations, PAR combines cosine similarity scores for the current and previous observations to retrieve the top K demonstration frames. (c) It then averages the corresponding action chunks and executes the resulting H-step sequence. 
+
+## 2 Method 
+
+Given N expert demonstrations of a new task, Pixel-Guided Action Replay (PAR) uses a short history of visual observations to retrieve matching demonstration frames, as illustrated in Figure 1. It then averages the action chunks starting at the retrieved frames and executes the resulting sequence. PAR requires no training or learned visual encoder. 
+
+Demonstration bank. For each task, we store N expert demonstrations in a bank. Each demonstra-tion τn = ( on,i , s n,i , a n,i )Tn−1 
+
+> i=0
+
+records the RGB images from V cameras, the robot state, and the action at each step. We denote the set of all frame indices (n, i ) in the bank by B.
+
+Image preprocessing. For each camera view v, we resize the RGB image to 224 × 224 and apply average pooling over non-overlapping 7 × 7 regions. We flatten the resulting 32 × 32 RGB image into a vector, denoted by xvn,i for demonstration frames and xvt for the current observation at step t.To reduce the influence of static backgrounds, we compute the mean image across all demonstration frames for each camera view, 
+
+μv = 1
+
+|B| ∑︂ (n,i )∈B 
+
+xvn,i . (1) We subtract the same mean image from both demonstration frames and the current observation to obtain the retrieval keys kvn,i = xvn,i − μv and the query qvt = xvt − μv , respectively. 
+
+Frame retrieval. At each policy call, we compute the similarity between the current observation and each demonstration frame (n, i ) ∈ B as a weighted average of cosine similarities across camera views, 
+
+st(n, i ) = 
+
+> V
+
+∑︂ 
+
+> v=1
+
+wv cos( qvt , k vn,i ), (2) where wv is the weight assigned to view v, with wv ≥ 0 and ∑︁ Vv=1 wv = 1 .To distinguish visually similar stages of a task, we additionally consider past observations. Since PAR executes H actions between policy calls, we compare the observation at t − ℓH with frame 
+
+(n, i − ℓH ) of the same demonstration. We aggregate these similarities with exponentially decaying weights to obtain the retrieval score 
+
+St(n, i ) = 
+
+> Lt
+
+∑︂ 
+
+> ℓ=0
+
+λℓst−ℓH (n, i − ℓH ), (3) 2where Lt = min( L, ⌊t/H ⌋) is the number of previous observations used at step t, and λ ∈ (0 , 1) 
+
+controls their contribution. We denote the set of K frames with the highest retrieval scores by 
+
+Rt ⊆ B .
+
+Action replay. For each retrieved frame (n, i ) ∈ R t, we extract up to H consecutive actions starting at step i of demonstration n. If fewer than H actions remain, we pad the chunk with actions that maintain the robot’s last pose. We then average the K retrieved action chunks at each offset h,
+
+¯at+h = 1
+
+K∑︂ (n,i )∈R t
+
+an,i +h, h = 0 , . . . , H − 1. (4) PAR executes the resulting action chunk and repeats the retrieval process with the next observation. 
+
+## 3 Experiments 
+
+3.1 Implementation Details Datasets and demonstration selection. Table 1 summarizes the datasets used in our experiments. We construct a separate retrieval bank for each evaluation task using N expert demonstrations. We use a fixed sampling order (seed 0) across all experiments, so increasing N retains all previously selected demonstrations. Table 1: Dataset statistics. For RoboTwin 2.0, we use the demo_clean setting.                
+
+> LIBERO RoboTwin 2.0
+> Hugging Face lerobot/libero TianxingChen/RoboTwin2.0
+> Tasks 40 50 Episodes 1,693 2,500 Total frames 273,465 548,893 Camera views 23State dimension 814 Action dimension 714
+
+Default settings. Unless otherwise specified, PAR uses N = 3 demonstrations per task, retrieves 
+
+K = 3 frames per policy call, and executes H = 10 actions before the next call. Table 2 summarizes how PAR combines camera views and past observations on each benchmark. Table 2: Default settings.                       
+
+> LIBERO RoboTwin 2.0
+> Camera views External, wrist Head, left wrist, right wrist View weights ( w)(0 .5,0.5) (0 .2,0.4,0.4)
+> History length ( L)13
+> Past observation times t−10 t−10 , t −20 , t −30
+> History decay ( λ)0.20.7
+
+Observation history. When comparing the current observation with a demonstration frame, PAR also compares up to L previous observations with earlier frames in the same demonstration at matching temporal offsets. For example, on RoboTwin 2.0, we additionally compare observations and demonstration frames from 10, 20, and 30 steps earlier, with weights of λ, λ2, and λ3, respectively. At the beginning of each rollout, we use only the available observation history. If the corresponding frame precedes the start of a demonstration, we assign a similarity of 0.5.To avoid redundant computation, we cache the frame-wise similarities st(n, i ) from the last L policy calls and reuse them in subsequent retrievals. We reset the cache at the start of each rollout. 3(a) LIBERO / Goal put_the_bowl_on_the_plate Variability (n = 49)   
+
+> (b) RoboTwin / Func ti onal click_alarmclock Variability (n = 50)
+> RGB Std. Dev.
+> 016 32 48 64 80 96
+
+Figure 2: Visual variability across demonstrations in LIBERO and RoboTwin 2.0. Each row shows the initial observations from four demonstrations of the same task, followed by a heatmap of pixel-wise RGB standard deviations across all available demonstrations. While (a) LIBERO exhibits relatively small variations in object placement, (b) RoboTwin 2.0 shows substantial variations in object appearance, position, and orientation in the illustrated task. 
+
+Baselines. We compare PAR with two simple baselines that retrieve demonstration frames using cosine similarity based solely on the current observation. DINOv3 represents each image using the 
+
+[CLS] token from a pretrained DINOv3 ViT-S+ encoder. Pixels directly compares the 32 × 32 pooled RGB images used in PAR without subtracting the mean image. Both baselines follow the same action replay procedure as PAR. 
+
+3.2 Main Results 
+
+Tables 3 and 4 report the success rates on LIBERO and RoboTwin 2.0, respectively. On LIBERO, PAR consistently outperforms both DINOv3 and Pixels across all four suites with three demonstrations per task, suggesting that its retrieval strategy better captures task-relevant visual information. Even with a single demonstration, PAR achieves a success rate of 63.45%, outperforming Pixels with four demonstrations. Across both benchmarks, performance improves as the number of demonstrations increases, likely because a larger retrieval bank covers a wider range of object configurations and robot trajectories. However, performance remains limited on RoboTwin 2.0. As illustrated in Figure 2, object appearance, position, and orientation can vary substantially across demonstrations of the same task. Such variability, combined with the use of joint-space actions, may limit the applicability of retrieved action sequences to the current scene. Table 3: Success rates (%) on LIBERO. We evaluate each method with 50 trials per task . N denotes the number of expert demonstrations per task. The best result in each column is highlighted in bold. 
+
+Method N Spatial Object Goal Long Avg. 
+
+DINOv3 3 35.4 55.6 48.6 16.2 38.95 Pixels 3 60.0 64.2 63.0 30.2 54.35 4 64.4 72.2 63.8 32.0 58.10 PAR 1 73.0 80.2 64.6 36.0 63.45 2 73.6 80.6 69.2 36.0 64.85 3 71.4 83.2 78.0 40.0 68.15 
+
+4Table 4: Success rates (%) on RoboTwin 2.0. We evaluate each method in the demo_clean setting with 10 trials per task . N denotes the number of expert demonstrations per task. Avg. reports the mean success rate across all 50 tasks. Table 13 lists the tasks in each category.                                 
+
+> Method NDirect Sequential Bimanual Functional Avg.
+> PAR 13.8 1.5 6.0 21.8 7.60 25.6 4.6 11.0 20.9 9.80 310.0 6.9 15.0 25.5 13.60 47.5 5.4 16.0 32.7 14.20 58.1 6.2 15.0 35.5 15.00
+
+3.3 Ablation Study 
+
+For all remaining analyses, we conduct 10 trials per task on all 40 LIBERO tasks and four RoboTwin 2.0 tasks. For RoboTwin 2.0, we select one task from each category to reflect performance trends across the full benchmark. 
+
+Image resolution. PAR achieves the highest average success rate at a resolution of 32 × 32 on both LIBERO and the four RoboTwin 2.0 tasks (Tables 5 and 6). Increasing the resolution to 64 × 64 
+
+leads to lower average success rates on both benchmarks. This may partly stem from differences in spatial pooling, as the input resolution of 224 × 224 does not divide evenly into a 64 × 64 grid. 
+
+Mean subtraction and observation history. Both components improve average success rates across the two benchmarks, with the largest gains observed when used together (Tables 5 and 6). By reducing the influence of static backgrounds, mean subtraction makes task-relevant spatial cues, such as the positions of the gripper and manipulated objects, more salient during retrieval. Observation history provides complementary temporal cues that help distinguish stages of a task where visually similar observations require different actions. Table 5: Ablation study on LIBERO. We report success rates (%) over 10 trials per task .                                                                       
+
+> Resolution Mean subtraction History Spatial Object Goal Long Avg.
+> 16 ×16 51.0 63.0 61.0 27.0 50.50
+> 32 ×32 63.0 63.0 63.0 33.0 55.50
+> 64 ×64 60.0 59.0 59.0 29.0 51.75
+> 32 ×32 ✓63.0 76.0 72.0 40.0 62.75
+> 32 ×32 ✓60.0 65.0 75.0 38.0 59.50
+> 16 ×16 ✓✓67.0 81.0 68.0 43.0 64.75
+> 32 ×32 ✓✓72.0 83.0 80.0 43.0 69.50
+> 64 ×64 ✓✓63.0 75.0 75.0 41.0 63.50
+
+Table 6: Ablation study on RoboTwin 2.0. We report success rates (%) over 10 trials per task .                                                                   
+
+> Resolution Mean subtraction History Pot Basket Mic Clock Avg.
+> 32 ×32 30.0 10.0 10.0 0.0 12.50
+> 32 ×32 ✓20.0 10.0 20.0 20.0 17.50
+> 32 ×32 ✓40.0 20.0 50.0 10.0 30.00
+> 16 ×16 ✓✓50.0 20.0 80.0 20.0 42.50
+> 32 ×32 ✓✓60.0 30.0 70.0 20.0 45.00
+> 64 ×64 ✓✓50.0 20.0 70.0 10.0 37.50
+> Pot move_can_pot (Direct) Mic handover_mic (Bimanual)
+> Basket place_can_basket (Sequential) Clock click_alarmclock (Functional)
+
+53.4 Sensitivity Analysis View weights and history decay. We examine the sensitivity of PAR to view weights w and history decay λ (Tables 7 and 8). The results suggest that the relative importance of different camera views and past observations varies across environments and tasks. Table 7: Sensitivity to view weights and history decay on LIBERO. We report success rates (%) over 10 trials per task . The first row reports results under the default settings.                                                                 
+
+> View weights (w)History decay (λ)Spatial Object Goal Long Avg.
+> (0 .5,0.5) 0.272.0 83.0 80.0 43.0 69.50
+> (0 .0,1.0) 0.243.0 69.0 60.0 15.0 46.75
+> (0 .2,0.8) 0.262.0 80.0 75.0 41.0 64.50
+> (0 .8,0.2) 0.268.0 79.0 75.0 41.0 65.75
+> (1 .0,0.0) 0.264.0 68.0 68.0 38.0 59.50
+> (0 .5,0.5) 0.063.0 76.0 72.0 40.0 62.75
+> (0 .5,0.5) 0.571.0 77.0 75.0 46.0 67.25
+> (0 .5,0.5) 0.770.0 79.0 76.0 47.0 68.00
+
+Table 8: Sensitivity to view weights and history decay on RoboTwin 2.0. We report success rates (%) on the same four tasks as in Table 6, with 10 trials per task .                                                                
+
+> View weights (w)History decay (λ)Pot Basket Mic Clock Avg.
+> (0 .2,0.4,0.4) 0.760.0 30.0 70.0 20.0 45.00
+> (1 /3,1/3,1/3) 0.750.0 20.0 70.0 20.0 40.00
+> (0 .4,0.3,0.3) 0.760.0 20.0 80.0 20.0 45.00
+> (0 .6,0.2,0.2) 0.760.0 20.0 90.0 10.0 45.00
+> (0 .2,0.4,0.4) 0.020.0 10.0 20.0 20.0 17.50
+> (0 .2,0.4,0.4) 0.240.0 20.0 50.0 30.0 35.00
+> (0 .2,0.4,0.4) 0.560.0 0.0 80.0 30.0 42.50
+
+History length, retrieval size, and execution horizon. We also examine the effects of history length L, the number of retrieved frames K, and execution horizon H (Tables 9 and 10). Notably, PAR tends to benefit from longer observation histories and greater emphasis on past observations (larger λ) on LIBERO-Long and the RoboTwin 2.0 subset. This suggests that temporal context may be particularly useful for identifying the current stage of a task in these settings. Table 9: Sensitivity to retrieval and execution settings on LIBERO. We report success rates (%) over 10 trials per task . Starting from the default settings in the first row, we vary history length ( L), the number of retrieved frames ( K), or the execution horizon ( H) one at a time.                                                                       
+
+> LKHSpatial Object Goal Long Avg.
+> 1310 72.0 83.0 80.0 43.0 69.50 0310 63.0 76.0 72.0 40.0 62.75 2310 71.0 83.0 80.0 46.0 70.00
+> 3310 72.0 79.0 80.0 48.0 69.75 1110 73.0 78.0 80.0 46.0 69.25 1210 71.0 79.0 77.0 37.0 66.00 1410 70.0 82.0 79.0 38.0 67.25 1315 62.0 74.0 75.0 45.0 64.00 1320 59.0 77.0 72.0 45.0 63.25
+
+6Table 10: Sensitivity to retrieval and execution settings on RoboTwin 2.0. We report success rates (%) on the same four tasks as in Table 6, with 10 trials per task . Starting from the default settings in the first row, we vary history length ( L), the number of retrieved frames ( K), or the execution horizon (H) one at a time.                                                                              
+
+> LKHPot Basket Mic Clock Avg.
+> 3310 60.0 30.0 70.0 20.0 45.00
+> 0310 20.0 10.0 20.0 20.0 17.50 1310 30.0 10.0 30.0 20.0 22.50 2310 60.0 20.0 60.0 10.0 37.50 4310 50.0 20.0 70.0 10.0 37.50 3110 50.0 30.0 60.0 20.0 40.00 3210 60.0 30.0 60.0 20.0 42.50 3410 50.0 30.0 50.0 20.0 37.50 3315 60.0 20.0 80.0 10.0 42.50 3320 30.0 10.0 70.0 10.0 30.00
+
+Demonstration selection. To examine the sensitivity of PAR to demonstration selection, we construct four disjoint sets of three expert demonstrations for each task (Tables 11 and 12). While average success rates remain relatively stable across demonstration sets on LIBERO, we observe greater variability on the RoboTwin 2.0 subset. This may partly reflect the smaller number of tasks over which success rates are averaged, as well as the greater diversity of object configurations in RoboTwin 2.0. Table 11: Sensitivity to demonstration selection on LIBERO. For each task, we sample four disjoint sets of expert demonstrations (Sets A–D). We report success rates (%) over 10 trials per task 
+
+for each set. The last two rows report the mean and sample standard deviation across the four sets.                                    
+
+> Demo set Spatial Object Goal Long Avg.
+> Set A 72.0 83.0 80.0 43.0 69.50
+> Set B 69.0 85.0 79.0 40.0 68.25 Set C 66.0 85.0 76.0 31.0 64.50 Set D 68.0 90.0 75.0 38.0 67.75
+> Mean 68.75 85.75 77.50 38.00 67.50
+> Std. 2.50 2.99 2.38 5.10 2.13
+
+Table 12: Sensitivity to demonstration selection on RoboTwin 2.0. For each task, we sample four disjoint sets of expert demonstrations (Sets A–D). We report success rates (%) over 10 trials per task 
+
+for each set. The last two rows report the mean and sample standard deviation across the four sets.                                    
+
+> Demo set Pot Basket Mic Clock Avg.
+> Set A 60.0 30.0 70.0 20.0 45.00
+> Set B 30.0 20.0 40.0 20.0 27.50 Set C 50.0 10.0 40.0 30.0 32.50 Set D 70.0 10.0 40.0 20.0 35.00
+> Mean 52.50 17.50 47.50 22.50 35.00
+> Std. 17.08 9.57 15.00 5.00 7.36
+
+74 Discussion 
+
+Beyond visual similarity. PAR relies solely on visual observations for retrieval. Incorporating additional information, such as robot proprioception and previously executed actions, could help distinguish visually similar states that require different actions. Language instructions may also provide useful cues for retrieval, particularly in RoboTwin 2.0, where they can specify which arm to use and which object to manipulate. Moreover, pixel-based retrieval can be sensitive to task-irrelevant variations in lighting, textures, and distractors. In such settings, learning a retrieval model that captures the intent and dynamics of demonstrated actions could help identify behaviorally relevant demonstrations [11]. 
+
+Action aggregation and execution. PAR uniformly averages the retrieved action chunks at each policy call. Alternative strategies include weighting each chunk by its retrieval similarity or applying temporal ensembling to overlapping action predictions. We also occasionally observe a failure mode in RoboTwin 2.0 where PAR retrieves an action chunk with little or no motion. As the observation remains nearly unchanged, PAR repeatedly retrieves the same chunk, preventing further progress. Incorporating a mechanism to detect such repetitions and encourage alternative retrievals could help mitigate this issue. 
+
+From action replay to action refinement. In many failed episodes, the robot exhibits motions consistent with the demonstrated goal but fails to execute them at the precise locations required for task completion. While PAR can retrieve relevant actions, its ability to compensate for discrepancies between the demonstrated and current scenes is limited. This limitation may be particularly pro-nounced in RoboTwin 2.0, where replaying joint-space actions makes it difficult to accommodate differences in object positions and orientations. One promising direction is to complement retrieval with lightweight adaptation techniques. For instance, ridge regression offers a closed-form solution for estimating a local mapping from ob-servations to actions using the retrieved demonstration samples. Alternatively, pretrained tabular in-context learning models could infer this mapping directly from demonstration pairs without parameter updates. More broadly, nonparametric replay could be integrated with ICIL to leverage the adaptation capabil-ities of pretrained robot policies. Retrieved action chunks could serve as action priors that capture the intended behavior, which a pretrained policy could then refine to suit the current scene. 
+
+## 5 Conclusion 
+
+We investigated how far nonparametric action replay can go in few-shot robot manipulation. Our experiments demonstrate that a simple pixel-based retrieval policy can achieve competitive perfor-mance on LIBERO without any training or learned parameters, while revealing the limitations of direct replay under greater environmental variability in RoboTwin 2.0. These findings highlight the value of nonparametric replay as a baseline for assessing the generalization demands of few-shot manipulation and as a potential source of action priors for in-context imitation learning. 8References 
+
+[1] NVIDIA, Johan Bjorck, Fernando Castañeda, Nikita Cherniadev, Xingye Da, Runyu Ding, Linxi “Jim” Fan, Yu Fang, Dieter Fox, Fengyuan Hu, Spencer Huang, Joel Jang, Zhenyu Jiang, Jan Kautz, Kaushil Kundalia, Lawrence Lao, Zhiqi Li, Zongyu Lin, Kevin Lin, Guilin Liu, Edith Llontop, Loic Magne, Ajay Mandlekar, Avnish Narayan, Soroush Nasiriany, Scott Reed, You Liang Tan, Guanzhi Wang, Zu Wang, Jing Wang, Qi Wang, Jiannan Xiang, Yuqi Xie, Yinzhen Xu, Zhenjia Xu, Seonghyeon Ye, Zhiding Yu, Ao Zhang, Hao Zhang, Yizhou Zhao, Ruijie Zheng, and Yuke Zhu. GR00T N1: An open foundation model for generalist humanoid robots. arXiv preprint arXiv:2503.14734 , 2025. URL https://arxiv.org/abs/ 2503.14734 .[2] Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia, Danny Driess, Adnan Esmail, Michael Robert Equi, Chelsea Finn, Niccolo Fusai, Manuel Y. Galliker, Dibya Ghosh, Lachy Groom, Karol Hausman, brian ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Devin LeBlanc, Sergey Levine, Adrian Li-Bell, Mohith Mothukuri, Suraj Nair, Karl Pertsch, Allen Z. Ren, Lucy Xiaoyang Shi, Laura Smith, Jost Tobias Springenberg, Kyle Stachowicz, James Tanner, Quan Vuong, Homer Walke, Anna Walling, Haohuan Wang, Lili Yu, and Ury Zhilinsky. 
+
+π0.5: a vision-language-action model with open-world generalization. In Proceedings of The 9th Conference on Robot Learning , 2025. URL https://proceedings.mlr.press/v305/ black25a.html .[3] Moo Jin Kim, Chelsea Finn, and Percy Liang. Fine-tuning vision-language-action models: Optimizing speed and success. In Proceedings of Robotics: Science and Systems , 2025. URL 
+
+https://www.roboticsproceedings.org/rss21/p017.html .[4] Seonghyeon Ye, Yunhao Ge, Kaiyuan Zheng, Shenyuan Gao, Sihyun Yu, George Kurian, Suneel Indupuru, You Liang Tan, Chuning Zhu, Jiannan Xiang, Ayaan Naveed Malik, Kyungmin Lee, William Liang, Nadun Ranawaka Arachchige, Jiasheng Gu, Yinzhen Xu, Guanzhi Wang, Fengyuan Hu, Avnish Narayan, Johan Bjorck, Jing Wang, Gwanghyun Kim, Dantong Niu, Ruijie Zheng, Yuqi Xie, Jimmy Wu, Qi Wang, Ryan Julian, Danfei Xu, Yilun Du, Yevgen Chebotar, Scott Reed, Jan Kautz, Yuke Zhu, Linxi Fan, and Joel Jang. World action models are zero-shot policies. In Conference on Robot Learning (CoRL) , 2026. URL https://arxiv. org/abs/2602.15922 .[5] Moo Jin Kim, Yihuai Gao, Tsung-Yi Lin, Yen-Chen Lin, Yunhao Ge, Grace Lam, Percy Liang, Shuran Song, Ming-Yu Liu, Chelsea Finn, and Jinwei Gu. Cosmos Policy: Fine-tuning video models for visuomotor control and planning. In International Conference on Learning Rep-resentations (ICLR) , 2026. URL https://proceedings.iclr.cc/paper_files/paper/ 2026/hash/748becc400a57c0e31cfe6a2e7951467-Abstract-Conference.html .[6] Lin Li, Qihang Zhang, Yiming Luo, Shuai Yang, Ruilin Wang, Luyao Zhang, Mingrui Yu, Zelin Gao, Nan Xue, Boyu Zhou, Xing Zhu, Mingyu Ding, Yujun Shen, and Yinghao Xu. Causal world modeling for robot control. In Proceedings of Robotics: Science and Systems , 2026. URL 
+
+https://www.roboticsproceedings.org/rss22/p016.html .[7] Irving Fang, Juexiao Zhang, Shengbang Tong, and Chen Feng. From intention to execu-tion: Probing the generalization boundaries of vision-language-action models. arXiv preprint arXiv:2506.09930 , 2025. URL https://arxiv.org/abs/2506.09930 .[8] Senyu Fei, Siyin Wang, Junhao Shi, Zihao Dai, Jikun Cai, Pengfang Qian, Li Ji, Xinzhe He, Shiduo Zhang, Zhaoye Fei, Jinlan Fu, Jingjing Gong, and Xipeng Qiu. LIBERO-Plus: A progressive robustness benchmark for visual-language-action models. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR) , 2026. URL 
+
+https://openaccess.thecvf.com/content/CVPR2026/papers/Fei_LIBERO-Plus_ A_Progressive_Robustness_Benchmark_for_Visual-Language-Action_Models_ CVPR_2026_paper.pdf .[9] Zhanguang Zhang, Zhiyuan Li, Behnam Rahmati, Rui Heng Yang, Yintao Ma, Amir Rasouli, Sajjad Pakdamansavoji, Yangzheng Wu, Lingfeng Zhang, Tongtong Cao, Feng Wen, Xinyu Wang, Xingyue Quan, and Yingxue Zhang. Do world action models generalize better than VLAs? a robustness study. arXiv preprint arXiv:2603.22078 , 2026. URL https://arxiv. org/abs/2603.22078 .9[10] Kaustubh Sridhar, Souradeep Dutta, Dinesh Jayaraman, and Insup Lee. RICL: Adding in-context adaptability to pre-trained vision-language-action models. In Proceedings of The 9th Conference on Robot Learning , 2025. URL https://proceedings.mlr.press/v305/ sridhar25a.html .[11] Sanghwan Jang, Minjin Jeon, Minsoo Kim, Seong Jin Choi, Dongha Kim, and Hwanjo Yu. RA-VLA: Retrieval-augmented VLA for test-time adaptation. In Proceedings of the 43rd International Conference on Machine Learning , 2026. URL https://proceedings.mlr. press/v306/jang26c.html .[12] Taewook Kang, Minjae Lee, Minjae Lee, and Jonghyun Choi. Bind-and-reconstruct post-training for VLA in-context learning. arXiv preprint arXiv:2612.14355 , 2026. URL https: //arxiv.org/abs/2612.14355 .[13] Chengyang He, Xu Liu, Gadiel Mark Sznaier Camps, Joseph Bruno, Guillaume Adrien Sar-toretti, and Mac Schwager. Demystifying robot diffusion policies: Action memorization and a simple lookup table alternative. In The Fourteenth International Conference on Learning Rep-resentations , 2026. URL https://proceedings.iclr.cc/paper_files/paper/2026/ hash/122ea6470232ee5e79a2649243348005-Abstract-Conference.html .[14] Denis Grachev, Damien LaRocque, and Omar Moured. How much of your VLA is kNN. arXiv preprint arXiv:2611.13160 , 2026. URL https://arxiv.org/abs/2611.13160 .[15] Bo Liu, Yifeng Zhu, Chongkai Gao, Yihao Feng, Qiang Liu, Yuke Zhu, and Peter Stone. LIBERO: Benchmarking knowledge transfer for lifelong robot learning. In Advances in Neural Information Processing Systems , 2023. URL https://papers.neurips.cc/paper_files/ paper/2023/hash/8c3c666820ea055a77726d66fc7d447f-Abstract-Datasets_and_ Benchmarks.html .[16] Tianxing Chen, Zanxin Chen, Baijun Chen, Zijian Cai, Yibin Liu, Zixuan Li, Qiwei Liang, Xianliang Lin, Yiheng Ge, Zhenyu Gu, Weiliang Deng, Yubin Guo, Tian Nian, Xuanbing Xie, Qiangyu Chen, Kailun Su, Tianling Xu, Guodong Liu, Mengkang Hu, Huan-Ang Gao, Kaixuan Wang, Zhixuan Liang, Yusen Qin, Xiaokang Yang, Ping Luo, and Yao Mu. RoboTwin 2.0: A scalable data generator and benchmark with strong domain randomization for robust bimanual robotic manipulation. In Proceedings of the 43rd International Conference on Machine Learning , 2026. URL https://proceedings.mlr.press/v306/chen26j.html .10 A Task Categorization in RoboTwin 2.0 
+
+For our analysis, we group the 50 tasks in RoboTwin 2.0 into four categories based on their primary manipulation requirements. Although some tasks share characteristics across categories, we assign each task to a single category. Table 13 lists the tasks in each category. Table 13: Task categorization in RoboTwin 2.0. 
+
+Direct (16) Moving, placing, or reorienting an object. 
+
+adjust_bottle place_a2b_right place_object_scale move_can_pot place_container_plate place_object_stand move_pillbottle_pad place_empty_cup place_phone_stand move_playingcard_away place_fan place_shoe move_stapler_pad place_mouse_pad rotate_qrcode place_a2b_left 
+
+Sequential (13) Performing multiple manipulation steps in sequence. 
+
+blocks_ranking_rgb place_can_basket stack_blocks_three blocks_ranking_size place_cans_plasticbox stack_blocks_two hanging_mug place_dual_shoes stack_bowls_three place_bread_basket place_object_basket stack_bowls_two place_burger_fries 
+
+Bimanual (10) Coordinating both arms to manipulate one or more objects. 
+
+grab_roller pick_diverse_bottles put_bottles_dustbin handover_block pick_dual_bottles put_object_cabinet handover_mic place_bread_skillet scan_object lift_pot 
+
+Functional (11) Operating objects or using tools for their intended purposes. 
+
+beat_block_hammer open_laptop shake_bottle_horizontally click_alarmclock open_microwave stamp_seal click_bell press_stapler turn_switch dump_bin_bigbin shake_bottle 
+
+11

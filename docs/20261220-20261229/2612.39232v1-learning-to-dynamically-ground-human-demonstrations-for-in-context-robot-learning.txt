@@ -1,0 +1,624 @@
+Title: Learning to Dynamically Ground Human Demonstrations for In-Context Robot Learning
+
+URL Source: https://arxiv.org/pdf/2612.39232v1
+
+Published Time: Thu, 24 Dec 2026 03:36:38 GMT
+
+Number of Pages: 14
+
+Markdown Content:
+# Learning to Dynamically Ground Human Demonstrations for In-Context Robot Learning 
+
+## Qi Shao 1 Guangyan Chen 1 Pengyu Shen 1 Zichen Zhou 1 Xiaofan Li 2 Mingyu Zhang 1
+
+## Yi Yang 1 Yufeng Yue 1,† 
+
+1Beijing Institute of Technology 2X SQUARE ROBOT 
+
+> †
+
+Corresponding author 
+
+https://ducksq-bit.github.io/DIG-website/ HIT-Bench for In-Context Robot Learning       
+
+> OpenVLA OpenVLA-OFT UniVLA T-OSVI DIG(ours)
+> Real-World
+> Simulation
+> Success rate (%)
+> 0
+> 20 40 60 80 100 Success rate (%) 020 40 60 80
+> 100
+> Sim Seen Sim Unseen Real Seen Real Unseen
+> 65.6% 79.2% 66.3% 83.3%
+
+DIG 
+
+... ...  
+
+> DIG for In-Context Robot Learning
+> Push with
+> plastic rack Prompt State
+> Progress-Guided
+> Reference Window
+> Progress-Guided
+> Reference Window
+> Expert Window 0
+
+a1a 
+
+> Predicted Future Observation Action Sequences
+> 6,388 Self-Collected Human Videos
+> 72 Objects 136 Tasks
+> 69,585 Human-Robot Episodes for Simulation
+> 191,621 Human-Robot Episodes for Real World
+> Human-Robot Paired Data Generation
+> Simulation Pair Generation Real-World Pair Generation
+> Progress Alignment Retargeting Progress Alignment Gaussian Rendering
+
+Figure 1. Overview of DIG. Visually diverse human–robot demonstration pairs support training in simulation and the real world. DIG predicts reference positions to dynamically update the demonstration window and guide action generation. HIT-Bench provides unified evaluation on corresponding seen and unseen tasks in both settings. 
+
+## Abstract 
+
+Enabling robots to acquire new skills without extensive task-specific data collection and retraining is a central goal of general-purpose robotic manipulation. In-context robot learning from a single human video offers a promising approach, but inadequate human–robot correspondences and redundant demonstration context limit its effective-ness. To address these challenges, we propose Dynamic In-Context Grounding (DIG), a framework that grounds hu-man demonstrations in robot execution. Our data genera-tion pipeline integrates motion retargeting, reference-based progress alignment, and 4D Gaussian scene rendering to generate visually diverse human–robot demonstrations with task and progress correspondences. From self-collected 6,388 human videos, the pipeline generates 191,621 paired demonstrations that provide consistent supervision across visual variations to support robust in-context robot learn-ing. Building on this dataset, DIG learns to predict ref-erence positions corresponding to subsequent robot states. These predictions dynamically update a local demonstra-tion window, providing stage-relevant context for action generation as execution progresses. We further introduce the Human-to-Robot In-Context Transfer Benchmark (HIT-Bench), unifying simulation and real-world evaluation with shared tasks, corresponding objects, and source human demonstrations. Seen and unseen task evaluations jointly assess task generalization and skill transfer across visual and embodiment differences. Experiments show absolute success-rate gains over the strongest baseline of 21.3% in simulation and 30.6% in the real world on tasks unseen dur-ing training. 
+
+## 1. Introduction 
+
+Developing robots that manipulate diverse objects across tasks and environments remains a central goal of robotics research. Advances in vision–language foundation mod-els [1, 2, 9, 27, 47] have driven the development of vi-sion–language–action (VLA) models [3, 4, 13, 17, 26, 33, 36, 39], whose capabilities have expanded through training on large-scale robot datasets [5, 24, 31, 38, 41]. However, performance on tasks outside the training distribution re-mains limited, and adaptation typically requires additional task-specific data and further training. This reliance on data collection and retraining hinders learning new manipulation tasks. To address this bottleneck, prior work [8, 49] has intro-duced in-context learning [11, 16, 32] into robot learning, using human demonstration videos, which are easy to ac-quire and contain rich information about manipulation ac-tions, as task context. Conditioned on these videos, policies infer the intended behavior and adapt their execution with-out test-time parameter updates. Existing methods [8, 49] typically condition action generation on an entire demon-1arXiv:2612.39232v1 [cs.RO] 23 Dec 2026 stration or uniformly sampled segments. However, learning from human videos requires grounding demonstrations in robot execution across visual and embodiment differences and dynamically selecting relevant demonstration segments as execution unfolds. Meeting these requirements remains challenging for the following reasons: 
+
+(1) Scarcity of aligned, visually diverse human–robot demonstration pairs limits human-to-robot grounding. 
+
+Existing paired human–robot datasets [19, 28, 37, 43] re-main limited in scale, while pairing demonstrations from separate datasets can yield weak task correspondence. Even when demonstrations are collected [21, 50] or synthe-sized [7, 29, 44] for the same task, execution-speed differ-ences can cause progress mismatches, and visual diversity often remains limited. Our efficient, scalable pipeline gen-erates visually diverse human–robot data aligned at both the task and progress levels. Motion retargeting converts human demonstrations into robot executions of the same tasks, while reference-based progress alignment establishes temporal correspondences. Using 3D Gaussian Splat-ting [23, 45], the pipeline renders 4D manipulation scenes with visual variations while preserving shared progress an-notations, providing consistent supervision for robust in-context learning. The pipeline generates 191,621 progress-aligned, visually diverse human–robot demonstration pairs from 6,388 self-collected human videos covering 72 objects and 136 tasks. 
+
+(2) Redundant demonstration context limits effective in-context robot learning. Existing methods [8, 49] typi-cally condition policies on representations of entire demon-strations or uniformly sampled frames. Under a limited context budget, these representations may retain informa-tion unrelated to the current execution stage while insuf-ficiently capturing relevant interaction details. To address this limitation, we train a dynamic demonstration selection mechanism on the progress-aligned human–robot pairs gen-erated by our pipeline. Given robot observations and a lo-cal demonstration window, the model predicts the reference position corresponding to the subsequent execution state. This prediction updates the reference window, dynamically grounding human demonstrations in robot execution and providing stage-relevant context for action generation. 
+
+(3) Limited support for jointly evaluating task gener-alization and cross-domain human-to-robot skill trans-fer in existing benchmarks. Some benchmarks [43, 50] introduce variations in object layouts, appearances, and af-fordances while maintaining closely matched viewing con-ditions between human demonstrations and robot execution. Others [19] consider a narrow range of tasks and objects, restricting evaluation of generalization beyond the train-ing distribution. These settings leave an important capa-bility insufficiently assessed: learning from human demon-strations recorded in different environments and transfer-ring the demonstrated skills to diverse robot manipulation tasks. We therefore introduce the Human-to-Robot In-Context Transfer Benchmark (HIT-Bench), a unified bench-mark spanning simulation and real-world environments. The two settings share tasks and corresponding objects, with training data generated from the same demonstra-tions in our self-collected human video dataset introduced above. For real-world evaluation, policies are trained on the Gaussian-rendered human–robot demonstration pairs intro-duced above. For simulation evaluation, the same genera-tion pipeline is transferred to robosuite [30, 51] to produce 69,585 paired demonstrations for training. Both settings in-clude seen and unseen tasks to assess execution on familiar tasks and generalization to held-out tasks. Human refer-ence videos exhibit substantial visual and embodiment dif-ferences from robot execution, supporting joint evaluation of task generalization and human-to-robot skill transfer. Building on the above analysis, we propose Dynamic In-Context Grounding (DIG), a framework that integrates paired data generation, dynamic demonstration grounding, and systematic evaluation (Fig. 1). First, our efficient and scalable pipeline generates large-scale, visually diverse paired human–robot demonstration data for training. Sec-ond, the model predicts reference positions corresponding to subsequent execution states and uses these predictions to update a local demonstration window. This dynamic se-lection provides stage-relevant context for action genera-tion as robot execution progresses. Finally, HIT-Bench uses our self-collected human videos and corresponding tasks and objects for unified simulation and real-world evaluation of task generalization and cross-domain skill transfer. On tasks unseen during training, DIG improves absolute suc-cess rates over the strongest baseline by 21.3% in simula-tion and 30.6% in the real world. Our main contributions can be summarized as follows: (1) A scalable pipeline for generating visually diverse hu-man–robot demonstrations aligned at both the task and progress levels. (2) A dynamic demonstration grounding mechanism that uses predicted reference positions to up-date the demonstration window and guide action genera-tion. (3) HIT-Bench, a unified simulation and real-world benchmark with corresponding tasks and objects for evalu-ating task generalization and cross-domain human-to-robot skill transfer. 
+
+## 2. Related work 
+
+2.1. Vision Language Action Models 
+
+Vision–language–action (VLA) models [3, 4, 13, 17, 26, 33, 36, 52] extend pretrained vision–language models to robotic control, transferring visual representations and se-mantic knowledge to action prediction. Early approaches formulate actions as discrete tokens: RT-2 [52] quantizes 2continuous actions and jointly fine-tunes on robot trajecto-ries and web-scale vision–language data. OpenVLA [26] adopts a similar tokenization strategy and trains on Open X-Embodiment data [34] to support adaptation across robot platforms. Another line of work integrates dedicated ac-tion modules with pretrained vision–language backbones to model continuous actions. Specifically, π0 [4] introduces a flow-matching action expert for generating action chunks, while GR00T N1 [33] uses a diffusion transformer trained through flow matching on heterogeneous robot, human-video, and synthetic data. These models advance generalist robot control, but learning skills beyond the training distri-bution without further policy training remains challenging. 
+
+2.2. In-Context Robot Learning from Video Demon-strations 
+
+In-context robot learning uses demonstrations as task con-text without test-time parameter updates. Related early ap-proaches, MIL [15] and DAML [46], instead adapt through demonstration-based gradient updates. T-OSVI [8], MO-SAIC [48], and Vid2Robot [21] directly condition actions on visual demonstrations, using attention and auxiliary objectives for dynamics learning or temporal and cross-embodiment alignment. AWDA [6] and OSVI-WM [18] connect demonstration understanding to execution through waypoint prediction, using motion primitives and world-model-guided trajectories, respectively. Zero-WAM [49] further couples video understanding with control, learn-ing from human video prompts through in-context future chunk prediction. WAM-TTT [14] takes a distinct ap-proach, updating lightweight memory parameters through self-supervised video prediction at test time. Our work fo-cuses on stage-relevant demonstration selection, dynami-cally retrieving a progress-aligned local window to reduce redundant context while preserving fine-grained visual cues without test-time parameter updates. 
+
+2.3. Paired Human–Robot Datasets and Bench-marks 
+
+Paired human–robot demonstrations provide cross-embodiment supervision for learning from human videos. Human2Robot [44] collects the H&R dataset through calibrated VR teleoperation, whereas H2R [29] and H2R-Grounder [7] reduce paired collection requirements through visual synthesis and human-to-robot video translation. For evaluation, RoboReel [19] pairs real human videos with simulated robot tasks spanning visual distractions, temporal horizons, and precision requirements. The Im-itator Game [50] introduces IG-10K and evaluates intent-level imitation across changes in spatial layouts, object in-stances, and functional substitutions. Our work combines visually diverse, progress-aligned data generation with HIT-Bench to evaluate human-to-robot learning on seen and un-seen tasks across visual and embodiment differences. 
+
+## 3. Method 
+
+Figure 2 presents an overview of DIG, including paired data generation, dynamic demonstration grounding, and the HIT-Bench benchmark. 
+
+3.1. Paired Human–Robot Data Generation 
+
+Our pipeline combines motion retargeting, reference-based progress alignment, dynamic scene reconstruction, and vi-sual augmentation to pair human videos with robot observa-tions, actions, and task progress. These pairs provide action supervision and temporal correspondences for demonstra-tion selection. 
+
+Hand-to-End-Effector Motion Retargeting. Human hand motion is mapped to a robot end-effector pose tra-jectory using the reconstructed hand–object geometry. The hand motion is represented by a sequence of 3D keypoints 
+
+{Jt} estimated with HaMeR [35], where Jt ∈ R21 ×3. The manipulated object’s mesh is reconstructed with TREL-LIS [42] and used by FoundationPose [40] to track its 6-DoF pose. Expressed in a common coordinate system, the hand keypoints and object poses specify their spatial re-lationship throughout the demonstration. An initial end-effector trajectory is derived from the hand keypoints, with grasp centers defined by the midpoints between the thumb and index fingertips. To accommodate the geometric differ-ences between the human hand and a parallel-jaw gripper, candidate grasp poses are sampled around the initial config-uration. For each pose T ∈ SE (3) , we count object points inside the jaw opening and intersecting the gripper body: 
+
+nin (T) = ∑︂ 
+
+> x∈P O
+
+1[x ∈ B in (T)] ,ncol (T) = ∑︂ 
+
+> x∈P O
+
+1[x ∈ B body (T)] . (1) where PO is the object point cloud, and Bin (T) and 
+
+Bbody (T) are the jaw-opening and gripper-body volumes at pose T. Candidates are retained only if nin (T) > τ in 
+
+and ncol (T) = 0 , where τin is a point-count threshold. Se-lection favors larger enclosed point counts and, for similar counts, smaller orientation deviations from the initial grasp. Before grasping, the approach trajectory is adjusted to the refined grasp pose and smoothed. During manipulation, a rigid, no-slip grasp keeps the end-effector–object relative pose constant. Let ATB ∈ SE (3) denote the rigid trans-formation from frame B to frame A. The grasp pose and tracked object motion determine the trajectory:  
+
+> O
+
+T∗ 
+
+> E
+
+=(︁ W TO (tg ))︁ −1 W T∗ 
+
+> E
+
+(tg ), 
+
+> W
+
+TE (t) = W TO (t) O T∗ 
+
+> E
+
+, t ∈ T g . (2) Here, W , O, and E denote the world, object, and end-effector frames, respectively. The grasp instant is tg , and Tg
+
+3Seen Tasks Unseen Tasks DIG Action      
+
+> Expert
+> Place shovel in basket Observation Prompt State Tokenizer
+> ...
+> Vision Encoder
+> ... ...
+> Tokenizer
+> ... ...
+> Action Encoder
+> Action Noise
+> Robot-side Context
+> Action Chunk Progress Prediction
+> Predicted Future Observation
+> Traing Objective:
+> Guiding next window selection during inference
+> Current Window Wt
+> Updated Window Wt+1 69,585 Simulation-Generated Paired Human –Robot Episodes Human
+
+...   
+
+> Robot
+> Grasp Grasp End
+> End Start Start
+> Lighting
+> Table Background
+> Camera
+> 191,621 3DGS-Rendered Paired Human –Robot Episodes Gaussian Splatting Augmentation Real-World Training Data
+> Human-Robot data progress alignment
+> HIT-Bench (Simulation) Simulation Training Data
+> Included in Training
+> Held Out from Training (c) HIT-Bench for In-Context Robot Learning (b) DIG Training for In-Context Robot Learning (a) Large-Scale Human-Robot Pair Dataset Generation Aligned Robot Data
+
+Figure 2. Illustration of DIG. (a) Human–robot progress alignment and dynamic scene reconstruction produce visually diverse paired demonstrations. (b) DIG jointly learns future-observation prediction, reference-position prediction, and action generation, using predicted reference positions to update the demonstration window during execution. (c) HIT-Bench evaluates human-video-conditioned robot learn-ing on seen and unseen tasks. 
+
+denotes the interval over which the grasp is maintained. The tracked object poses are resampled onto the robot execution timeline to obtain the corresponding end-effector targets. 
+
+Reference-Based Progress Alignment. Robot–robot and human–robot alignment use a common reference video for each task and the same geometric criterion. Each se-quence is partitioned at the grasp frame, which is con-strained to match the reference grasp frame exactly. The interaction distance de(t), for embodiment e ∈ { H, R },measures the closest-point separation between the gripper and the manipulated object before grasping. After grasp-ing, it measures the separation between the grasped object and the target object. Human hands are represented by their mapped gripper geometry, with all distances evaluated at a common metric scale. For an Ne-frame demonstration, alignment and progress are defined as 
+
+ϕ∗
+
+e = arg min 
+
+ϕ∈Φe
+
+Ne−1∑︂ 
+
+t=0 
+
+[de(t) − dref (ϕ(t))] 2 ,pe(t) = ϕ∗
+
+e (t) + 1 
+
+Nref 
+
+.
+
+(3) Here, Nref is the reference length, and frame indices start at zero. The set Φe contains nondecreasing, phase-preserving frame mappings satisfying ϕ(ge) = gref , where ge and gref 
+
+denote the grasp frames. 
+
+Dynamic Gaussian Scene Reconstruction. We recon-struct a time-varying robot–object scene using 3D Gaussian splatting [23], driven by the tracked object motion and re-targeted robot trajectory. Object meshes provide the corre-sponding Gaussian assets, while robot geometry provides Gaussian representations for individual links. Motion plan-ning and robot execution convert the end-effector targets into joint trajectories qs. At robot frame s, we compose the scene in the world coordinate system as 
+
+Gs = Gbg ∪⋃︂ 
+
+jW TOj (s) · G Oj
+
+∪⋃︂ 
+
+ℓW TRℓ (qs) · G Rℓ ,
+
+(4) where Gbg , GOj , and GRℓ represent the background, object 
+
+j, and robot link ℓ, respectively. Link transformations fol-low the robot’s forward kinematics, and each rigid transfor-mation updates the Gaussian centers and covariance orien-tations. The resulting 4D sequence {G s} supports repeated rendering of the same robot–object trajectory under differ-ent visual conditions. 
+
+Diversified Paired Demonstration Generation. The reconstructed 4D scenes support three augmentation types: (i) camera viewpoint , using varied rendering poses; (ii) 
+
+scene appearance , using different table and background textures; and (iii) photometric variation , applying random scaling, offsets, and noise to Gaussian colors. These aug-mentations preserve robot trajectories and progress labels, and each rendered sequence is paired with its source human demonstration. The pipeline generates 191,621 human– robot demonstration pairs from self-collected 6,388 human videos spanning 72 objects and 136 tasks. 
+
+3.2. Dynamic In-Context Grounding 
+
+DIG adopts Emu3 [12] as its backbone, which unifies text, images, and videos as discrete token sequences within a single autoregressive transformer. This unified architecture supports joint modeling of human demonstrations, robot observations, and language instructions. Given a human demonstration V H , the policy conditions on a local demon-stration window, robot observations ot, proprioceptive state 
+
+st, and an optional instruction c. The backbone predicts 4future-observation tokens and the corresponding frame in-dex within the demonstration window. Its fused multi-layer representations condition a diffusion transformer action ex-pert to generate an action chunk At = ( at, . . . , at+h−1),where h denotes the prediction horizon. 
+
+Dynamic Demonstration Grounding. During training, the shared progress coordinate in Sec. 3.1 provides supervi-sion for establishing human–robot correspondences across execution-speed differences. For an action chunk spanning robot frames t to t + h, the corresponding human anchors are 
+
+ju = arg min 
+
+> 0≤j<N H
+
+|pH (j) − pR(u)| , u ∈ { t, t + h}. (5) A local window Wt = {IHrt,k }K−1 
+
+> k=0
+
+contains K ordered samples, where rt,k indexes the original demonstration. During construction, a position κ ∈ {0, . . . , K − 2} is sampled, and the anchors are placed at rt,κ = jt and 
+
+rt,κ +1 = jt+h. Remaining positions are filled by sam-pling backward and forward with randomized temporal in-tervals and clipping indices to the video boundaries. The current anchor is further perturbed within a local progress range bounded by neighboring samples, preserving tempo-ral order. These variations decouple the training target from fixed window positions or temporal spacing. The target in-dex k∗ 
+
+> t
+
+= κ+1 identifies the window sample corresponding to the robot state after the action chunk. The current config-uration uses K = 4 temporal samples with two-view visual inputs. At inference, the window initially samples K frames from the demonstration’s beginning at a fixed interval. The predicted within-window index ˆkt maps to the original frame ˆjt+h = rt, ˆkt . After each action chunk, the window is recentered around this frame with boundary adjustments, dynamically updating the reference context without ground-truth progress annotations. 
+
+Predictive Multimodal Representation. A frozen vi-sual tokenizer encodes the demonstration window and robot observations for a pretrained autoregressive transformer, together with instruction tokens and discretized proprio-ceptive state. Future-observation slots contain current-observation tokens and are supervised with actual future to-kens. The backbone predicts k∗ 
+
+> t
+
+after these slots, coupling visual prediction with demonstration-frame prediction. For the resulting input sequence ˜︁ x, the weighted token objective is 
+
+Ltok = − 1
+
+|S| ∑︂ i∈S 
+
+wi log Pθ (yi |˜︁ x<i ), (6) where S contains supervised positions, yi denotes the target token, and wi is its type-dependent weight. Frame-index prediction receives greater weight than visual prediction. 
+
+Multi-Layer Action Conditioning. Hidden states from selected backbone layers are fused to condition the action expert: 
+
+Ft = Linear (︂ Concat ℓ∈L H(ℓ)
+
+> t
+
+)︂ , (7) where H(ℓ) 
+
+> t
+
+denotes layer-ℓ representations and L =
+
+{11 , 22 , 32 } uses one-based numbering. Current- and future-observation slots supply visual features Fvt , while instruction slots supply text features Fct . An action trans-former attends to these features and a projected state token to predict clean actions from a noisy chunk: 
+
+Aτt = (1 − τ )ϵ + τ At, ϵ ∼ N (0, I),ˆ︁ 
+
+At = fω (Aτt , τ, st, Fvt , Fct ),
+
+Lact = E[︄ ∥ˆ︁ At − At∥2
+
+> F
+
+hd a]︄ .
+
+(8) Here, τ ∈ [0 , 1) is the sampled noise level, and da is the ac-tion dimension. The backbone and action expert are jointly optimized with Ltok + λaLact , where λa balances the two objectives. At inference, actions are generated from Gaus-sian noise conditioned on the fused features, without decod-ing future images. 
+
+3.3. HIT-Bench: A Benchmark for One-Shot In-Context Robot Learning 
+
+HIT-Bench is a unified benchmark for evaluating one-shot in-context robot learning in simulation and real-world envi-ronments. Implemented in robosuite [30, 51], its simulation component uses independently designed manipulation tasks and object assets reconstructed from their physical coun-terparts. The simulation and real-world settings share task definitions and object identities across their corresponding training and evaluation splits. Both training datasets use the same source demonstrations from our self-collected hu-man video dataset (Sec. 3.1). The pipeline generates train-ing pairs through Gaussian rendering for real-world deploy-ment and simulator-based execution and rendering for sim-ulation, producing 69,585 simulation pairs. The benchmark covers pick-and-place, pouring, stirring, wiping, stacking, flipping, and tool-mediated manipulation. Seen and unseen task splits assess familiar-task execution and generalization to held-out tasks in both settings. Each evaluation task is specified by a single human reference video and an ac-companying task description, with policy parameters fixed throughout evaluation. Substantial visual and embodiment differences between human demonstrations and robot exe-cution further require skill transfer across these differences. 
+
+## 4. Experiments 
+
+We conduct experiments to address the following questions: 
+
+Q1: Can DIG learn new manipulation skills from a single human demonstration video? 
+
+Q2: How much more efficient is the proposed pipeline than manual collection, and how effective are the generated data 5Table 1. Simulation success rates (%) on HIT-Bench. Seen and Unseen task headers are shaded; best results are bold . †Original reference-video sampling with replaced visual and action prediction modules. Methods Beat drum Pick shovel Stir bowl Wipe plate Pour bowl to bowl Drag shovel to cup Overall OpenVLA 50.0 45.0 35.0 20.0 15.0 85.0 41.6 OpenVLA-OFT 80.0 40.0 45.0 40.0 40.0 65.0 51.7 UniVLA 65.0 70.0 25.0 55.0 50.0 65.0 55.0 T-OSVI † 85.0 80.0 55.0 40.0 65.0 90.0 69.2 
+
+Ours 90.0 100.0 50.0 80.0 85.0 95.0 83.3 
+
+Methods Pour bowl to plate Close basket Flip block Pick car Push Stack block Stir plate Wipe tray Overall OpenVLA 65.0 20.0 15.0 25.0 0.0 5.0 25.0 5.0 20.0 OpenVLA-OFT 45.0 15.0 40.0 35.0 0.0 5.0 40.0 5.0 23.1 UniVLA 40.0 55.0 15.0 25.0 0.0 45.0 50.0 45.0 34.4 T-OSVI † 70.0 75.0 10.0 60.0 0.0 40.0 45.0 60.0 45.0 
+
+Ours 55.0 75.0 65.0 80.0 55.0 55.0 60.0 85.0 66.3 Top View Side View 
+
+> Top View Side View
+
+## Seen Tasks 
+
+## Unseen 
+
+## Tasks         
+
+> Beat drum Pick shovel Stir bowl
+> Drag shovel to cup Pour bowl to bowl Wipe plate
+> Pour bowl to plate Close basket with lid Flip block Pick car
+> Push Stack block Stir plate Wipe plate
+
+## Seen Tasks 
+
+## Unseen 
+
+## Tasks         
+
+> Beat drum Pick shovel Stir bowl
+> Drag shovel to cup Pour bowl to bowl Wipe plate
+> Pour bowl to plate Close basket with lid Flip block Pick car
+> Push Stack block Stir plate Wipe plate
+
+Figure 3. HIT-Bench real-world setup with top and side camera views, six seen (green) tasks, and eight unseen (red) tasks. 
+
+for in-context robot learning? 
+
+Q3: Does training on visually diverse generated data im-prove the robustness of human-demonstration-guided robot execution under changing visual conditions? 
+
+Q4: Does dynamic demonstration windowing improve policy performance under temporal misalignment between demonstrations and robot execution? 
+
+4.1. One-Shot In-Context Robot Learning 
+
+To answer Q1 , we evaluate one-shot in-context robot learn-ing in both settings of HIT-Bench, emphasizing skill acqui-sition for unseen tasks. 
+
+Experiment setup. HIT-Bench evaluation covers six seen and eight unseen tasks. Seen tasks assess policy per-formance on tasks represented in the training data, while un-seen tasks evaluate the ability to acquire new manipulation skills from a single human demonstration. The seen tasks are beating a drum, placing a shovel in a basket, stirring a bowl, wiping a plate, pouring sauce between bowls, and dragging a shovel toward a cup. The unseen tasks are pour-ing sauce from a bowl onto a plate, placing a lid in a gray basket, flipping a block, placing a toy car in a basket, push-ing a plastic starfish with a plastic rack, stacking blocks, stir-ring a plate, and wiping a storage tray. Real-world evaluation uses a Franka Emika robot arm [20] with the same tasks and seen/unseen split (Fig. 3). Each method is evaluated over 20 trials per task in both simulation and real-world settings. 
+
+Baselines. Our method is compared with four represen-tative methods: (1) OpenVLA [26], based on Prismatic-7B [22] and pretrained on OXE [34], autoregressively pre-dicts discrete action tokens; (2) OpenVLA-OFT [25] in-stead predicts continuous action chunks through parallel de-coding with an L1 objective; (3) UniVLA [39] unifies vi-sion, language, and action token modeling with video-based world modeling; and (4) T-OSVI [8] combines transformer attention and inverse dynamics learning for demonstration-conditioned action prediction. Our adapted T-OSVI base-line, denoted T-OSVI †, retains its reference-video sampling 6Table 2. Real-world success rates (%) on HIT-Bench. Seen and Unseen task headers are shaded; best results are bold . †Original reference-video sampling with replaced visual and action prediction modules. Methods Beat drum Pick shovel Stir bowl Wipe plate Pour bowl to bowl Drag shovel to cup Overall OpenVLA 65.0 55.0 30.0 15.0 25.0 50.0 40.0 OpenVLA-OFT 60.0 70.0 40.0 15.0 20.0 55.0 43.3 UniVLA 70.0 50.0 40.0 55.0 30.0 75.0 53.3 T-OSVI † 75.0 80.0 45.0 50.0 45.0 80.0 62.5 
+
+Ours 85.0 90.0 50.0 75.0 85.0 90.0 79.2 
+
+Methods Pour bowl to plate Close basket Flip block Pick car Push Stack block Stir plate Wipe tray Overall OpenVLA 0.0 0.0 0.0 5.0 0.0 10.0 15.0 10.0 5.0 OpenVLA-OFT 15.0 5.0 5.0 15.0 0.0 10.0 20.0 15.0 10.6 UniVLA 45.0 30.0 30.0 25.0 0.0 30.0 35.0 35.0 28.8 T-OSVI † 30.0 55.0 15.0 70.0 0.0 20.0 55.0 35.0 35.0 
+
+Ours 45.0 65.0 70.0 85.0 50.0 45.0 90.0 75.0 65.6 100 200 800 1500                       
+
+> 25
+> 50 75 100 12510 20 50 DIG Manually Collected
+> Manually Collected DIG
+> Manually Collected DIG
+> 020 40
+> 60
+> 80 100 lighting scenes camera
+> Default Variant 1 Variant 2
+> Variant 3
+> Camera  Scenes  Lighting Default Variant 1 Variant 2 Variant 3
+> Camera 2,4 Camera 1,4 Camera 2,3 Camera 1,3
+> Camera  Scenes  Lighting Default Variant 1 Variant 2 Variant 3
+> Camera 2,4 Camera 1,4 Camera 2,3 Camera 1,3
+> (a) Time efficiency of data generation
+> (b) Effectiveness of data generation (c) Environment variations in lighting, scene and camera (d) Success rates in robustness experiment
+> DIG (Manually collected data) DIG (Generated data)
+
+Figure 4. Data generation and robustness evaluation. (a) Average collection and generation time per demonstration. (b) Policy success rates versus training set size for manually collected and generated data. (c) Lighting, scene, and camera-viewpoint variations. (d) Policy success rates under these visual variations. 
+
+strategy while replacing the visual and action prediction modules. 
+
+Results. All models are trained or fine-tuned using the generated training data described in Sec. 3.3 and evaluated in simulation and real-world environments. As shown in Tables 1 and 2, DIG achieves the highest aggregate success rates on both seen and unseen tasks in both settings. Open-VLA, OpenVLA-OFT, and UniVLA achieve moderate suc-cess on seen tasks but decline substantially on unseen tasks, indicating limited transfer beyond their downstream train-ing tasks. DIG also outperforms T-OSVI, which conditions action generation on frames sampled across the demonstration video, on both seen and unseen tasks. These results sug-gest that DIG uses demonstration context more effectively to guide task execution, supporting its ability to learn un-seen tasks from a single human demonstration. 
+
+4.2. Efficiency and Effectiveness of Data Generation 
+
+To answer Q2 , we compare the average time required to obtain a robot demonstration through manual collection and the proposed pipeline. We also evaluate how the data source and the number of training demonstrations affect policy suc-cess rates. 
+
+Experiment setup. Efficiency is measured by average time per demonstration on the seen task of placing a shovel in a basket. Manual collection uses SpaceMouse [10] to teleoperate the robot, whereas the proposed pipeline runs on two NVIDIA A800 GPUs, each running four concurrent generation processes. For data effectiveness on the same task, we collect 200 teleoperated demonstrations and generate 1,500 demonstra-tions. We compare success rates of models trained sepa-rately on 100 or 200 teleoperated demonstrations, or on 100, 200, 800, or 1,500 generated demonstrations. 
+
+Results. Using two NVIDIA A800 GPUs with four con-current processes per GPU, the pipeline averages 3.7 sec-onds per demonstration, achieving a data collection rate ap-proximately 13.6 times that of manual collection (Fig. 4(a)). This efficiency allows the pipeline to generate larger, vi-sually diverse demonstration datasets in substantially less time. For data effectiveness, Fig. 4(b) shows that policy suc-cess rates increase steadily from 25% to 90% as the number 7Table 3. Success rates (%) on unseen tasks under different reference-video configurations. Methods Pour bowl to plate Close basket Flip block Pick car Push Stack block Stir plate Wipe tray Overall No reference video 40.0 55.0 15.0 25.0 0.0 45.0 50.0 45.0 34.4 Global sparse sampling 80.0 50.0 25.0 45.0 0.0 40.0 50.0 40.0 41.2 Timestamp-based windowing 5.0 50.0 15.0 30.0 0.0 50.0 30.0 50.0 28.7          
+
+> Ours 55.0 75.0 65.0 80.0 55.0 55.0 60.0 85.0 66.3
+
+of generated demonstrations grows from 100 to 1,500. With 1,500 generated demonstrations, the policy approaches the 95% success rate achieved using 200 teleoperated demon-strations. These results demonstrate the effectiveness of the generated demonstrations for policy training, with success rates improving as more generated data are used. 
+
+4.3. Robustness Analysis 
+
+To answer Q3 , we evaluate policy robustness under changes in lighting, scene appearance, and camera viewpoint. 
+
+Experiment setup. Using the datasets constructed in Sec. 4.2, we train two instances of the same policy on the task of placing a shovel in a basket. One is trained on 200 human-teleoperated demonstrations, and the other on 1,500 demonstrations produced by the proposed pipeline. We compare their success rates under three variants each of lighting, scene appearance, and camera viewpoint, keeping the manipulation objective unchanged (Fig. 4(c)). 
+
+Results. As shown in Fig. 4(d), the policy trained on our generated demonstrations maintains robust task per-formance across the tested lighting, scene, and camera-viewpoint variations. In contrast, the policy trained on human-teleoperated demonstrations exhibits pronounced performance degradation under these visual changes. These results support the effectiveness of our generated training data in improving policy robustness to visual variations and sustaining task execution across diverse evaluation condi-tions. 
+
+4.4. Ablation Analysis 
+
+To answer Q4 , we ablate dynamic demonstration window-ing to assess how reference-video availability and temporal selection affect task success rates. 
+
+Experiment setup. The proposed mechanism is com-pared with three alternative reference video configurations: (1) No reference video. Visual demonstration context is omitted from the policy input. (2) Global sparse sampling. 
+
+During training, one frame is randomly sampled from each of four approximately equal temporal intervals, preserving temporal order and providing global context independently of robot progress. (3) Timestamp-based windowing. Four consecutive reference frames, [k, k + 1 , k + 2 , k + 3] , are selected using the robot’s current frame index k. Near the video end, the final four frames are used; shorter videos are padded by repeating the last frame. This variant omits both progress-based alignment and the next-window frame-index prediction objective. Both reference-conditioned al-ternatives use four temporal samples, matching the pro-posed window. 
+
+Results. Table 3 compares policy performance under different reference-video configurations. Removing the ref-erence video substantially reduces the success rate, high-lighting the importance of demonstration context for task execution. However, providing reference frames does not necessarily improve performance: timestamp-based win-dowing performs even worse than the no-reference vari-ant. This degradation suggests that differences in execu-tion speed between human demonstrations and robot tra-jectories can cause frame-index-based selection to intro-duce mismatched context, hindering rather than guiding ac-tion generation. Although global sparse sampling provides broader coverage of the demonstration, it remains less ef-fective than our dynamic demonstration windowing. To-gether, these comparisons indicate that effective demonstra-tion conditioning requires not only access to reference in-formation but also its correspondence with the robot’s cur-rent execution stage. 
+
+## 5. Conclusion 
+
+In this paper, we present DIG, a framework that dynami-cally grounds human demonstrations in robot execution for in-context robot learning. Our pipeline generates 191,621 visually diverse human–robot demonstration pairs from 6,388 self-collected human videos, establishing task and progress correspondences across visual variations. Trained on these pairs, DIG predicts reference positions correspond-ing to subsequent robot states and dynamically updates a local demonstration window to provide stage-relevant con-text for action generation. We further introduce HIT-Bench, a unified simulation and real-world benchmark with 69,585 simulated training pairs, to evaluate task generalization and human-to-robot skill transfer across visual and embodi-ment differences. DIG outperforms the evaluated baselines, achieving unseen-task success rates of 66.3% in simula-tion and 65.6% in the real world. These results support the effectiveness of visually diverse paired data and dy-namic demonstration grounding for learning new manipu-lation skills from a single human video. 8References 
+
+[1] Xiang An, Yin Xie, Kaicheng Yang, Wenkang Zhang, Xiuwei Zhao, Zheng Cheng, Yirui Wang, Songcen Xu, Changrui Chen, Chunsheng Wu, et al. Llava-onevision-1.5: Fully open framework for democratized multimodal training. 
+
+arXiv preprint arXiv:2509.23661 , 2025. 1 [2] Shuai Bai, Yuxuan Cai, Ruizhe Chen, Keqin Chen, Xionghui Chen, Zesen Cheng, Lianghao Deng, Wei Ding, Chang Gao, Chunjiang Ge, et al. Qwen3-vl technical report. arXiv preprint arXiv:2511.21631 , 2025. 1 [3] Kevin Black, Noah Brown, James Darpinian, Karan Dha-balia, Danny Driess, Adnan Esmail, Michael Robert Equi, Chelsea Finn, Niccolo Fusai, Manuel Y Galliker, et al. π0.5:A vision-language-action model with open-world general-ization. In Proceedings of The 9th Conference on Robot Learning , pages 17–40, 2025. 1, 2 [4] Kevin Black, Noah Brown, Danny Driess, Adnan Esmail, Michael Robert Equi, Chelsea Finn, Niccolo Fusai, Lachy Groom, Karol Hausman, Brian Ichter, et al. π0: A vision-language-action flow model for general robot control. In 
+
+Proceedings of Robotics: Science and Systems , 2025. 1, 2, 3 [5] Qingwen Bu, Jisong Cai, Li Chen, Xiuqi Cui, Yan Ding, Siyuan Feng, Shenyuan Gao, Xindong He, Xu Huang, Shu Jiang, et al. AgiBot World Colosseo: A large-scale manip-ulation platform for scalable and intelligent embodied sys-tems. In 2025 IEEE/RSJ International Conference on Intel-ligent Robots and Systems (IROS) , pages 3549–3556. IEEE, 2025. 1 [6] Matthew Chang and Saurabh Gupta. One-shot visual imi-tation via attributed waypoints and demonstration augmen-tation. In 2023 IEEE International Conference on Robotics and Automation (ICRA) , pages 5055–5062. IEEE, 2023. 3 [7] Hai Ci, Xiaokang Liu, Pei Yang, Yiren Song, and Mike Zheng Shou. H2R-Grounder: A paired-data-free paradigm for translating human interaction videos into physically grounded robot videos. arXiv preprint arXiv:2512.09406 , 2025. 2, 3 [8] Sudeep Dasari and Abhinav Gupta. Transformers for one-shot visual imitation. In Proceedings of the 2020 Conference on Robot Learning , pages 2071–2084, 2021. 1, 2, 3, 6 [9] Chaorui Deng, Deyao Zhu, Kunchang Li, Chenhui Gou, Feng Li, Zeyu Wang, Shu Zhong, Weihao Yu, Xiaonan Nie, Ziang Song, et al. Emerging properties in unified multimodal pretraining. arXiv preprint arXiv:2505.14683 , 2025. 1 [10] Varad Dhat, Nick Walker, and Maya Cakmak. Using 3d mice to control robot manipulators. In Proceedings of the 2024 ACM/IEEE International Conference on Human-Robot In-teraction , pages 896–900. ACM, 2024. 7 [11] Qingxiu Dong, Lei Li, Damai Dai, Ce Zheng, Jingyuan Ma, Rui Li, Heming Xia, Jingjing Xu, Zhiyong Wu, Baobao Chang, Xu Sun, Lei Li, and Zhifang Sui. A survey on in-context learning. In Proceedings of the 2024 Confer-ence on Empirical Methods in Natural Language Process-ing , pages 1107–1128. Association for Computational Lin-guistics, 2024. 1 [12] Emu3 Team. Emu3: Next-token prediction is all you need. 
+
+arXiv preprint arXiv:2409.18869 , 2024. 4 [13] Cunxin Fan, Xiaosong Jia, Yihang Sun, Yixiao Wang, Jianglan Wei, Ziyang Gong, Xiangyu Zhao, Masayoshi Tomizuka, Xue Yang, Junchi Yan, and Mingyu Ding. Interleave-vla: Enhancing robot manipulation with image-text interleaved instructions. In The Fourteenth International Conference on Learning Representations , 2026. 1, 2 [14] Yusen Feng, Bingchen Han, Jiangran Lyu, Kai Liu, Yixin Zheng, Yuxuan Wan, Weiheng Liu, Sun Han, Ruiqin Li, Yu-long Zhang, Fangfu Liu, Xuesong Shi, Libin Liu, Yizhou Wang, Zhizheng Zhang, and He Wang. WAM-TTT: Steering world-action models by watching human play at test time. 
+
+arXiv preprint arXiv:2607.06988 , 2026. Accepted at CoRL 2026. 3 [15] Chelsea Finn, Tianhe Yu, Tianhao Zhang, Pieter Abbeel, and Sergey Levine. One-shot visual imitation learning via meta-learning. In Proceedings of the 1st Annual Conference on Robot Learning , pages 357–368. PMLR, 2017. 3 [16] Shivam Garg, Dimitris Tsipras, Percy Liang, and Gregory Valiant. What can transformers learn in-context? a case study of simple function classes. In Advances in Neural In-formation Processing Systems , pages 30583–30598, 2022. 1 [17] Gemini Robotics Team, Saminda Abeyruwan, Joshua Ainslie, Jean-Baptiste Alayrac, Montserrat Gonzalez Are-nas, Travis Armstrong, Ashwin Balakrishna, Robert Baruch, Maria Bauza, Michiel Blokzijl, et al. Gemini robotics: Bringing ai into the physical world. arXiv preprint arXiv:2503.20020 , 2025. 1, 2 [18] Raktim Gautam Goswami, Prashanth Krishnamurthy, Yann LeCun, and Farshad Khorrami. OSVI-WM: One-shot visual imitation for unseen tasks using world-model-guided trajec-tory generation. In Advances in Neural Information Process-ing Systems , 2025. 3 [19] Weiwei Gu, Anmol Gupta, Anant Sah, Ryan Varghese, Lalitha Shreya Vanam, Prabhath Adireddi, Peter Karkus, and Nakul Gopalan. Monkey see, can monkey do? a benchmark for evaluating robot skill learning by observation. In Confer-ence on Robot Learning (CoRL) , 2026. 2, 3 [20] Sami Haddadin, Sven Parusel, Lars Johannsmeier, Saskia Golz, Simon Gabl, Florian Walch, Mohamadreza Sabaghian, Christoph J¨ ahne, Lukas Hausperger, and Simon Haddadin. The franka emika robot: A reference platform for robotics research and education. IEEE Robotics & Automation Mag-azine , 29(2):46–64, 2022. 6 [21] Vidhi Jain, Maria Attarian, Nikhil J Joshi, Ayzaan Wahid, Danny Driess, Quan Vuong, Pannag R Sanketi, Pierre Ser-manet, Stefan Welker, Christine Chan, Igor Gilitschenski, Yonatan Bisk, and Debidatta Dwibedi. Vid2Robot: End-to-end video-conditioned policy learning with cross-attention transformers. In Proceedings of Robotics: Science and Sys-tems , Delft, Netherlands, 2024. 2, 3 [22] Siddharth Karamcheti, Suraj Nair, Ashwin Balakrishna, Percy Liang, Thomas Kollar, and Dorsa Sadigh. Prismatic vlms: Investigating the design space of visually-conditioned language models. In Forty-first International Conference on Machine Learning , 2024. 6 [23] Bernhard Kerbl, Georgios Kopanas, Thomas Leimk¨ uhler, and George Drettakis. 3D gaussian splatting for real-time 
+
+9radiance field rendering. ACM Transactions on Graphics , 42 (4), 2023. 2, 4 [24] Alexander Khazatsky, Karl Pertsch, Suraj Nair, Ashwin Bal-akrishna, Sudeep Dasari, Siddharth Karamcheti, Soroush Nasiriany, Mohan Kumar Srirama, Lawrence Yunliang Chen, Kirsty Ellis, et al. DROID: A large-scale in-the-wild robot manipulation dataset. In Proceedings of Robotics: Sci-ence and Systems , 2024. 1 [25] Moo Jin Kim, Chelsea Finn, and Percy Liang. Fine-tuning vision-language-action models: Optimizing speed and suc-cess. arXiv preprint arXiv:2502.19645 , 2025. 6 [26] Moo Jin Kim, Karl Pertsch, Siddharth Karamcheti, Ted Xiao, Ashwin Balakrishna, Suraj Nair, Rafael Rafailov, Ethan P Foster, Pannag R Sanketi, Quan Vuong, et al. Openvla: An open-source vision-language-action model. In Proceedings of The 8th Conference on Robot Learning , pages 2679–2713, 2025. 1, 2, 3, 6 [27] Kimi Team, Tongtong Bai, Yifan Bai, Yiping Bao, S. H. Cai, Yuan Cao, Y. Charles, H. S. Che, Cheng Chen, Guanduo Chen, et al. Kimi k2.5: Visual agentic intelligence. arXiv preprint arXiv:2602.02276 , 2026. 1 [28] Baiqi Li, Ce Zhang, Yu Fang, Yue Yang, Shangzhe Li, Mingyu Ding, and Gedas Bertasius. Watchact: A benchmark for behavior-grounded robot manipulation. arXiv preprint arXiv:2606.26443 , 2026. 2 [29] Guangrun Li, Yaoxu Lyu, Zhuoyang Liu, Chengkai Hou, Yinda Xu, Jieyu Zhang, and Shanghang Zhang. H2R: A human-to-robot data augmentation for robot pre-training from videos. arXiv preprint arXiv:2505.11920 , 2025. 2, 3 [30] Bo Liu, Yifeng Zhu, Chongkai Gao, Yihao Feng, Qiang Liu, Yuke Zhu, and Peter Stone. LIBERO: Benchmarking knowl-edge transfer for lifelong robot learning. In Advances in Neu-ral Information Processing Systems , pages 44776–44791, 2023. 2, 5 [31] Oier Mees, Lukas Hermann, Erick Rosete-Beas, and Wol-fram Burgard. CALVIN: A benchmark for language-conditioned policy learning for long-horizon robot manip-ulation tasks. IEEE Robotics and Automation Letters , 7(3): 7327–7334, 2022. 1 [32] Sewon Min, Xinxi Lyu, Ari Holtzman, Mikel Artetxe, Mike Lewis, Hannaneh Hajishirzi, and Luke Zettlemoyer. Re-thinking the role of demonstrations: What makes in-context learning work? In Proceedings of the 2022 Conference on Empirical Methods in Natural Language Processing , pages 11048–11064. Association for Computational Linguistics, 2022. 1 [33] NVIDIA, Johan Bjorck, Fernando Casta˜ neda, Nikita Cher-niadev, Xingye Da, Runyu Ding, Linxi Fan, Yu Fang, Di-eter Fox, Fengyuan Hu, et al. GR00T N1: An open foun-dation model for generalist humanoid robots. arXiv preprint arXiv:2503.14734 , 2025. 1, 2, 3 [34] Abby O’Neill, Abdul Rehman, Abhiram Maddukuri, Abhi-nav Gupta, Abhishek Padalkar, Abraham Lee, Acorn Pooley, Agrim Gupta, Ajay Mandlekar, Ajinkya Jain, et al. Open x-embodiment: Robotic learning datasets and RT-X models. In 2024 IEEE International Conference on Robotics and Au-tomation (ICRA) , pages 6892–6903. IEEE, 2024. 3, 6 [35] Georgios Pavlakos, Dandan Shan, Ilija Radosavovic, Angjoo Kanazawa, David Fouhey, and Jitendra Malik. Reconstruct-ing hands in 3D with transformers. In Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pages 9826–9836, 2024. 3 [36] Delin Qu, Haoming Song, Qizhi Chen, Yuanqi Yao, Xinyi Ye, Jiayuan Gu, Zhigang Wang, Yan Ding, Bin Zhao, Dong Wang, and Xuelong Li. Spatialvla: Exploring spatial rep-resentations for visual-language-action models. In Proceed-ings of Robotics: Science and Systems , 2025. 1, 2 [37] Rutav Shah, Shuijing Liu, Qi Wang, Zhenyu Jiang, Sateesh Kumar, Mingyo Seo, Roberto Mart´ ın-Mart´ ın, and Yuke Zhu. Mimicdroid: In-context learning for humanoid robot ma-nipulation from human play videos. In 2026 IEEE Inter-national Conference on Robotics and Automation (ICRA) .IEEE, 2026. 2 [38] Homer Rich Walke, Kevin Black, Tony Z Zhao, Quan Vuong, Chongyi Zheng, Philippe Hansen-Estruch, An-dre Wang He, Vivek Myers, Moo Jin Kim, Max Du, Abra-ham Lee, Kuan Fang, Chelsea Finn, and Sergey Levine. BridgeData V2: A dataset for robot learning at scale. In Pro-ceedings of The 7th Conference on Robot Learning , pages 1723–1736. PMLR, 2023. 1 [39] Yuqi Wang, Xinghang Li, Wenxuan Wang, Junbo Zhang, Yingyan Li, Yuntao Chen, Xinlong Wang, and Zhaoxiang Zhang. Unified vision-language-action model. In Interna-tional Conference on Learning Representations , 2026. 1, 6 [40] Bowen Wen, Wei Yang, Jan Kautz, and Stan Birchfield. FoundationPose: Unified 6D pose estimation and tracking of novel objects. arXiv preprint arXiv:2312.08344 , 2023. 3 [41] Kun Wu, Chengkai Hou, Jiaming Liu, Zhengping Che, Xi-aozhu Ju, Zhuqin Yang, Meng Li, Yinuo Zhao, Zhiyuan Xu, Guang Yang, et al. RoboMIND: Benchmark on multi-embodiment intelligence normative data for robot manipula-tion. In Proceedings of Robotics: Science and Systems , 2025. 1[42] Jianfeng Xiang, Zelong Lv, Sicheng Xu, Yu Deng, Ruicheng Wang, Bowen Zhang, Dong Chen, Xin Tong, and Jiaolong Yang. Structured 3D latents for scalable and versatile 3D generation. In Proceedings of the Computer Vision and Pat-tern Recognition Conference , pages 21469–21480, 2025. 3 [43] Chuyang Xiao, Haotian Zhan, Sriram Krishna, Peilin Meng, Muhammad Zubair Irshad, Sergey Zakharov, and David Held. H2rbench: A real-to-sim benchmark for evaluating human-to-robot transfer. In Conference on Robot Learning (CoRL) , 2026. 2 [44] Sicheng Xie, Haidong Cao, Zejia Weng, Zhen Xing, Haoran Chen, Shiwei Shen, Jiaqi Leng, Zuxuan Wu, and Yu-Gang Jiang. Human2Robot: Learning robot actions from paired human-robot videos. In Proceedings of the AAAI Conference on Artificial Intelligence , pages 11078–11086, 2026. 2, 3 [45] Sizhe Yang, Wenye Yu, Jia Zeng, Jun Lv, Kerui Ren, Cewu Lu, Dahua Lin, and Jiangmiao Pang. Novel demonstration generation with gaussian splatting enables robust one-shot manipulation. In Proceedings of Robotics: Science and Sys-tems , Los Angeles, CA, USA, 2025. 2 [46] Tianhe Yu, Chelsea Finn, Sudeep Dasari, Annie Xie, Tian-hao Zhang, Pieter Abbeel, and Sergey Levine. One-shot im-
+
+10 itation from observing humans via domain-adaptive meta-learning. In Proceedings of Robotics: Science and Systems ,2018. 3 [47] Tianyu Yu, Zefan Wang, Chongyi Wang, Fuwei Huang, Wenshuo Ma, Zhihui He, Tianchi Cai, Weize Chen, Yuxiang Huang, Yuanqian Zhao, et al. Minicpm-v 4.5: Cooking effi-cient mllms via architecture, data, and training recipe. arXiv preprint arXiv:2509.18154 , 2025. 1 [48] Mandi Zhao, Fangchen Liu, Kimin Lee, and Pieter Abbeel. Towards more generalizable one-shot visual imitation learn-ing. In 2022 International Conference on Robotics and Au-tomation (ICRA) , pages 2434–2444. IEEE, 2022. 3 [49] Jiaming Zhou, Qihang Zhang, Gangwei Xu, Cunxin Fan, Yu-jie Zhao, Ruilin Wang, Yiming Luo, Shuai Yang, Xing Zhu, Yujun Shen, Junwei Liang, and Yinghao Xu. Zero-WAM: In-context world-action modeling from human videos for open-ended task generalization. arXiv preprint arXiv:2608.26103 ,2026. 1, 2, 3 [50] Xunzhe Zhou, Yiyang Cai, Fengyi Wang, Ran Ju, Hanxi-ang Ren, Ruizhe Liu, Yu Zhang, Qian Luo, Feng Chen, Pei Zhou, Yi Ma, and Yanchao Yang. The imitator game: Bench-marking robot imitative ability beyond action prediction. In 
+
+Conference on Robot Learning (CoRL) , 2026. 2, 3 [51] Yuke Zhu, Josiah Wong, Ajay Mandlekar, Roberto Mart´ ın-Mart´ ın, Abhishek Joshi, Kevin Lin, Abhiram Maddukuri, Soroush Nasiriany, and Yifeng Zhu. robosuite: A modu-lar simulation framework and benchmark for robot learning. 
+
+arXiv preprint arXiv:2009.12293 , 2020. 2, 5 [52] Brianna Zitkovich, Tianhe Yu, Sichun Xu, Peng Xu, Ted Xiao, Fei Xia, Jialin Wu, Paul Wohlhart, Stefan Welker, Ayzaan Wahid, et al. RT-2: Vision-language-action models transfer web knowledge to robotic control. In Proceedings of The 7th Conference on Robot Learning , pages 2165–2183. PMLR, 2023. 2 
+
+11 Learning to Dynamically Ground Human Demonstrations for In-Context Robot Learning 
+
+## Appendix (d) Hand Keypoint and Object Motion Tracking (c) Data collection platform overview (a) The set of objects used for the data generation (b) Action distribution and word frequency of dataset 
+
+> ...
+> ...
+> ...
+> ...
+> Pick - 96,825 - 50.5% Drag - 19,484 - 10.2% Wipe - 18,386 - 9.6% Flip - 16,273 - 8.5% Stir - 12,457 - 6.5%
+> Scoop - 9,155 - 4.8%
+> Stack - 6,657 - 3.5% Pour - 5,010 - 2.6% Beat - 4,541 - 2.4% Close - 2,833 - 1.5%
+
+191,621 
+
+episodes  
+
+> (d) Hand Keypoint and Object Motion Tracking (c) Data collection platform overview (a) The set of objects used for the data generation (b) Action distribution and word frequency of dataset
+> ...
+> ...
+> Pick - 96,825 - 50.5% Drag - 19,484 - 10.2% Wipe - 18,386 - 9.6% Flip - 16,273 - 8.5% Stir - 12,457 - 6.5%
+> Scoop - 9,155 - 4.8%
+> Stack - 6,657 - 3.5% Pour - 5,010 - 2.6% Beat - 4,541 - 2.4% Close - 2,833 - 1.5%
+
+191,621 
+
+episodes 
+
+Figure 1. Overview of data collection and generation. (a) Objects used for data generation. (b) Word frequencies and action distribution across 191,621 generated human–robot demonstration pairs. (c) Multi-view human demonstration collection setup. (d) Example of hand keypoint and object motion tracking. 
+
+## A. Notations 
+
+We provide a summary of the key notations in the full text in Table 1. 
+
+## B. Discussion and Limitations 
+
+Task coverage and complexity. Although the dataset spans multiple objects and task types, the current pipeline is pri-marily validated on relatively short manipulation tasks with a single grasp phase. Long-horizon tasks involving repeated grasping or multiple interaction stages remain outside the scope of the present evaluation. Extending data generation and progress alignment to these settings is an important di-rection for future work. 
+
+Evaluation coverage. HIT-Bench includes seen and un-seen tasks, complemented by experiments under visual vari-ations. However, these evaluations do not systematically isolate different forms of variation within each task. Fu-ture evaluation could introduce controlled changes in object layouts, object instances, and functional substitutes while preserving the task objective. Such tests would help distin-guish reproduction of familiar manipulation patterns from transfer of the demonstrated task intent. 
+
+## C. Dataset Details 
+
+Objects and task diversity. Figure 1(a) provides an overview of the 72 objects used in our dataset, spanning diverse shapes, appearances, and functional roles. These objects are used in 136 manipulation tasks covering ten ac-tion categories: picking, dragging, wiping, flipping, stir-ring, scooping, stacking, pouring, beating, and closing. Fig-ure 1(b) summarizes this diversity through a word cloud of task-related terms and the action-category distribution of the 191,621 generated human–robot demonstration pairs. 
+
+Human demonstration collection. As illustrated in Figure 1(c), the collection platform uses two Orbbec Femto Bolt cameras to record human manipulation from two viewpoints. The recordings capture hand–object interac-tions throughout each demonstration and provide the source videos for paired data generation. In total, we collect 6,388 human demonstration videos, which serve as the common source for generating robot demonstrations through Gaus-sian rendering and simulator-based execution and render-ing. 
+
+Hand and object tracking. Figure 1(d) illustrates the extraction of hand keypoints and object motion from the recorded demonstrations. HaMeR estimates 3D hand key-points, while FoundationPose tracks the manipulated ob-ject’s pose using its mesh reconstructed with TRELLIS. To-12 Table 1. Notation Table 
+
+Notation Description 
+
+Geometry and Scene Reconstruction 
+
+Jt 3D hand keypoints 
+
+PO Manipulated object’s point cloud 
+
+> A
+
+TB Rigid transformation from frame B to Anin (T),
+
+ncol (T)
+
+Object point counts inside the jaw opening and intersecting the gripper body 
+
+tg , Tg Grasp instant and grasp-maintenance interval 
+
+qs Robot joint configuration 
+
+Gs Composed Gaussian scene at frame s
+
+Progress Alignment 
+
+Ne, Nref Demonstration and common-reference frame counts 
+
+de(t),
+
+dref (t)
+
+Demonstration and reference interaction distances 
+
+ϕ∗ 
+
+> e
+
+Optimal frame mapping to the common reference 
+
+pe(t) Aligned progress; e ∈ { H, R } denotes human or robot 
+
+Dynamic Demonstration Grounding 
+
+V H , IHj Human demonstration and its j-th frame 
+
+ot, st, c Robot observation, proprioceptive state, and instruction 
+
+Wt, K Local window and temporal sample count 
+
+rt,k Original frame index of window sample kju Human frame aligned with robot frame uκ Sampled current-anchor position in the window 
+
+k∗ 
+
+> t
+
+, ˆkt Target and predicted window indices for the future robot state 
+
+ˆjt+h Predicted reference index in the original video 
+
+Representation and Training ˜︁ 
+
+x Input multimodal token sequence 
+
+S, yi, wi Supervised positions, target token, and loss weight 
+
+H(ℓ) 
+
+> t
+
+, L Layer-ℓ hidden states and selected fusion layers 
+
+Ft, Fvt , Fct Fused features and their visual and language components 
+
+at, At Single action and action chunk 
+
+h, da Action horizon and dimension 
+
+Aτt ,ˆ︁ At Noisy and predicted clean action chunks 
+
+τ , ϵ Noise interpolation parameter and Gaussian noise 
+
+Ltok Weighted token prediction loss 
+
+Lact Action prediction loss 
+
+λa Action loss weight in the joint objective 
+
+gether, these estimates describe the evolving hand–object relationship and support the motion retargeting and progress alignment introduced in the main paper. 
+
+## D. Additional Analysis of Reference Attention 
+
+To complement the success-rate ablation in the main paper, we examine how reference-selection strategies affect atten-tion allocation to human demonstrations. We compare DIG with global sparse sampling and timestamp-based window-ing. Each model is evaluated on eight unseen tasks with five episodes per task. At each prediction step, we extract self-attention from the backbone’s final layer and measure the fraction assigned to reference tokens by observation-related query positions: 
+
+ρimg = 1
+
+M |Q obs |
+
+> M
+
+∑︂ 
+
+> m=1
+
+∑︂ i∈Q obs ∑︂ j∈R 
+
+α(m) 
+
+> ij
+
+, (1) where M is the number of attention heads, α(m) 
+
+> ij
+
+is the attention weight from query i to key j, and R contains reference-video tokens, including their formatting tokens. The query set Qobs includes token positions corresponding to the current observation, positions designated for future-observation prediction, and the observation-end marker. The positions designated for future-observation prediction contain copies of the current-observation tokens rather than ground-truth future tokens. Scores are first averaged within each episode and then across episodes with equal weights. As shown in Figure 2(a), DIG assigns the highest atten-tion share to the reference region, followed by global sparse sampling and timestamp-based windowing. DIG reaches 54.69%, exceeding global sparse sampling by 16.77 per-centage points; the same ordering holds across all eight tasks. These results complement the success-rate analysis by showing greater allocation of observation-related atten-tion to human demonstrations under DIG. Figure 2(b) illustrates a potential explanation for the lower attention under timestamp-based windowing. Human demonstrations and robot executions can differ in speed and phase duration, so matching temporal indices may retrieve frames from different task stages. Such mismatches can re-duce the relevance of the selected reference context to the current robot state. Global sparse sampling covers the full demonstration, whereas DIG dynamically updates a local window using predicted reference positions. These descrip-tive measurements do not establish correct semantic use or the causal effect of reference selection. 
+
+## E. Implementation Details 
+
+E.1. Training Details 
+
+DIG uses an Emu3 backbone with 32 transformer layers, a hidden dimension of 4,096, and 32 attention heads, ini-tialized from the pretrained UniVLA checkpoint. Hidden representations from layers 11, 22, and 32 are fused to con-dition the action expert, which consists of 16 transformer layers with a hidden dimension of 1,024 and 16 attention heads. Both the action and proprioceptive state representa-tions are eight-dimensional. The backbone and action ex-pert are jointly optimized, while the pretrained visual tok-enizer remains frozen. Each training sample includes a human demonstration window with four temporal samples and robot observations 13 60 40 20 0 DIG  
+
+> (Ours)
+> Timestamp Global
+> Sampling
+> 32.61 37.91 54.69 +16.77 Attention to reference (%)
+> (a) Attention to Reference Video
+> Human
+> Video
+
+# ...  
+
+> Robot
+> Trajectory
+> Grasp Grasp Start
+> Start End
+> End
+> Temporal
+> Misalignment
+> (b) Temporal Misalignment Between Human Demonstrations and Robot Executions
+
+Figure 2. Reference attention and temporal misalignment. (a) Episode-averaged attention to the reference-video region under timestamp-based windowing, global sparse sampling, and DIG. (b) Differences in execution speed and phase duration can cause matching temporal indices to correspond to different stages of human and robot manipulation. 
+
+from two camera views. Reference and observation images are processed with a target pixel budget of 112 × 112 . The model jointly learns future-observation token prediction, reference-index prediction, and continuous action predic-tion. Visual and reference-index tokens receive loss weights of 1 and 3, respectively, and the action loss weight is set to 
+
+λa = 5 . Language instructions are omitted with a probabil-ity of 0.50 during training. Training uses AdamW for 600,000 optimization steps with a global batch size of 16, a peak learning rate of 
+
+8 × 10 −5, and a weight decay of 0.1. A cosine learning-rate schedule is configured with a minimum learning rate of 
+
+5 × 10 −6.
+
+E.2. Training Data and Task Splits 
+
+Our dataset comprises 136 manipulation tasks. Eight tasks are held out for unseen-task evaluation, and all data asso-ciated with these tasks are excluded from training. The remaining 128 tasks constitute the training task set, from which six tasks are selected for seen-task evaluation. This split distinguishes execution on tasks represented during training from adaptation to held-out tasks using human demonstrations. The held-out tasks cover three forms of generalization: 
+
+(1) unseen action categories , where the required opera-tion is absent from training; (2) unseen object instances ,where a familiar operation involves an object instance ab-sent from training; and (3) unseen action–object combi-nations , where the constituent actions and objects are indi-vidually represented in training but their task-specific com-binations are not. These distinctions characterize different sources of novelty rather than implying that every unseen task requires an entirely new manipulation skill. Table 2 lists the eight held-out tasks and their corresponding gener-alization types. 
+
+Table 2. Held-out tasks and generalization types. 
+
+Task Type 
+
+Push the plastic starfish with plastic rack Unseen action categories Close basket with lid Flip the block Wipe the storage tray Unseen object instances Pick car and place it in basket Pour sauce from gray bowl to plate Stack block Stir the plate Unseen action–object combinations 
+
+14

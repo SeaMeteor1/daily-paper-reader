@@ -1,0 +1,362 @@
+Title: Constrained Chunking: Online Policy Optimization for Contact-Rich Manipulation via Inference-Time Refinement
+
+URL Source: https://arxiv.org/pdf/2612.40531v1
+
+Published Time: Fri, 25 Dec 2026 02:27:55 GMT
+
+Number of Pages: 8
+
+Markdown Content:
+# Constrained Chunking: Online Policy Optimization for Contact-Rich Manipulation via Inference-Time Refinement 
+
+Yuxing Qin 1,2, Shuai Tian 1,2, Yuhui Chen 1,2, Yupeng Zheng 1,2,Mingcai Zhou 3,4, Zhengtao Zhang 3,4, Haoran Li 1,2,∗, and Dongbin Zhao 1,2
+
+Abstract —Contact-rich manipulation is challenging for au-tonomous learning because complex contact dynamics can turn small pose errors into large interaction forces. Existing methods struggle to balance efficiency and safety: imitation learning depends on expert data and suffers from distribution shift; risk-neutral reinforcement learning (RL) can generate hardware-damaging forces; and safe RL can become unstable or over-conservative under non-convex contact constraints. We propose Constrained Chunking (CC), an online RL framework that decouples reward maximization from inference-time cost-aware action refinement. CC combines action chunking for efficient temporal modeling with a differentiable cost critic that refines action chunks with high predicted cumulative cost before execution. Across four real-robot tasks, CC reduces predicted cost-boundary exceedances and peak contact force while preserving task success, and converges about 1.5x faster than state-of-the-art baselines. By storing refined actions for policy updates, CC progressively internalizes lower-cost interaction behavior from imperfect demonstrations, providing a practical approach to autonomous contact-rich manipulation. 
+
+Index Terms —Reinforcement Learning, Dexterous Manipulation, AI-Based Methods. 
+
+I. I NTRODUCTION 
+
+# CONTACT-RICH manipulation tasks, such as precise assembly, tight-tolerance insertion, and surface polish-ing, represent a pivotal and challenging frontier in robotic automation [1], [2]. Distinct from motion in free space, these tasks are governed by complex, discontinuous contact dynamics, where minute positional deviations can induce drastic interaction forces, leading to either immediate task failure or permanent hardware damage. While Imitation Learning (IL) methods, particularly recent generative models like Diffusion Policies [3], have demonstrated impressive trajectory fitting capabilities, they are fundamentally bottlenecked by the coverage of static datasets and struggle to recover from Out-of-Distribution (OOD) states [4], [5]. To achieve true autonomy and adaptability beyond mere imitation, Reinforcement Learning (RL) presents a highly promising paradigm. The ability of RL to actively explore and discover optimal contact strategies makes it uniquely suited for mastering the intricate dynamics of the physical world. 
+
+> 1
+
+School of Artificial Intelligence, University of Chinese Academy of Sciences, Beijing 100049, China. 
+
+> 2
+
+State Key Laboratory of Multimodal Artificial Intelligence Systems, Institute of Automation, Chinese Academy of Sciences, Beijing 100190, China. 
+
+> 3
+
+CAS Engineering Laboratory for Intelligent Industrial Vision, Institute of Automation, Chinese Academy of Sciences, Beijing 100190, China. 
+
+> 4
+
+Beijing Zhongke Huiling Robot Technology Company Ltd., Beijing 100192, China. 
+
+> ∗
+
+Corresponding author. This paper has been accepted for publication in IEEE Robotics and Automation Letters (RA-L). 
+
+Fig. 1. Safety–efficacy trade-off. Existing approaches can produce high-cost 
+
+Excessive Force or conservative Contact Avoidance . CC combines temporal extension and cost-aware refinement to achieve force-aware Compliant Contact 
+
+while preserving task progress. 
+
+However, deploying RL directly on physical hardware introduces a severe dilemma between exploration efficiency and hardware safety. Standard RL paradigms, including recent human-in-the-loop (HIL) frameworks like [6], are inherently risk-neutral during exploration. Even with human oversight, the latency of human reaction is insufficient to act as a reli-able “safety barrier” against millisecond-level rigid collisions, rendering the trial-and-error process dangerously expensive. To mitigate this, Safe RL methods are increasingly introduced to impose strict operational constraints [7], [8]. Yet, applying traditional constrained optimization to the highly non-convex and stiff dynamics of real-world contacts frequently leads to pathological policy behaviors. Rather than learning efficient contact strategies, these algorithms typically become excessively conservative, resulting in policies that exhibit high-frequency oscillations or completely freeze near the contact surfaces to avoid any potential penalty [9], [10]. Consequently, real-world RL remains trapped between unsafe exploration and paralyzed conservatism, as illustrated in Fig. 1. To break this dilemma, we propose Constrained Chunking (CC) , a practical learning framework for efficient real-world fine-tuning of contact-rich tasks with inference-time cost-aware action refinement. CC structurally decouples the pursuit of task efficiency from cost-aware action correction. Inspired by Temporal Extension [11], our framework models actions 1arXiv:2612.40531v1 [cs.RO] 24 Dec 2026 Fig. 2. Overview of CC. The Online Learning Policy generates candidates, the Reward Critic selects the highest-return chunk, and Cost-Aware Action Refinement uses Cost Critic gradients ( ∇aCψ ) to reduce predicted contact cost. Executed transitions update the policy and critics. 
+
+as continuous “Action Chunks,” which inherently smooths execution and overcomes the freezing and oscillatory behaviors typical of conservative policies. Crucially, CC reduces predicted cumulative contact cost through a refinement step before execution. Instead of entangling safety constraints within the complex policy optimization loop, we employ a differentiable Cost Critic to evaluate and refine potentially hazardous action chunks into a lower-cost, compliant region immediately prior to physical execution. This refinement based on the cost critic allows the robot to explore and complete the task while suppressing excessive contact forces, dynamically generating high-quality interaction data to accelerate policy improvement. Our primary contributions are: 1) An Efficient Real-World RL Framework with Decou-pled Safety: We introduce CC, an online RL framework that combines action chunking for temporally coherent exploration with a structural separation between reward maximization and cost-aware action refinement. This design enables efficient real-world fine-tuning from imperfect demonstrations without embedding contact-cost constraints in policy optimization. 2) Inference-time Cost-Aware Action Refinement and Constraint Internalization: We implement a two-stage action-generation process: the reward critic first selects the highest-return candidate chunk, and a frozen differentiable cost critic then moves high-cost chunks toward lower-cost regions before execution. Refined actions are stored in the replay buffer for subsequent policy updates, closing the loop between inference-time correction and learning. As training proceeds, the policy internalizes the corrected behavior and relies less on explicit refinement. 3) Real-Robot Validation from Few-Shot Demonstrations: 
+
+We validate CC on four contact-rich tasks: 2-prong and 3-prong Plug Insertion, USB-A Insertion, and Whiteboard Wiping. CC matches the task success of an unconstrained chunking baseline while reducing predicted cost-boundary exceedances and peak contact force, and converges about 1.5x faster than state-of-the-art baselines. II. R ELATED WORK 
+
+A. Learning for Contact-Rich Manipulation 
+
+Contact-rich manipulation tasks are characterized by highly nonlinear dynamics and acute sensitivity to positional deviations, posing significant challenges for conventional model-based control methods [12]. IL leverages human prior knowledge and heuristic rules by learning skills directly from expert demon-strations [2]. Recent studies have incorporated multimodal information, such as tactile [13]–[15] and force sensing [16], [17], to deepen the understanding of contact dynamics and enhance fine-grained manipulation capabilities. However, IL is heavily dependent on the quality of expert demonstrations [18] and struggles to generalize to out-of-distribution scenarios [19]. In contrast, Reinforcement Learning (RL) enables au-tonomous exploration to achieve performance surpassing original demonstrations [20]. While Sim-to-Real RL [21]– [24] mitigates physical risks via simulation, it suffers from reality gap due to imprecise modeling of contact dynamics. Conversely, real-world online RL [6], [25]–[28] avoids modeling discrepancies but faces severe sample efficiency and safety bottlenecks during exploration. To address these challenges, our Constrained Chunking (CC) framework integrates action chunking to accelerate convergence and a Cost Critic to improve execution safety. 
+
+B. Efficient and Safe Reinforcement Learning in Robotics 
+
+Safe Reinforcement Learning (Safe RL) is essential for deploying reliable control policies on physical robots [29]–[31]. To mitigate risks during initial exploration, researchers often employ sim-to-real transfer [21]–[24] or offline pre-training [32], [33]. In real-world deployment, while external workspace con-straints and human intervention provide immediate safeguards, the core of Safe RL resides in internal mechanisms for constraint management during optimization. These constraint handling methods generally fall into two categories: (1) Lagrangian-based optimization [34]–[36], which uses soft constraints through primal-dual updates but often suffers from training oscillations and lacks instantaneous hard safety guarantees; and (2) Projection and recovery mechanisms, such as Recovery RL [37], Unrolling Safety Layer [7], and Safety Layer [38], 2which intercept risks by rectifying actions before execution. Constrained Chunking belongs to this projection-and-recovery family, but uses separate reward and cost critics to decouple task-driven candidate selection from cost-driven action refinement. This design reduces predicted execution cost before deployment, rather than providing a formal safety guarantee. In imitation learning, representative frameworks such as ACT [11] and Diffusion Policy [3] have demonstrated that action chunking effectively captures long-horizon dependencies and enhances trajectory smoothness, thereby boosting manipulation performance. However, naively integrating action chunking into Reinforcement Learning (RL) remains a significant challenge, as it often induces severe value estimation bias. Inspired by Q-chunking [39], which demonstrates that Q-learning over a multi-step horizon eliminates frame-by-frame error accumulation, we incorporate this paradigm into our online RL framework. By facilitating efficient exploration via temporally coherent actions and enabling efficient value backup through time-step skipping, our method significantly accelerates policy convergence and performance improvement. III. M ETHOD 
+
+Algorithm 1: Constrained Chunking (CC)                                                                                                                                 
+
+> Input: Policy πθ, Critics Qϕ, C ψ, Buffer D, Demos Ddemo
+> Hyperparams: Chunk Size H, Steps K, Rate η, Cost Boundary δ,Candidates N
+> 1Initialize parameters θ, ϕ, ψ randomly
+> 2D ← D demo
+> 3while not converged do
+> 4Phase 1: Action Optimization
+> 5Observe state stand compute Cacc
+> t=∑︁ t−1
+> j=0 γjcj
+> 6Define ¯Cψ(st,at:t+H) = Cacc
+> t+γtCψ(st,at:t+H)
+> 7Sample candidates {ˆait:t+H}Ni=1 ∼πθ(·| st)
+> 8Select a∗
+> t:t+H←argmax ˆaiQϕ(st,ˆait:t+H)
+> 9Refinement Loop:
+> 10 for k←1to Kdo
+> 11 if ¯Cψ(st,a∗
+> t:t+H)≤δthen
+> 12 break ▷Predicted cost boundary satisfied
+> 13 end
+> 14 a∗
+> t:t+H←
+> ΠAH[︂ a∗
+> t:t+H−η∇a¯Cψ(st,at:t+H)|a=a∗
+> t:t+H]︂
+> 15 end
+> 16 aref
+> t:t+H←a∗
+> t:t+H
+> 17 Execute Open-loop:
+> 18 for j←0to H−1do
+> 19 Execute action at+jfrom aref
+> t:t+H
+> 20 if human intervention is triggered then
+> 21 at+j←ahuman
+> t+j
+> 22 end
+> 23 Receive st+j+1 , r t+j, c t+j
+> 24 D ← D ∪ { (st+j, a t+j, s t+j+1 , r t+j, c t+j)}
+> 25 end
+> 26 Phase 2: Policy Optimization
+> 27 Sample batch B∼ D
+> 28 Update Cψ, Q ϕ, π θusing B
+> 29 end
+
+A. Problem Formulation & Overview 
+
+We formulate contact-rich robotic manipulation as a Con-strained Markov Decision Process (CMDP) [40], defined by the tuple M = ( S, A, P, R, C, γ ). Here, S and A denote the state and action spaces, P is the dynamics, R is the task reward function, C is the cost function, and γ is the discount factor. Distinct from standard MDPs, the environment emits a cost signal ct = C(st, a t), defined as the resultant end-effector contact force magnitude, ct = ∥ft∥2, estimated from the Franka external force/torque signal. Rather than imposing a binary instantaneous force limit, CC uses a predicted episode-level cumulative-cost boundary to guide action-chunk refinement before execution. To mitigate temporal incoherence (e.g., high-frequency oscillations) in high-frequency contact dynamics, we introduce 
+
+Action Chunking (AC) [11] with a fixed prediction horizon 
+
+H. The policy πθ predicts a sequence of future actions 
+
+at:t+H
+
+.
+
+= ( at, . . . , a t+H−1) ∈ A H at step t. At inference time, 
+
+N denotes the number of sampled candidate chunks, K the maximum number of refinement iterations, and η the refinement step size. However, AC’s open-loop nature poses safety risks. To better account for constraints along the entire trajectory within the chunk, we define a Sequence-wise Constrained MDP . Let Cψ (st, at:t+H ) ≈ E[∑︁ L−tk=0 γkct+k | st, at:t+H ]
+
+denote the predicted discounted cost-to-go from step t until the episode terminates at step L. Before refinement, we combine it with the observed discounted cost of the executed episode prefix, Cacc  
+
+> t
+
+=∑︁ t−1 
+
+> j=0
+
+γj cj , to form the predicted full-episode cost ¯Cψ (st, at:t+H ) = Cacc  
+
+> t
+
++ γtCψ (st, at:t+H ). The prefix term is measured online and is fixed with respect to the candidate chunk, whereas the second term predicts the remaining cost. Rather than defining safety by a universal instantaneous force limit, we compute one complete-episode discounted cost ˆCi =∑︁ Li−1 
+
+> t=0
+
+γtci,t for each of the ndemo 
+
+successful but imperfect demonstration episodes τi ∈ D demo 
+
+of length Li, and set the task-dependent boundary as 
+
+δ = Quantile 0.30 (︂ { ˆCi}ndemo 
+
+> i=1
+
+)︂ . (1) We use q = 0 .30 across tasks as a shared lower-tail operating point, not a task-wise performance optimum; Table I(a) reports neighboring-quantile sensitivity. Because δ is estimated from successful task-specific trajectories, it retains task-necessary contact while discouraging unusually high resultant-force cost. Our goal is to learn a parameterized policy πθ (at:t+H |st)
+
+that maximizes expected returns subject to a constraint on the predicted full-episode cost at inference time and a behavioral trust region. We use T to denote the finite episode horizon for the return objective. The optimization objective is formulated as: 
+
+max  
+
+> θ
+
+J(πθ ) = Eτ ∼πθ[︄ 
+
+> T
+
+∑︂ 
+
+> t=0
+
+γtr(st, at:t+H )]︄ 
+
+s.t. ¯Cψ (st, at:t+H ) ≤ δ
+
+⏞ ⏟⏟ ⏞
+
+> (1) Episode-level Cost Boundary
+
+, DKL (πθ ∥πβ ) ≤ ϵ
+
+⏞ ⏟⏟ ⏞
+
+> (2) Behavior Regularization
+
+(2) Here, the first constraint keeps the predicted full-episode cost below a task-dependent boundary δ derived from human demon-strations and encouraged through inference-time refinement. The second constraint keeps the policy close to the behavioral distribution πβ (i.e., the replay buffer D) to prevent policy collapse in the high-dimensional chunk space. The scalar ϵ
+
+denotes the radius of this behavioral trust region. As shown in Fig. 2, the Constrained Chunking (CC) framework comprises three core components: an Actor (πθ)generating action candidates, a Reward Critic (Qϕ) evaluating 3Fig. 3. Experimental setup and qualitative comparison across four tasks. The left column shows 2/3-prong plug assembly, USB-A insertion, and whiteboard wiping. BC and HIL-SERL exhibit excessive force or misalignment, whereas USL avoids contact. CC preserves task success with compliant contact, illustrating its cost-aware safety–efficacy balance. 
+
+long-term returns, and a Cost Critic (Cψ ) constructing a differentiable cost landscape. The framework relies on inference-time refinement to adjust action candidates with high predicted cost before physical execution. 
+
+B. Candidate Generation & Selection 
+
+Directly optimizing Eq. 2 at the policy level is challenging as physical contact-cost boundaries are typically non-convex. To enable stable convergence, we propose a two-stage strategy that decouples “behavioral consistency” from “cost refinement”. First, reinforcement learning on a temporally extended action space eliminates bias in value estimation and ensures temporal exploration coherence [39]. We maximize expected rewards through candidate generation and reward-based selection. At each step t, the policy πθ (st) samples N candidate chunks 
+
+{ˆait:t+H }Ni=1 . We filter these using the trained Reward Critic 
+
+Qϕ to select the initial chunk a∗ with the highest expected return (Alg. 1): 
+
+a∗ 
+
+> t:t+H
+
+= argmax 
+
+> ˆai
+
+Qϕ(st, ˆait:t+H ) (3) This discrete sampling alone does not provide a strict safety guarantee during millisecond-level contact. However, a∗ pro-vides a high-quality initial solution for the subsequent refine-ment phase, guiding the optimization process toward lower-cost and high-return regions. 
+
+C. Cost-Aware Action Refinement at Inference Time 
+
+The Cost Critic Cψ (st, at:t+H ) is a learned neural network that takes as input a candidate action chunk in the same action space the Actor produces and outputs a scalar estimate of the discounted cost-to-go from st (Sec. III-A); it is therefore dif-ferentiable with respect to this action input. Before refinement, the observed prefix cost is added to form ¯Cψ . In this phase, the critic parameters ψ are frozen and the action chunk itself is the only optimization variable. If the selected chunk exceeds the operational cost boundary ( ¯Cψ (st, a∗) > δ ), we refine it by iterative gradient descent on the predicted full-episode cost, as detailed in the refinement loop of Alg. 1. Because the critic scores the action chunk in the Actor’s own action space, the gradient ∇a ¯Cψ = γt∇aCψ of the scalar predicted cost shares the exact shape of the chunk and can be added back to it directly, with no mapping between spaces. Each entry measures how much the predicted cumulative cost changes per unit change of that action component, so descending this gradient pulls the raw chunk toward lower-cost regions of the learned cost landscape. In Alg. 1, η is the step size, the loop runs for up to K iterations, and the projection ΠAH clips each updated chunk onto the valid action range. This refinement step reduces the predicted cost of actions with high estimated risk before execution, providing action correction rather than a formal safety barrier. 
+
+D. Open-loop Execution & Closed-loop Policy Update 
+
+To mitigate sparse rewards, we initialize the Replay Buffer 
+
+D with imperfect human demonstrations. These demonstrations do not need to be free of high-cost contacts; cost-boundary exceedance segments provide boundary data for Cψ , while successful segments guide Qϕ. The Actor may initially imitate high-cost behaviors, but the refinement phase moves candidate chunks toward lower-cost regions before execution. The refined chunk aref  
+
+> t:t+H
+
+is then executed open-loop, reducing jitter from inference latency. This closed data loop drives self-improvement by accu-mulating refined, high-value trajectories corrected by critic gradients. We sample batches B for off-policy updates using H-step Temporal Difference (TD) loss for accurate long-horizon evaluation. Both critics are updated only during the training stage using replay-buffer batches: Qϕ is trained with a reward TD loss, while Cψ is trained with a cost TD loss. During inference-time refinement, their network weights remain fixed and only the candidate action chunk is optimized. The Reward Critic loss is: 
+
+LQ(ϕ) = ED[︂ (Qϕ(st, at:t+H ) − yt)2]︂ (4) where yt =∑︁ H−1 
+
+> k=0
+
+γkrt+k + γH Qϕ′ (st+H , ˆat+H:t+2 H ). For computational efficiency, target actions ˆat+H:t+2 H rely solely on Best-of-N filtering without gradient refinement. The Cost Critic similarly employs H-step TD learning to predict discounted cumulative costs, forming the inference-time landscape: 
+
+LC (ψ) = ED[︂(︁ Cψ (st, at:t+H ) − yCt)︁ 2]︂ (5) 4(a)         
+
+> (b)
+> (c)
+> Fig. 4. Experimental results and training dynamics. (a) Success rate (top), human intervention steps (middle), and maximum resultant force (bottom) across four tasks. Following real-world online RL protocols, each curve represents one hardware training trial. Force-domain shading denotes the constant-force-equivalent of the demonstration-derived boundary δ, a visualization aid rather than an Fmax threshold or binary physical safety boundary. (b) Policy actions shift from stochastic exploration to a stable constraint-compliant mode. (c) Refinement magnitude, intervention frequency, task proficiency, and success rate, aggregated over three trials. Proficiency is success rate /max(intervention steps ,1) .
+
+where yCt =∑︁ H−1 
+
+> k=0
+
+γkct+k + γH Cψ′ (st+H , ˆat+H:t+2 H ). This loss trains the future cost-to-go component; the already ac-cumulated prefix cost Cacc  
+
+> t
+
+is observed directly and is not learned. Finally, the policy πθ is updated using Conditional Flow Matching (CFM). As D contains refined actions, CFM effec-tively acts as weighted behavior cloning, implicitly applying KL constraints [41] to mimic optimized low-cost behaviors: 
+
+Lπ (θ) = Eτ, x0,s t,at:t+H[︂ ∥vθ (τ, xτ |st) − ut∥2]︂ (6) IV. E XPERIMENT SETUP 
+
+To evaluate the effectiveness and robustness of the proposed CC framework in real-world environments, we use a set of challenging manipulation tasks covering key primitives such as high-precision assembly, tool use, and kinematically constrained manipulation. 
+
+A. System Configuration 
+
+All experiments are conducted on a 7-DoF Franka Emika Panda robot equipped with a parallel gripper and a wrist-mounted RGB camera. We employ a dual-layer control architecture [25]. The low-level execution utilizes a Cartesian impedance controller running at 1000 Hz to ensure compliance during interaction. The high-level policy outputs actions at 
+
+10 Hz, specifying 6-DoF delta poses relative to the base frame. The observation space consists of wrist and side-view RGB images ( 256 × 256 ) and proprioceptive data (end-effector pose, velocity, and external force/torque projected from joint torque sensors [42]). All methods are trained and evaluated with the same observation modalities: wrist and side-view RGB images, proprioceptive states, and external force/torque estimates from the Franka robot. Therefore, CC does not obtain an advantage from exclusive access to force/torque sensing. To process these observations, the visual inputs are encoded using a ResNet-10 backbone [43] pretrained on ImageNet [44], while the proprioceptive state information is encoded through an MLP projection. These extracted representations are subsequently concatenated to serve as the input for the high-level policy, which is parameterized by a two-layer MLP utilizing a 256 × 256 hidden architecture. The reward critic 
+
+Qϕ and cost critic Cψ are implemented as independent two-layer MLP critic heads. Each critic takes the concatenation of the fused observation feature and the candidate action chunk as input; Qϕ outputs a scalar expected-return estimate, while 
+
+Cψ outputs a scalar discounted contact-cost-to-go estimate. All training and inference computations are performed on a workstation equipped with dual NVIDIA RTX A6000 GPUs. 
+
+B. Tasks and Protocols 
+
+We evaluate four tasks (Fig. 3) with random initial relative-pose perturbations of ±2 cm and ±10 ◦ while keeping objects and targets fixed: 2-prong Plug Insertion , which requires rotational alignment of an ungrounded plug to avoid binding; 
+
+3-prong Plug Insertion , whose grounding prong imposes tighter geometric constraints; USB-A Insertion , which requires alignment under interface friction; and Whiteboard Wiping ,which requires approximately 9 N normal force. For wiping, an auxiliary contact reward is triggered above the 5 N sensor-noise threshold to encourage stable contact. Before online training, we initialize the replay buffer with 10 successful demonstrations per task, all collected by the same experienced operator through SpaceMouse teleoperation of the physical Franka Panda. We record robot-executed observations, actions, and external force/torque estimates; thus, Ddemo contains robot trajectories rather than poses from free human manipulation or kinesthetic teaching. These experiments evaluate initial-pose robustness under fixed task setups. 
+
+Success Criteria: Success for all tasks is rigorously verified by human inspection. The criteria are defined as follows: for assembly tasks (USB and Plugs), the connector must be fully inserted or seated flush against the socket; for the wiping task, over 90% of the markings must be removed from the surface. 
+
+C. Baselines 
+
+We compare our method against five representative baselines covering Imitation Learning (IL) and Safe Reinforcement Learning (Safe RL): 1) BC [3]: Standard behavior cloning with 5TABLE I 
+
+CALIBRATION AND BOUNDARY SENSITIVITY . (A) D EMONSTRATION -DERIVED BOUNDARIES FROM 10 SUCCESSFUL DEMONSTRATIONS FOR EACH ANALYZED TASK ; q = 0 .30 IS SHARED ACROSS TASKS , NOT TASK -WISE OPTIMIZED . ( B) F OR EACH TASK , THE SAME POLICY , REWARD -CRITIC , AND COST -CRITIC CHECKPOINT IS FROZEN AT 10K STEPS WHILE ONLY δ VARIES ; SR (%) AND Fmax (N) ARE MEASURED OVER 15 AUTONOMOUS TRIALS PER BOUNDARY , WITH Fmax THE GLOBAL MAXIMUM ACROSS THOSE TRIALS . P ANELS ARE SEPARATE ANALYSES ; ROWS ARE NOT PAIRED .
+
+(a) Calibration Sensitivity 
+
+q USB-A δq Wiping δq
+
+0.20 312.49 283.12 0.25 322.60 300.61 
+
+0.30 336.63 309.21 
+
+0.40 358.27 345.46 
+
+(b) Success–Force Operating Points 
+
+δ USB-A Wiping SR Fmax SR Fmax 
+
+200 100.0 7.1 46.7 5.5 300 100.0 8.7 100.0 9.8 400 86.7 13.1 100.0 11.3 TABLE II 
+
+LEARNING EFFICIENCY AND PEAK CONTACT FORCE . CYCLE IS THE NUMBER OF TRAINING STEPS TO THREE CONSECUTIVE SUCCESSES ; 12 ,000+ 
+
+> DENOTES FAILURE TO MEET THIS CRITERION
+
+. Fmax IS PEAK RESULTANT FORCE DURING TRAINING AND SHOULD BE READ WITH TASK SUCCESS AND THE LEARNED COST BOUNDARY , SINCE VERY LOW FORCE CAN INDICATE CONTACT AVOIDANCE .
+
+Method 2-Prong Plug Insertion 3-Prong Plug Insertion USB-A Insertion Whiteboard Wiping Cycle Fmax (N) Cycle Fmax (N) Cycle Fmax (N) Cycle Fmax (N) 
+
+BC 12,000 17.6 12,000 18.1 12,000 16.1 12,000 18.1 HG-DAgger 11,380 19.2 11,920 18.3 12,000+ 16.5 4,727 12.1 USL 12,000+ 2.9 12,000+ 1.8 12,000+ 1.2 12,000+ 5.6 
+
+HIL-SERL 12,000+ 16.9 12,000+ 20.5 12,000+ 18.3 4,085 20.4 Q-Chunking 10,758 18.6 9,151 18.2 9,834 15.7 2,162 19.3 
+
+CC(Ours) 5,339 9.9 9,526 9.4 6,179 10.1 1,407 8.7 
+
+action chunking based on flow matching; 2) HG-DAgger [45]: An interactive IL method allowing human experts to provide corrective labels during rollout to mitigate distribution shift; 3) 
+
+HIL-SERL [6]: A sample-efficient RL method incorporating human intervention mechanisms; 4) Q-Chunking [39]: An RL method based on action chunking to ensure temporal consistency; 5) USL [7]: A Safe RL baseline that uses a safety layer during inference to optimize actions to satisfy constraints. All compared methods receive the same RGB, proprioceptive, and force/torque observations. We retain each baseline’s canon-ical objective rather than add separately tuned force penalties: USL provides the explicit single-action cost-refinement control, while the CC ablations isolate reward-based selection and chunk-level cost refinement. V. R ESULTS AND DISCUSSION 
+
+(Q1) How does CC compare to state-of-the-art methods in terms of learning efficiency and safety? 
+
+We evaluate performance via Task Success Rate and learning steps. A primary challenge in safe RL is the performance trade-off where conservative constraints, such as moving actions toward low-cost regions, may deviate the robot from task-optimal trajectories and cause failure. Fig. 3 qualitatively illustrates this: while BC and HIL-SERL suffer from excessive force or misalignment, and USL exhibits pathological “contact avoidance,” our CC framework maintains compliant contact and precise alignment with lower predicted cumulative contact cost. Quantitatively, the success rate curves in Fig. 4(a) show that CC achieves asymptotic performance comparable to the unconstrained Q-Chunking [39] while providing a better overall balance between task success and contact force than representative IL, RL, and Safe RL baselines under the same sensing setup and safety evaluation protocol. The exception is 3-prong insertion, where Q-Chunking converges slightly faster but incurs much higher peak force. These comparisons should not be interpreted as ruling out all possible reward-shaped variants of the baselines. The force results are interpreted as a success-force trade-off rather than a binary classification. CC does not aim to minimize contact force unconditionally. Instead, it suppresses unnecessary high contact cost within the task-dependent feasible contact regime supported by successful demonstrations. Thus, the low 
+
+Fmax values of USL should not be read as better contact-rich behavior by themselves; in our experiments, they are associated with over-conservative contact avoidance and low task success. In addition to peak force, force-related behavior should be considered together with task success, intervention frequency, and the severity or duration of cost-boundary exceedances. Table I(a) reports calibration sensitivity, not a performance ranking. Panel (b) exposes a task-dependent operating trade-off: δ = 200 lowers wiping Fmax to 5.5 N but SR to 46.7%, whereas δ = 400 raises USB-A Fmax to 13.1 N while SR falls to 86.7%. Thus, δ is an operating parameter rather than a universal safe/unsafe threshold. 
+
+(Q2) Does the inference-time refinement effectively guide the policy to internalize safety constraint? 
+
+To evaluate the efficacy of the safety module, we analyze the structural evolution of action distributions in the Whiteboard Wiping task, where Z-axis actions correspond to the pressing force applied to the surface. As illustrated in Fig. 4(b), the Z-axis actions exhibit a prominent bi-modal distribution at step 0. The distinct peaks near 1.0 and 0.5 represent aggressive and moderate pressing intensities, respectively, reflecting the inherent uncertainty of the policy in establishing stable contact during early exploration. As training progresses from Step 1,000 to Step 5,000, the distribution undergoes a steady transition from this dispersed exploration toward a consistent, unimodal, and compliant mode. By Step 5,000, the policy distribution converges to a concentrated mode precisely aligned with the target force required for effective wiping. This convergence characterizes constraint internalization: the policy successfully 6learns the latent cost landscape and autonomously generates actions within the lower-cost feasible region. Second, we investigate whether the policy becomes over-dependent on the external safety module. Fig. 4(c) depicts the magnitude of the refinement signal (measured by the 
+
+L1 norm between raw and refined actions). Initially, the refinement magnitude is high due to the exploration-heavy nature of the policy. Crucially, as training progresses (after 
+
+∼3000 steps), this magnitude significantly decays. It is worth noting that the curve settles at a minimal non-zero residual rather than absolute zero; this is primarily attributed to necessary corrections during the pre-contact approach or the refinement mechanism handling iteration limits. The overall downward trend demonstrates constraint internalization : the policy successfully learns the underlying cost boundaries and autonomously generates compliant actions, reducing the reliance on external correction. 
+
+(Q3) How does refinement behave during unstable training phases? 
+
+We further analyze training stability by examining the correlation between human intervention and cost-aware action refinement. As illustrated in Fig. 4(c), task proficiency and success rate generally exhibit an inverse relationship with refinement magnitude. However, a synchronized increase in both Intervention Steps and the Refinement L1 metric occurs around Step 3,000, indicating a transient unstable phase in which the raw policy produces higher-cost actions and requires human expert intervention. This drift triggers the refinement mechanism to intercept high-cost raw actions and impose necessary corrections. This correlation is diagnostic evidence rather than a controlled OOD validation: it suggests that the refinement mechanism remains useful during temporary policy degradation or entry into underrepresented training states. Furthermore, the subsequent convergence of all four metrics indicates that CC can leverage corrected interaction data to improve learning stability in the evaluated setting. These robustness results should be interpreted as initial-pose robustness within fixed object and target setups. They do not establish cross-object, cross-device, cross-material, or cross-environment generalization.                 
+
+> TABLE III ABLATION STUDY ON COMPONENT NECESSITY
+> Method Success (%) Fmax (N) Intervention Steps w/o Best-of-N 20 10.3 8w/o Safety Refine. 75 17.4 0
+> Full CC (Ours) 100 10.4 0
+
+(Q4) How important is the proposed two-stage architecture (Selection & Refinement) for performance? 
+
+The ablation study in Table III indicates that decoupling reward-based selection from cost-based refinement contributes to simultaneous safety and efficacy during the USB-A Insertion task. First, removing Best-of-N Selection causes the success rate to plummet from 100% to 20% . Without the guidance from the Reward Critic, the optimizer moves arbitrary actions toward low-cost regions, generating “low-cost but task-irrelevant” trajectories that lead to policy degeneration. Second, removing 
+
+Cost-Aware Action Refinement results in a sharp increase in contact force ( Fmax = 17 .4 N ), exceeding the operational cost boundary despite high task completion. Therefore, both components are important: Selection drives task progress, while 
+
+Refinement suppresses excessive contact forces.                       
+
+> TABLE IV SENSITIVITY ANALYSIS OF CHUNK SIZE
+> Chunk Size Cycle 1Fmax (N) 2Intervention Steps 3
+> 110,189 10.8 14
+> 51,959 10.1 0
+> 10 2,958 9.2 20
+> 1Cycles to achieve ≤12 intervention steps.
+> 2Force evaluated at 10k steps.
+> 3Intervention steps recorded at 10k steps.
+
+(Q5) What is the impact of temporal extension on the safety-efficiency trade-off? 
+
+As shown in Table IV, chunk size controls the balance between trajectory smoothness and reactive agility, which is especially important for the multi-stage USB-A insertion process (rotation → alignment). In this analysis, Cycle denotes the number of training steps required to reach the intervention-step criterion in Table IV, while force and intervention steps are evaluated at 10k training steps. Too short ( H = 1 ): Without a prediction horizon, the policy becomes myopic and struggles to maintain a stable rotational primitive, leading to high-frequency jitter, higher force ( 10 .8 N), and the slowest convergence to the intervention criterion. Too long ( H = 10 ): A longer open-loop horizon produces lower peak force ( 9.2 N) through smoother open-loop motion, but reduces replanning frequency. This latency can cause overshooting after large rotations and slows adaptation, requiring 2, 958 steps to reach the intervention criterion and leaving more intervention steps at 10k steps. 
+
+Balanced ( H = 5 ): This setting provides enough temporal consistency for smooth rotations while preserving the reactivity needed for precise alignment, reaching the intervention criterion in 1, 959 steps with zero intervention steps at 10k steps. This trend is consistent with prior studies on action chunking [46]– [48], suggesting that the best horizon should match the task’s dominant contact timescale. VI. C ONCLUSION AND LIMITATION 
+
+We introduced Constrained Chunking (CC), an online RL framework with inference-time cost-aware action refinement for contact-rich manipulation. By decoupling reward maximization from cost-aware action refinement and refining action chunks with cost-critic gradients before execution, CC avoids the instability of standard Safe RL on contact-rich tasks, achiev-ing superior sample efficiency and lower-cost contact from imperfect demonstrations. Rather than a closed solution, CC is a modular template whose decoupled components turn its present design choices into concrete future directions. First, since the cost-critic refinement is agnostic to how chunks are produced, it can act as a plug-in, inference-time safety wrapper around frozen pretrained policies such as vision-language-action models that natively emit action chunks [49]. Second, safety currently relies on a frozen cost critic and a fixed, demonstration-derived boundary δ, which offers empirical correction rather than a formal guarantee and simplifies the continuous, context-dependent nature of contact safety; recovering costs via inverse 7reinforcement / constraint learning, or using uncertainty-aware and adaptive boundaries, would let safety signals track object, geometry, and task-phase changes. Third, a fixed chunk size 
+
+H trades off smoothness against agility, motivating adaptive chunking, and our results validate only initial-pose robustness under fixed objects and targets, leaving cross-object, cross-material, and cross-environment generalization to future work. REFERENCES [1] J. Cui and J. Trinkle, “Toward next-generation learned robot manipulation,” 
+
+Sci. Robot. , vol. 6, no. 54, p. eabd9461, May 2021. [2] T. Tsuji, Y. Kato et al. , “A survey on imitation learning for contact-rich tasks in robotics,” Int. J. Robot. Res. , vol. 45, no. 13, pp. 2081–2116, 2026. [3] C. Chi, Z. Xu et al. , “Diffusion policy: Visuomotor policy learning via action diffusion,” Int. J. Robot. Res. , vol. 44, no. 10–11, pp. 1684–1704, 2025. [4] Z. Hu, R. Wu et al. , “RaC: Robot learning for long-horizon tasks by scaling recovery and correction,” IEEE Trans. Robot. , vol. 42, pp. 2843– 2860, 2026. [5] M. Simchowitz, D. Pfrommer, and A. Jadbabaie, “The Pitfalls of Imitation Learning when Actions are Continuous,” in Proc. COLT , vol. 291, 2025, pp. 5248–5351. [6] J. Luo, C. Xu et al. , “Precise and dexterous robotic manipulation via human-in-the-loop reinforcement learning,” Sci. Robot. , vol. 10, no. 105, p. eads5033, Aug. 2025. [7] L. Zhang, Q. Zhang et al. , “Evaluating model-free reinforcement learning toward safety-critical tasks,” in Proc. AAAI Conf. Artif. Intell. , vol. 37, no. 12, 2023, pp. 15 313–15 321. [8] I. Boero, I. Hounie, and A. Ribeiro, “AL-CoLe: Augmented Lagrangian for constrained learning,” in Proc. IEEE Int. Conf. Acoust., Speech Signal Process. (ICASSP) , 2026, pp. 1526–1530. [9] J. C. Platt and A. H. Barr, “Constrained Differential Optimization,” in 
+
+Neural Inf. Process. Syst. (NIPS) , 1987, pp. 612–621. [10] B. W. Wah, T. Wang et al. , “Improving the performance of weighted Lagrange-multiplier methods for nonlinear constrained optimization,” in 
+
+Proc. IEEE Int. Conf. Tools Artif. Intell. (ICTAI) , Nov. 1997, pp. 224–231. [11] T. Zhao, V. Kumar et al. , “Learning fine-grained bimanual manipulation with low-cost hardware,” in Proc. Robot.: Sci. Syst. (RSS) , 2023. [12] T. Pang, H. J. T. Suh et al. , “Global planning for contact-rich manipulation via local smoothing of quasi-dynamic contact models,” IEEE Trans. Robot. , vol. 39, no. 6, pp. 4691–4711, 2023. [13] H. Xue, J. Ren et al. , “Reactive diffusion policy: Slow-fast visual-tactile policy learning for contact-rich manipulation,” in Proc. Robot.: Sci. Syst. (RSS) , 2025. [14] E. Helmut, N. Funk et al. , “Tactile-conditioned diffusion policy for force-aware robotic manipulation,” in Proc. IEEE Int. Conf. Robot. Autom. (ICRA) , 2026, pp. 1815–1822. [15] Y. Zheng, Y. Zang et al. , “OmniVTA: Visuo-tactile world modeling for contact-rich robotic manipulation,” arXiv preprint arXiv:2603.19201 ,2026. [16] J. Yu, H. Liu et al. , “ForceVLA: Enhancing VLA Models with a Force-aware MoE for Contact-rich Manipulation,” in Adv. Neural Inf. Process. Syst. (NeurIPS) , vol. 38, 2025, pp. 103 609–103 639. [17] W. Chen, H. Xue et al. , “ImplicitRDP: An end-to-end visual-force diffusion policy with structural slow-fast learning,” IEEE Robot. Autom. Lett. , vol. 11, no. 8, pp. 10 010–10 017, 2026. [18] S. Belkhale, Y. Cui, and D. Sadigh, “Data quality in imitation learning,” in Adv. Neural Inf. Process. Syst. (NeurIPS) , vol. 36, 2023, pp. 80 375– 80 395. [19] A. Hussein, M. M. Gaber et al. , “Imitation learning: A survey of learning methods,” ACM Comput. Surv. , vol. 50, no. 2, pp. 1–35, 2017. [20] ´I. Elguea-Aguinaco, A. Serrano-Mu˜ noz et al. , “A review on reinforcement learning for contact-rich robotic manipulation tasks,” Robot. Comput.-Integr. Manuf. , vol. 81, p. 102517, 2023. [21] B. Tang, M. A. Lin et al. , “IndustReal: Transferring contact-rich assembly tasks from simulation to reality,” in Proc. Robot.: Sci. Syst. (RSS) , Daegu, Republic of Korea, Jul. 2023. [22] M. Noseworthy, B. Tang et al. , “FORGE: Force-Guided Exploration for Robust Contact-Rich Manipulation Under Uncertainty,” IEEE Robot. Autom. Lett. , vol. 10, no. 5, pp. 4436–4443, May 2025. [23] O. Azulay, D. M. Ramesh et al. , “Visuotactile-based learning for insertion with compliant hands,” IEEE Robot. Autom. Lett. , vol. 10, no. 4, pp. 4053–4060, 2025. [24] T. Lin, K. Sachdev et al. , “Sim-to-real reinforcement learning for vision-based dexterous manipulation on humanoids,” in Proc. Conf. Robot Learn. (CoRL) , vol. 305, 2025, pp. 4926–4940. [25] J. Luo, Z. Hu et al. , “SERL: A software suite for sample-efficient robotic reinforcement learning,” in Proc. IEEE Int. Conf. Robot. Autom. (ICRA) ,2024, pp. 16 961–16 969. [26] A. Padalkar, G. Quere et al. , “Guiding real-world reinforcement learning for in-contact manipulation tasks with shared control templates,” Auton. Robots , vol. 48, no. 4–5, 2024, art. no. 12. [27] Y. Chen, S. Tian et al. , “ConRFT: A reinforced fine-tuning method for VLA models via consistency policy,” in Proc. Robot.: Sci. Syst. (RSS) ,Los Angeles, CA, USA, Jun. 2025. [28] Y. Chen, H. Li et al. , “Posterior optimization with clipped objective for bridging efficiency and stability in generative policy learning,” arXiv preprint arXiv:2604.01860 , 2026. [29] P. Liu, K. Zhang et al. , “Safe reinforcement learning of dynamic high-dimensional robotic tasks: Navigation, manipulation, interaction,” in Proc. IEEE Int. Conf. Robot. Autom. (ICRA) , 2023, pp. 9449–9456. [30] L. Brunke, M. Greeff et al. , “Safe learning in robotics: From learning-based control to safe reinforcement learning,” Annu. Rev. Control Robot. Auton. Syst. , vol. 5, no. 1, pp. 411–444, 2022. [31] S. Gu, L. Yang et al. , “A review of safe reinforcement learning: Methods, theories, and applications,” IEEE Trans. Pattern Anal. Mach. Intell. ,vol. 46, no. 12, pp. 11 216–11 235, 2024. [32] A. Mandlekar, D. Xu et al. , “What matters in learning from offline human demonstrations for robot manipulation,” in Proc. Conf. Robot Learn. (CoRL) , vol. 164, 2022, pp. 1678–1690. [33] C. Ma, D. Yang et al. , “Improving offline reinforcement learning with in-sample advantage regularization for robot manipulation,” IEEE Trans. Neural Netw. Learn. Syst. , vol. 36, no. 6, pp. 11 215–11 227, 2025. [34] A. Stooke, J. Achiam, and P. Abbeel, “Responsive safety in reinforcement learning by PID Lagrangian methods,” in Proc. Int. Conf. Mach. Learn. (ICML) , vol. 119, 2020, pp. 9133–9143. [35] A. K. Jayant and S. Bhatnagar, “Model-based safe deep reinforcement learning via a constrained proximal policy optimization algorithm,” in Adv. Neural Inf. Process. Syst. (NeurIPS) , vol. 35, 2022, pp. 24 432–24 445. [36] H. Honari, A. M. S. Enayati et al. , “Meta SAC-Lag: Towards deployable safe reinforcement learning via metagradient-based hyperparameter tuning,” in Proc. IEEE/RSJ Int. Conf. Intell. Robots Syst. (IROS) , 2024, pp. 619–626. [37] B. Thananjeyan, A. Balakrishna et al. , “Recovery RL: Safe reinforcement learning with learned recovery zones,” IEEE Robot. Autom. Lett. , vol. 6, no. 3, pp. 4915–4922, 2021. [38] S. Hu, Z. Liu et al. , “VLSA: Vision-language-action models with plug-and-play safety constraint layer,” in Proc. IEEE/RSJ Int. Conf. Intell. Robots Syst. (IROS) , 2026, pp. 13 328–13 335. [39] Q. Li, Z. P. Zhou, and S. Levine, “Reinforcement learning with action chunking,” in Adv. Neural Inf. Process. Syst. (NeurIPS) , vol. 38, 2025, pp. 61 781–61 816. [40] E. Altman, Constrained Markov decision processes . Routledge, 2021. [41] S. K. S. Ghasemipour, D. Schuurmans, and S. S. Gu, “EMaQ: Expected-Max Q-Learning Operator for Simple Yet Effective Offline and Online RL,” in Proc. Int. Conf. Mach. Learn. (ICML) , vol. 139, Jul. 2021, pp. 3682–3691. [42] R. A. B. Petrea, M. Bertoni, and R. Oboe, “On the interaction force sensing accuracy of Franka Emika Panda robot,” in Proc. Annu. Conf. IEEE Ind. Electron. Soc. (IECON) , 2021, pp. 1–6. [43] K. He, X. Zhang et al. , “Deep residual learning for image recognition,” in Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR) , 2016, pp. 770–778. [44] J. Deng, W. Dong et al. , “ImageNet: A large-scale hierarchical image database,” in Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR) ,2009, pp. 248–255. [45] M. Kelly, C. Sidrane et al. , “HG-DAgger: Interactive Imitation Learning with Human Experts,” in Proc. IEEE Int. Conf. Robot. Autom. (ICRA) ,May 2019, pp. 8077–8083. [46] D. Jing, G. Wang et al. , “Mixture of horizons in action chunking,” in 
+
+Proc. Int. Conf. Mach. Learn. (ICML) , vol. 306, 2026, pp. 54 350–54 370. [47] C. Pan, G. Anantharaman et al. , “Much ado about noising: Dispelling the myths of generative robotic control,” in Proc. Int. Conf. Learn. Represent. (ICLR) , 2026. [48] T. T. Zhang, D. Pfrommer et al. , “Action chunking and data augmentation yield exponential improvements in behavior cloning for continuous spaces,” in Proc. Int. Conf. Learn. Represent. (ICLR) , 2026. [49] Y. Zheng, X. Li et al. , “Pok´ eVLA: Empowering pocket-sized vision-language-action model with comprehensive world knowledge guidance,” 
+
+arXiv preprint arXiv:2604.20834 , 2026. 
+
+8

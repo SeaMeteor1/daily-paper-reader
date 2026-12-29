@@ -1,0 +1,2278 @@
+Title: Whole-Body Safety in Multiagent Manipulation via Reciprocal Barrier Allocation and Graph Neural Networks
+
+URL Source: https://arxiv.org/pdf/2612.44017v1
+
+Published Time: Tue, 29 Dec 2026 05:44:48 GMT
+
+Number of Pages: 23
+
+Markdown Content:
+> Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam
+
+# Whole-Body Safety in Multiagent Manipulation via Reciprocal Barrier Allocation and Graph Neural Networks 
+
+# Phuc Truong Hung Nguyen ∗
+
+Vietnamese-German University Vietnam 102240004@student.vgu.edu.vn 
+
+# Minh Duc Pham ∗
+
+HCM University of Technology Vietnam duc.pham0609@hcmut.edu.vn 
+
+# Phuc Truong Loc Nguyen †
+
+FAU Erlangen-Nürnberg Germany loc.pt.nguyen@fau.de 
+
+# Truong Thanh Hung Nguyen 
+
+University of New Brunswick Canada hung.ntt@unb.ca 
+
+# Hoang-Loc Cao 
+
+University of New Brunswick Canada chloc22@clc.fitus.edu.vn 
+
+# Khang Vo Thanh Nguyen 
+
+FPT Software Vietnam khangnvt1@fpt.com 
+
+# Truong Thinh Nguyen 
+
+University of Science and Technology of Hanoi Vietnam thinhnt2410944@usth.edu.vn 
+
+# Long Tran-Thanh 
+
+University of Warwick United Kingdom long.tran-thanh@warwick.ac.uk 
+
+# Hung Cao 
+
+University of New Brunswick Canada hung.cao@unb.ca 
+
+## Abstract 
+
+Multiple robotic manipulators, each treated as an agent, operat-ing in a confined and non-convex workspace typically face the following coupled safety problem: Maintaining separation depends on how neighboring agents move, while whole-body containment depends on the full geometry of each arm. Centralized coordina-tion can handle these interactions but requires global information and shared computation, whereas our method avoids a central ar-biter and online negotiation. In particular, we propose a distributed safety framework that uses reciprocal barrier allocation to assign complementary shares of each pairwise separation constraint to participating agents. Each agent enforces its share using locally available relative kinematics, while a physics-structured relational Graph Neural Network (GNN) captures interagent dynamics and provides a disturbance prior for robust safety filtering. We further introduce a differentiable whole-body containment metric that char-acterizes articulated-link geometry without requiring conservative bounds or computationally expensive distance-field queries over sampled workspace points. We use an online leakage-regularized correction and momentum observer to bound the remaining es-timation error, which is incorporated into a high-order Control Barrier Function (CBF) quadratic program to enforce both inter-agent separation and whole-body containment. We prove forward invariance of the containment and pairwise separation sets under bilateral compliance and establish boundedness of the online es-timator. Experiments with up to four manipulators demonstrate collision-free and contained operation across multiple disturbance 
+
+> ∗Both authors contributed equally to this research and are co-first authors.
+> †Corresponding author.
+> This work is licensed under a Creative Commons Attribution Inter-national 4.0 License.
+> Proc. of the 26th International Conference on Autonomous Agents and Multiagent Systems (AAMAS 2027), M. Baldoni, F. Fang, W. Yeoh, N. Yorke-Smith (eds.), 3–7 May 2027, Hanoi, Vietnam . © 2027 International Foundation for Autonomous Agents and Multiagent Systems (www.ifaamas.org).
+
+conditions, including a cyclic hand-off scenario or when there is a non-complying agent. 
+
+## CCS Concepts 
+
+• Computing methodologies → Multi-agent systems ; • Com-puter systems organization → Robotic control .
+
+## Keywords 
+
+Multiagent coordination; whole-body containment; control barrier functions; graph neural networks 
+
+ACM Reference Format: 
+
+Phuc Truong Hung Nguyen, Minh Duc Pham, Phuc Truong Loc Nguyen, Truong Thanh Hung Nguyen, Hoang-Loc Cao, Khang Vo Thanh Nguyen, Truong Thinh Nguyen, Long Tran-Thanh, and Hung Cao. 2027. Whole-Body Safety in Multiagent Manipulation via Reciprocal Barrier Allocation and Graph Neural Networks. In Proc. of the 26th International Conference on Autonomous Agents and Multiagent Systems (AAMAS 2027), Hanoi, Vietnam, 3–7 May 2027 , IFAAMAS, 23 pages. 
+
+## 1 Introduction 
+
+Industrial and laboratory workcells increasingly rely on multiple serial robotic manipulators to exchange parts, cross shared open-ings, and operate around the same equipment. Working in such close quarters improves flexibility, but it also makes safety a shared control problem. When two arms approach one another, the safe motion of either arm depends on how the other responds. Treating neighboring arms as stationary obstacles gives each controller a simple local problem, but ignores this response and often sacrifices useful clearance. A central coordinator can account for the coupling, yet its complexity grows with the fleet size and requires reliable communication within every control cycle [34]. The main challenge is therefore to distribute responsibility for each pairwise separation constraint [30, 31] while allowing every arm to act from locally available information without sacrificing clearance or formal safety guarantees. Control barrier functions (CBFs) offer a natural basis for arXiv:2612.44017v1 [cs.RO] 27 Dec 2026 Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+this coordination by expressing safety as a pointwise constraint on the control input [2, 3, 20]. High-order CBFs extend this to relative-degree-two distance constraints [2, 33, 37] and have been used in manipulator control [8, 19, 29, 38, 39], human-robot collaboration [10, 12, 36, 40], and time-varying output constraints [33]. A pairwise barrier condition, however, does not specify how the required correction should be divided between two independent controllers. Its guarantee also depends on an accurate description of the protected geometry and a valid bound on model error. We address both issues with a reciprocal allocation embedded in a three-layer framework (Fig. 2). Each arm-controller pair is treated as an agent, with its torque as its action. For every interacting pair, two fixed shares summing to one divide the shared barrier condi-tion. Each agent enforces its share using its own state and locally observed relative kinematics. This requires no online negotiation, shared decision variable, or central arbiter. The safety filter also ex-changes no adaptation parameters or timing signals, although our experiments use time-indexed plans and synchronized sampling. A knowledge layer first learns and freezes a relational represen-tation of the fleet. An inference layer uses this representation to estimate local disturbances and bound the remaining error. Finally, a decision layer incorporates both quantities into a high-order CBF quadratic program (QP) that enforces inter-agent separation and whole-body containment without primitive geometric approxima-tions. Our contributions are as follows. 
+
+(1) Reciprocal allocation of a coupled separation constraint. 
+
+We split each pairwise barrier condition into complementary local constraints evaluated from relative state observations. When both agents enforce their assigned shares, their actions jointly satisfy the original condition, and we prove that the separation set is forward invariant (Thm. 5.2). One agent can assume the full safety burden when its neighbor does not participate, but it must tighten its own constraint, which can be infeasible at small clearances (Rem. 2). 
+
+(2) A physics-structured relational Graph Neural Network (GNN). Forward and backward passes over each articulated tree mirror the recursions of the Recursive Newton-Euler Algorithm (RNEA), while edge-conditioned message passing captures interac-tions over the time-varying proximity graph. Since parameters are shared and aggregation is permutation invariant, the learned foot-print does not grow with fleet size or link count, unlike per-agent radial basis function neural networks (RBFNN) [13, 21, 22, 24] and non-parametric priors [5]. 
+
+(3) A bounded relational disturbance observer. We combine a leakage-regularized adaptation law over the frozen relational basis with a passivity-based generalized momentum observer. The result-ing estimator keeps its parameters uniformly ultimately bounded (Prop. 4.1) and drives the estimation error exponentially toward a compact forward-invariant set. The bound on this set then enters the robust barrier condition directly (Lem. 4.2). 
+
+(4) Differentiable whole-body safety metrics. We combine plane-straddle and in-face tests into a smooth containment metric for a non-convex polyhedral workspace. Positivity of this metric certifies whole-body containment (Prop. 5.1). We derive an inter-agent separation metric at the closest witness pair and differentiate it using Danskin’s theorem. These metrics avoid primitive approxi-mations in [10, 19, 35, 38] and sampled distance fields in [8, 29]. We provide proofs for selected results in the paper and defer the others, together with additional numerical evaluations, to Appen-dices A-G. 
+
+## 2 Related Work 
+
+Sharing responsibility for safety constraints. Collision avoidance is inherently multiagent when safety depends on how two agents move together. Reciprocal velocity obstacles introduced coordi-nation without communication [31]. Each agent takes one share of the required change and assumes that its neighbor takes the rest. The generalized formulation allows any complementary split, 
+
+𝜈 𝑎𝑏 + 𝜈 𝑏𝑎 = 1, while retaining collision-free and oscillation-free guarantees. Optimal reciprocal collision avoidance [30] uses an equal split and reduces the resulting intersection of half-planes to a low-dimensional linear program. Barrier-certificate methods extend this idea to forward invariance, ensuring that agents starting safe remain safe. Swarm certificates distribute braking responsibility by neighbor cooperativeness [4], while others use actuation limits to allocate pairwise constraint rows independently of fleet size [34]. Normalized and variational equilibria instead fix ratios of agents’ Lagrange multipliers to characterize their relative constraint re-sponsibility [9, 25]. Our method instead assigns fixed shares of the recovery term on the constraint’s right-hand side. This allocation is an equilibrium only when the neighbor’s share is tight wherever the agent’s own share binds (Appendix G). Existing approaches divide known corrections among agents with exact dynamics. Our setting divides a constraint with an estimated robustness margin for articulated manipulators, not point or spherical models. 
+
+Geometry and uncertainty in whole-body safety. A barrier cer-tificate requires both a faithful geometry model and a bound on unmodeled dynamics. End-effector barriers protect the tip but leave the other links exposed [33, 43]. Whole-body methods enclose links in volumetric primitives [10, 19, 35, 38]. However, a sphere around a slender link can waste the clearance needed in narrow passages. Planning with inflated obstacles has a similar limitation and usu-ally offers no formal guarantee [6, 17, 27, 36, 44]. Sampled distance fields follow the true shape more closely [8, 29], but require a per-ception system to answer dense distance queries at control rate and provide no analytic gradient. Even exact geometry does not remove uncertainty in the dynamics. Previous works have modeled the residual with Gaussian processes over the dynamics [15, 43] or a scalar barrier residual [1], neural approximators [23, 32, 40], and learned or online-validated gains [16, 18]. In multirobot systems, Gaussian processes fitted to each robot’s own state have also tight-ened decentralized barriers [14]. These approaches do not explicitly represent inter-agent coupling as a relational quantity. Here, the coupling weakens with separation and reaches each manipulator as a joint-space disturbance, so an agent cannot reconstruct it from its state alone. The benchmark disturbance in Sec. 6 follows this struc-ture. The closest approach to ours, [5], models correlations between agents with an offline kernel. However, it relaxes its confidence ellipsoid to a bounding box, and its query cost grows quadratically with the training set. Our prior is also learned offline, but is frozen and evaluated at a cost independent of training-set size. Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+Learning relational dynamics. RBFNN with Lyapunov-derived adaptation laws have been paired with nonlinear disturbance ob-servers [13, 24], momentum observers that avoid acceleration mea-surements [22], and cooperative learning based on consensus av-eraging [21]. Despite different observers, all share one limitation, hand-placed kernel grids grow with input dimension, and each agent stores a private copy. The cooperative method of [21] aver-ages parameters across agents and freezes what it learns online. Yet shared parameters do not reveal how another agent’s state changes the local disturbance, so the knowledge is not relational. Graph networks can represent such interactions [11, 26, 28, 41, 42]. The method of [11] adapts its graph weights online and never freezes them, so its learned footprint scales with the number of agents. It also has no safety layer. Reference [41] learns the safety certifi-cate itself, which the authors note is difficult to verify formally. Our architecture separates relational representation from safety en-forcement. The graph is learned offline, frozen, and shared, giving a parameter count independent of fleet size and link count. Online adaptation is limited to the disturbance estimate, while the geomet-ric metrics and barrier conditions remain analytic. The invariance result in Sec. 5 therefore depends on the estimation-error bound, not on network accuracy. Learning improves performance, but the safety argument does not rely on the network being exact. 
+
+## 3 Agent Model and Nominal Controller 
+
+We consider the fleet V𝐴 = {1, . . . , 𝑀 }, where each agent 𝑎 is an 
+
+𝑛 𝑎 -degree-of-freedom (DOF) serial manipulator with 𝑁 𝑎 links and generalized coordinates q𝑎 ∈ R𝑛 𝑎 . Its dynamics are 
+
+M𝑎 (q𝑎 ) ¥ q𝑎 + Hnom ,𝑎 (q𝑎 , ¤q𝑎 ) = u𝑎 + d𝑎 . (1) Here, M𝑎 ≻ 0 is the symmetric inertia matrix, and Hnom ,𝑎 = C𝑎 ¤q𝑎 +
+
+G𝑎 + K𝑣,𝑎 ¤q𝑎 collects the nominal Coriolis, gravitational, and viscous terms. The disturbance d𝑎 accounts for external forces, unmod-elled dynamics, and coupling induced by other agents. We write its pairwise structure as 
+
+d𝑎 = dego ,𝑎 (q𝑎 , ¤q𝑎 ) + ∑︁ 
+
+> 𝑏 ≠𝑎
+
+dcpl (x𝑏𝑎 ) + 𝝐 𝑎 , (2) with x𝑏𝑎 contains the relative end-effector position and velocity of agents 𝑎 and 𝑏 , while 𝝐 𝑎 denotes unstructured process noise. This decomposition separates local disturbances from interagent cou-pling. Only the ego term is a function of local state. An estimator seeing only this state cannot recover the coupling term. This limita-tion motivates the relational architecture introduced next. Nominal model terms are known before deployment. The disturbance and its quantitative bound must therefore be estimated online, although d𝑎 
+
+is assumed to be bounded. By construction, C𝑎 uses the Christoffel symbols of M𝑎 , making ¤M𝑎 − 2C𝑎 skew symmetric. The torque satisfies u𝑎, min ≤ u𝑎 ≤ u𝑎, max . Each agent tracks a time-varying reference q𝑑,𝑎 (𝑡 ) toward a goal configuration (Appendix D). Agent 
+
+𝑎 combines inverse dynamics with proportional-derivative (PD) feedback on error ˜ q𝑎 = q𝑎 − q𝑑,𝑎 to yield the nominal control law 
+
+unom ,𝑎 = M𝑎 (︁ ¥q𝑑,𝑎 − K𝑝 ˜q𝑎 − K𝑑 ¤˜q𝑎 )︁ + Hnom ,𝑎 − ˆd𝑎 . (3) Here, ˆd𝑎 is the disturbance estimate, the gains K𝑝 , K𝑑 ≻ 0 are diagonal, constant, and shared across agents. An exact estimate yields the exponentially stable error dynamics ¥˜q𝑎 +K𝑑 ¤˜q𝑎 +K𝑝 ˜q𝑎 = 0.Otherwise, the residual produces the steady-state offset 
+
+e𝑠𝑠,𝑎 =(︁ M𝑎 K𝑝 )︁ −1(︁ d𝑎 − ˆd𝑎 )︁ , (4) so M−1 
+
+> 𝑎
+
+determines how that residual affects each joint. 
+
+## 4 Distributed Relational Disturbance Estimation 
+
+The disturbance acting on an agent depends partly on its neighbors’ movement. Yet the agent does not observe its neighbors’ explicit torques or dynamic models, so local state alone cannot recover this coupling. A central estimator would need every agent’s state, torque and model at one node within each control cycle. Hence, we split the estimator in two parts. A hierarchical graph provides a relational prior learned offline, then frozen. A momentum-observer residual drives an online correction that is linear in its parameters and uses both ego-state features and locally observed interactions. 
+
+## 4.1 Hierarchical Graph and Information Structure 
+
+Let N𝑎 (𝑡 ) contain the agents within the sensing radius of agent 𝑎 .These proximity relations define the time-varying graph G𝐴 (𝑡 ) =
+
+(V 𝐴 , E𝐴 (𝑡 )) , where (𝑏, 𝑎 ) ∈ E 𝐴 (𝑡 ) exactly when 𝑏 ∈ N 𝑎 (𝑡 ). Di-rected edges let each ordered pair carry a fixed reciprocal share. Mu-tual distance decides membership, and ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+from Sec. 5 decides row activation. Both are symmetric in (𝑎, 𝑏 ), so 𝑏 ∈ N 𝑎 (𝑡 ) ⇔ 𝑎 ∈ N 𝑏 (𝑡 ).Agent 𝑎 observes neighbor 𝑏 through the relative end-effector displacement p𝑏𝑎 ≜ pee ,𝑏 − pee ,𝑎 and velocity v𝑏𝑎 ≜ Jee ,𝑏 ¤q𝑏 − Jee ,𝑎 ¤q𝑎 ,where Jee ,· denotes the end-effector Jacobian. The edge descriptor 
+
+e𝑏𝑎 (𝑡 ) ≜ [ p⊤
+
+> 𝑏𝑎
+
+, v⊤
+
+> 𝑏𝑎
+
+, ∥p𝑏𝑎 ∥2 ]⊤ ∈ R7 collects them and includes an 
+
+𝑆𝐸 (3)-invariant distance. Agents exchange no gradients, parame-ters or adaptive states 𝚯 𝑏 . Evaluating the prior requires only the 16-dimensional embedding z𝑏 in (8) at the graph update rate. Nei-ther channel transmits raw joint torques, inertial parameters, or adaptive states. The embedding z𝑏 is a compressed 16-dimensional summary of the neighbor’s dynamics. The prior is therefore better informed than any basis agent 𝑎 can construct alone. Both channels feed only the estimator. The safety filter in Sec. 5 uses a separate channel for the poses and velocities of the neighboring links that form the witness pair in (18). Since this pair need not include an end-effector, the third channel carries relative link kinematics. It carries no explicit torque, model parameter, or negotiated variable, except under the literal fallback in Rem. 2. We model each arm as a directed tree Gbody  
+
+> 𝑎
+
+= (V 𝑎 , Efwd ,𝑎 , Ebwd ,𝑎 )
+
+over links V𝑎 = {𝑣 𝑎, 1, . . . , 𝑣 𝑎,𝑁 𝑎 }, with parent map 𝑝 (·) and child sets C𝑎 (·) . Each link is indexed by its driving joint, which gives 
+
+𝑁 𝑎 = 𝑛 𝑎 . In the experiments, the base-yaw joint drives a zero-length link at the fixed base inside P. Its containment and separation rows are trivial and therefore omitted. Forward edges propagate kine-matic information, while backward edges propagate wrench infor-mation. These directions mirror the two recursions of the RNEA. Denavit-Hartenberg tuples a𝑝 (𝑖 ),𝑖 ∈ R3 encode the link geometry. 
+
+## 4.2 Physics-Structured Message Passing 
+
+The prior mirrors the two recursions of the RNEA within each arm and adds one round of messages between neighboring arms, so an agent’s estimate can depend on how its neighbors move. Link node 
+
+𝑣 𝑎,𝑖 carries h𝑎,𝑖 (𝑡 ) ≜ [𝑞 𝑎,𝑖 , ¤𝑞 𝑎,𝑖 , 𝑢 safe ,𝑎,𝑖 (𝑡 − Δ𝑡 )] ⊤, where usafe ,𝑎 is the torque applied at the previous step (Sec. 5.4), so estimation does Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+not depend on the current control. Forward and backward sweeps over Gbody  
+
+> 𝑎
+
+and one sweep over G𝐴 (𝑡 ) use the MLPs Ffwd , Fbwd and 
+
+𝜙 inter and the pooling map 𝜙 pool :
+
+mfwd ,𝑎,𝑖 = Ffwd (︁ h𝑎,𝑖 , h𝑎,𝑝 (𝑖 ) , mfwd ,𝑎,𝑝 (𝑖 ) , a𝑝 (𝑖 ),𝑖 )︁ , (5) 
+
+mbwd ,𝑎,𝑖 = Fbwd (︂ h𝑎,𝑖 , mfwd ,𝑎,𝑖 ,∑︁ 𝑗 ∈ C 𝑎 (𝑖 ) mbwd ,𝑎,𝑗 , a𝑝 (𝑖 ),𝑖 )︂ , (6) ¯minter ,𝑎 =∑︁ 𝑏 ∈ N 𝑎 (𝑡 ) 𝜙 inter (z𝑏 , z𝑎 , e𝑏𝑎 ) , (7) 
+
+𝝃 𝑎,𝑖 =[︁ h⊤ 
+
+> 𝑎,𝑖
+
+, m⊤ 
+
+> fwd ,𝑎,𝑖
+
+, m⊤
+
+> bwd ,𝑎,𝑖
+
+]︁ ⊤ , z𝑎 = 𝜙 pool (︂ 1
+
+> 𝑁 𝑎
+
+∑︁ 𝑖 𝝃 𝑎,𝑖 )︂ . (8) The forward recursion starts from mfwd ,𝑎, 1 = 0 and the backward recursion from a linear map of the tip node. Mean pooling makes 
+
+z𝑎 invariant to link indexing, and sum aggregation makes ¯ minter ,𝑎 
+
+invariant to neighbor order and defined for any neighborhood size. A two-layer regressor maps 𝜻 𝑎,𝑖 ≜ [𝝃 ⊤ 
+
+> 𝑎,𝑖
+
+, ¯m⊤ 
+
+> inter ,𝑎
+
+]⊤ to the frozen prior, f𝑎,𝑖 = ReLU (W(1) 
+
+> reg
+
+𝜻 𝑎,𝑖 + b(1) 
+
+> reg
+
+) and ˆ𝑑 static ,𝑎,𝑖 = W(2) 
+
+> reg
+
+f𝑎,𝑖 + 𝑏 (2) 
+
+> reg
+
+.All agents share one set of weights, so the parameter count does not depend on fleet size or link count, and each agent’s cost per cycle is O( 𝑁 𝑎 + |N 𝑎 |) .
+
+## 4.3 Online Correction and Momentum Observer 
+
+The frozen prior cannot follow disturbances that change after train-ing. Two online parts therefore refine it: a correction that adapts a linear model over fixed features, and a momentum observer whose residual drives that adaptation, ˆdmodel ,𝑎 = ˆdstatic ,𝑎 + 𝚯 𝑎 𝝓 𝑎 , ˆd𝑎 = ˆdmodel ,𝑎 + ˆdres ,𝑎 . (9) The fixed basis 𝝓 𝑎 has two blocks: random Fourier features of the ego state, 𝝓 ego : R2𝑁 𝑎 → R32 , and a relational block built from the edge descriptors agent 𝑎 already observes, 
+
+s𝑎 =∑︁ 𝑏 ∈ N 𝑎 (𝑡 ) 𝑤 𝑔 (∥ p𝑏𝑎 ∥2) 𝝍 rf (e𝑏𝑎 ), 𝝓 rel ,𝑎 = s𝑎    
+
+> max {1,∥s𝑎 ∥2}
+
+,
+
+𝝓 𝑎 = 1√2[︁ 𝝓 ⊤
+
+> ego
+
+, 𝝓 ⊤
+
+> rel ,𝑎
+
+]︁ ⊤ . (10) Here 𝝍 rf : R7 → R32 is the random Fourier embedding 𝝍 rf (·) =√︁ 
+
+2/𝐷 [cos (𝝎 ⊤ 
+
+> 𝑗
+
+· + 𝑏 𝑗 ), sin (𝝎 ⊤ 
+
+> 𝑗
+
+· + 𝑏 𝑗 )] 𝐷 /2 
+
+> 𝑗 =1
+
+with 𝐷 = 32, random fre-quencies 𝝎 𝑗 and phases 𝑏 𝑗 . The ego block has the same form with independent frequencies and phases. The 𝐶 1 gate 𝑤 𝑔 vanishes at the sensing radius, so 𝝓 rel ,𝑎 stays continuous as neighbors enter or leave N𝑎 (𝑡 ) and is invariant to their order. The ego block has unit norm by construction and the relational block norm at most one, so 
+
+∥𝝓 𝑎 ∥2 ≤ 1 for every state and neighborhood. They are drawn once from a fixed seed and shared across all methods, so the correction adds no method-specific tuning. The residual comes from a momentum observer. By (1), the gen-eralized momentum 𝝆 𝑎 ≜ M𝑎 ¤q𝑎 satisfies ¤𝝆 𝑎 = usafe ,𝑎 + d𝑎 + 𝝉 pass ,𝑎 ,where 𝝉 pass ,𝑎 ≜ C⊤ 
+
+> 𝑎
+
+¤q𝑎 − G𝑎 − K𝑣,𝑎 ¤q𝑎 is acceleration-free and G𝑎 is the gravity vector. The observer is ˆdres ,𝑎 = Kobs [︁ M𝑎 (q𝑎 ) ¤ q𝑚,𝑎 − 𝜼 𝑎 ]︁ , (11) 
+
+¤𝜼 𝑎 = usafe ,𝑎 + ˆdmodel ,𝑎 + 𝝉 pass ,𝑎 + ˆdres ,𝑎 . (12) The measured velocity is ¤q𝑚,𝑎 = ¤q𝑎 + 𝝂 𝑎 , with momentum-scaled noise n𝑎 ≜ M𝑎 𝝂 𝑎 . The noise 𝝂 𝑎 is unrelated to the reciprocal weight 
+
+𝜈 𝑎𝑏 . With the momentum error ˜ 𝝆 𝑎 ≜ 𝝆 𝑎 −𝜼 𝑎 and the gain Kobs = 𝑘 I,ˆdres ,𝑎 = 𝑘 ( ˜𝝆 𝑎 + n𝑎 ). Each block of 𝚯 𝑎 = [𝚯 ego ,𝑎 , 𝚯 rel ,𝑎 ] adapts at its own rate under 𝜎 -modification, 
+
+¤𝚯 •,𝑎 = 𝛾 •(︂ 1√2
+
+ˆdres ,𝑎 𝝓 ⊤• − 𝜎 •𝚯 •,𝑎 )︂ , • ∈ { ego , rel }, (13) followed by element-wise saturation at ± ¯Θsat . The analysis imposes no relation between 𝛾 ego and 𝛾 rel , and Sec. 6.2 supports equal rates. The prior and the correction play complementary roles. Through (7) the prior conditions on z𝑏 and e𝑏𝑎 and responds immediately. The correction sees only e𝑏𝑎 and must readapt whenever a neighbor enters or leaves N𝑎 (𝑡 ). We therefore expect the correction to refine the prior rather than replace it, which Sec. 6.2 tests. Proposition 4.1 (Uniform ultimate boundedness of the cor-rection). Let ∥ ˆdres ,𝑎 ∥2 ≤ ¯𝑟 and ¯Θsat > ¯𝑟 /( √2𝜎 •). Then, for every excitation profile, including trajectories without persistent excitation, and independently of the learned weights, every trajectory satisfies 
+
+lim sup 𝑡 →∞ ∥𝚯 •,𝑎 (𝑡 )∥ 𝐹 ≤ ¯𝑟 /( √2𝜎 •) for each block, and every ball of larger radius is entered in finite time and never left. 
+
+Intuitively, the leakage term −𝜎 •𝚯 •,𝑎 in (13) pulls the parameters toward zero harder the larger they grow, while the residual’s push stays bounded, so the online correction cannot drift even without persistent excitation. Assumption 1 (Representation error). Let X𝑎 be the compact set of estimator inputs reachable under the closed loop. There exist a target 𝚯 ★ 
+
+> 𝑎
+
+and ¯𝜀 𝑎 > 0 such that the representation error 𝜺 𝑎 ≜
+
+d𝑎 − ˆdstatic ,𝑎 − 𝚯 ★ 
+
+> 𝑎
+
+𝝓 𝑎 satisfies ∥𝜺 𝑎 ∥2 ≤ ¯𝜀 𝑎 on X𝑎 , with ∥𝚯 ★ 
+
+> •,𝑎
+
+∥∞ ≤ ¯Θsat 
+
+so saturation never excludes the target, and ∥M𝑎 𝝂 𝑎 ∥2 ≤ ¯𝑛 𝑎 always. The representation error 𝜺 𝑎 differs from the process noise 𝝐 𝑎 in (2) .
+
+Lemma 4.2 (Estimation error bound). Let Assumption 1 hold, 
+
+Kobs = 𝑘 I ≻ 0, and ˜𝚯 •,𝑎 ≜ 𝚯 •,𝑎 − 𝚯 ★ 
+
+> •,𝑎
+
+. Then 𝑉 𝑎 = 12 ∥ ˜𝝆 𝑎 ∥22 +
+
+> 12𝑘
+
+∑︁ • 𝛾 −1 
+
+> •
+
+∥ ˜𝚯 •,𝑎 ∥2 
+
+> 𝐹
+
+satisfies ¤𝑉 𝑎 ≤ − 𝛼 𝑎 𝑉 𝑎 + 𝑐 𝑎 , with 𝛼 𝑎 = min {𝑘, 𝜎 ego 𝛾 ego /2, 𝜎 rel 𝛾 rel /2} and a constant 𝑐 𝑎 ≥ 0 set by ¯𝜀 𝑎 , ¯𝑛 𝑎 and the leakage bias 𝜎 • ∥𝚯 ★ 
+
+> •,𝑎
+
+∥2 
+
+> 𝐹
+
+. Hence Ω𝑎 = {𝑉 𝑎 ≤ 𝑐 𝑎 /𝛼 𝑎 } is compact, for-ward invariant and approached exponentially at rate 𝛼 𝑎 , and on Ω𝑎 ,with 𝛾 max = max • 𝛾 •,
+
+∥d𝑎 − ˆd𝑎 ∥2 ≤ ¯𝜀 𝑎 + 𝑘 ¯𝑛 𝑎 +(︂ 𝑘 +√︁ 𝛾 max 𝑘 )︂√︁ 2𝑐 𝑎 /𝛼 𝑎 ≜ ¯𝑑 𝑎 , (14) 
+
+for every excitation profile and independently of the learned weights. 
+
+Lem. 4.2 closes the loop with the momentum observer and gives the error bound ¯𝑑 𝑎 in (14), the margin by which Sec. 5 tightens every barrier row. Appendix B proves Prop. 4.1 and Lem. 4.2, gives 𝑐 𝑎 
+
+explicitly, and shows that (14) holds from initialization and supplies the residual bound ¯ 𝑟 of Prop. 4.1. 
+
+## 5 Reciprocal Barrier Filtering and the Multiagent Control Architecture 
+
+Each agent must protect its entire body from two hazards: the fixed boundary of the workspace and the moving bodies of neighboring agents. We describe both hazards with differentiable geometric metrics, tighten the corresponding barrier conditions using the estimation-error bound from Sec. 4, and enforce the resulting rows through a strictly convex QP solved locally at every control cycle. Let H = {𝐻 𝑘 }𝐾 𝑘 =1, with 𝐻 𝑘 = {x | n⊤ 
+
+> 𝑘
+
+x = 𝑐 𝑘 }, denote the bounding planes of the admissible region P ⊂ R3. Its faces are 𝐹 𝑘 = 𝐻 𝑘 ∩ 𝜕 P,with edges a𝑘 𝑗 b𝑘 𝑗 , 𝑗 = 1, . . . , 𝐽 𝑘 . Link 𝑖 of agent 𝑎 , denoted by l𝑎,𝑖 , is the segment joining p𝑎,𝑖 −1 and p𝑎,𝑖 , both determined by q𝑎 .Assumption 2 (Workspace). (i) The agents share a known com-pact region P, specified by its vertices and planar faces. (ii) Every face is a convex polygon. A non-convex face may instead be represented Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+by a finite convex partition in the same plane 𝐻 𝑘 . (iii) Initially, every link lies in the admissible region, so l𝑎,𝑖 |𝑡 =0 ⊂ P for all 𝑎, 𝑖 .
+
+The partition in Assumption 2(ii) accommodates cutouts and reentrant corners, with one metric assigned to each convex piece. The links are represented by line segments, so P is understood as the free space contracted inward by at least the link thickness. 
+
+## 5.1 Whole-Body Containment Metrics 
+
+We first consider a single agent and suppress its index until Sec. 5.3. A link l𝑖 leaves P through face 𝐹 𝑘 only if its endpoints lie on oppo-site sides of 𝐻 𝑘 and its crossing point falls within that face. These are binary tests, but a barrier certificate must be differentiable along trajectories. We therefore replace each sign by 𝜓 (𝑧 ) = tanh (𝛼 𝜓 𝑧 ),where 𝛼 𝜓 > 0, and define the smooth straddle metric 
+
+ℎ1𝑖𝑘 = 𝜓 (︁ n⊤ 
+
+> 𝑘
+
+p𝑖 −1 − 𝑐 𝑘 )︁ 𝜓 (︁ n⊤ 
+
+> 𝑘
+
+p𝑖 − 𝑐 𝑘 )︁ ∈ (− 1, 1). (15) It is negative when the endpoints straddle 𝐻 𝑘 , as illustrated in Fig. 1 (left). Let den 𝑖𝑘 = n⊤ 
+
+> 𝑘
+
+(p𝑖 − p𝑖 −1). The regularized crossing point is 
+
+I𝑖𝑘 = p𝑖 − (n⊤ 
+
+> 𝑘
+
+p𝑖 − 𝑐 𝑘 ) den 𝑖𝑘 
+
+den 2 
+
+> 𝑖𝑘
+
++ 𝑠 2reg 
+
+(p𝑖 − p𝑖 −1), 𝑠 reg > 0, (16) which is smooth in q, and is first-order when |den 𝑖𝑘 | ≫ 𝑠 reg . As a link becomes parallel to the plane, den 𝑖𝑘 → 0 and I𝑖𝑘 approaches 
+
+p𝑖 continuously. This case is harmless since ℎ1𝑖𝑘 > 0. Appendix A bounds the regularization error. A second smooth metric tests whether I𝑖𝑘 lies inside 𝐹 𝑘 , ℎ2𝑖𝑘 =
+
+𝜓 (︂ 𝑐 2𝑖𝑘 −∑︁ 𝐽 𝑘  
+
+> 𝑗 =1
+
+𝜓 (︁ 𝑑 𝑘 𝑗 (I𝑖𝑘 ))︁ 𝜓 (︁ 𝑑 𝑘 𝑗 (O𝑖𝑘 ))︁)︂ , where 𝑑 𝑘 𝑗 is the signed distance to edge 𝑗 in the plane of 𝐹 𝑘 , and 𝑐 2𝑖𝑘 = 𝐽 𝑘 − 1 places the inside and outside arguments of 𝜓 at ∓1 symmetrically. The second factor supplies edge orientation from a fixed reference point 
+
+O𝑖𝑘 ∈ 𝐹 𝑘 , so the normals need no consistent inward ordering, and 
+
+O𝑖𝑘 , being constant in q𝑎 , drops out of the gradients. One expression aggregates all 𝐽 𝑘 edge tests, so the row count is independent of the edges per face. Therefore, ℎ2𝑖𝑘 < 0 when I𝑖𝑘 lies inward of every edge of the face 𝐹 𝑘 (Fig. 1, right). Combining the two tests gives the smooth containment metric 
+
+ℎwall  
+
+> 𝑖𝑘
+
+= 𝑐 + ℎ1𝑖𝑘 + ℎ2𝑖𝑘 , 0 < 𝑐 < 1, (17) for every link-face pair (l𝑖 , 𝐹 𝑘 ). The two component metrics are themselves not CBF. They are used only to construct ℎwall  
+
+> 𝑖𝑘
+
+, of which positivity certifies containment. Proposition 5.1 (Containment). Under Assumption 2, let 0 <
+
+𝑐 < 1 and 𝜖 sat ∈ (0, min {𝑐, (2 − 𝑐 )/ 2}) . (i) If both components are saturated, |ℎ1𝑖𝑘 |, |ℎ2𝑖𝑘 | ≥ 1 − 𝜖 sat , then ℎwall  
+
+> 𝑖𝑘
+
+< 0 if and only if ℎ1𝑖𝑘 < 0 and ℎ2𝑖𝑘 < 0. (ii) If saturation holds along the trajectory and ℎwall  
+
+> 𝑖𝑘
+
+(𝑡 ) > 0 ∀𝑖, 𝑘, 𝑡 , then l𝑖 (𝑡 ) ⊂ P ∀ 𝑖, 𝑡 .
+
+Prop. 5.1 is proven in Appendix A. Saturation holds outside a layer of width O( 1/𝛼 𝜓 ), so 𝛼 𝜓 trades sign accuracy against gradient magnitude. The bound 𝑐 < 1 puts the zero level set strictly inside 
+
+P: at either contact mode one component tends to zero and the other to −1, so ℎwall  
+
+> 𝑖𝑘
+
+→ 𝑐 − 1 < 0 before contact, whereas 𝑐 ≥ 1could certify a penetrating configuration. 
+
+Remark 1 (Scope). The metric certifies containment in P, but not avoidance of freestanding obstacles, since the straddle test acts only on the boundary planes. Sec. 6 tests this metric by requiring the arms not to cut through a thin panel, which is therefore modelled as an extended face of 𝜕 P (described in Appendix A). 
+
+Figure 1: Signs of the two component metrics. Left: l𝑖 strad-dles 𝐻 𝑘 , giving ℎ1𝑖𝑘 < 0, while l𝑖 −1 remains on one side and gives ℎ1(𝑖 −1)𝑘 > 0. Right: a crossing point inside 𝐹 𝑘 gives 
+
+ℎ2𝑖𝑘 < 0, whereas a point in 𝐻 𝑘 \ 𝐹 𝑘 gives ℎ2𝑖 ′𝑘 > 0. A boundary crossing therefore requires both components to be negative. 
+
+## 5.2 Interagent Separation Metric 
+
+We next define separation on the directed proximity graph G𝐴 (𝑡 ) =
+
+(V 𝐴 , E𝐴 (𝑡 )) . Agent 𝑎 obtains the required relative link kinematics from the third channel of Sec. 4.1. Parameterize link 𝑖 of agent 𝑎 
+
+by ℓ𝑎,𝑖 (𝑠 ) = (1 − 𝑠 )p𝑎,𝑖 −1 + 𝑠 p𝑎,𝑖 , 𝑠 ∈ [ 0, 1]. For links ℓ𝑎,𝑖 and ℓ𝑏,𝑗 
+
+belonging to different agents, their closest witness pair is 
+
+(𝑠 ★, 𝑤 ★) = arg min  
+
+> (𝑠,𝑤 ) ∈ [ 0,1]2
+
+ℓ𝑎,𝑖 (𝑠 ) − ℓ𝑏,𝑗 (𝑤 ) 22 , (18) which has a closed-form projection solution. Define 𝚫 𝑎𝑏,𝑖 𝑗 = ℓ𝑎,𝑖 (𝑠 ★)− 
+
+ℓ𝑏,𝑗 (𝑤 ★) and 𝑟 𝑎𝑏,𝑖 𝑗 = 𝑟 𝑎,𝑖 + 𝑟 𝑏,𝑗 + 𝑑 safe , with capsule radii 𝑟 𝑎,𝑖 , 𝑟 𝑏,𝑗 
+
+covering link thickness and clearance 𝑑 safe ≥ 0. The pair is safe if 
+
+ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+= ∥𝚫 𝑎𝑏,𝑖 𝑗 ∥22 − 𝑟 2 
+
+> 𝑎𝑏,𝑖 𝑗
+
+≥ 0. (19) Unlike the containment construction, this metric needs no gate because the distance between two volumetric bodies already has physical units and a natural zero. We instantiate it for edges in 
+
+E𝐴 (𝑡 ) and for link pairs whose reachable regions overlap. 
+
+## 5.3 Robust Barrier Rows and Reciprocal Allocation 
+
+The barrier condition for a pair couples both agents’ torques, so neither can enforce it alone. We split it rather than its decision variables. Each agent takes a fixed share of the required recovery and meets that share using only its own torque, so no agent ever needs the other’s decision. The containment metric is smooth by construction, and the separation metric is smooth wherever (18) has a unique witness. Both have relative degree two in the torque. For containment, define Gwall  
+
+> 𝑎,𝑖𝑘
+
+= 𝜕ℎ wall  
+
+> 𝑎,𝑖𝑘
+
+/𝜕 q𝑎 . Danskin’s theorem [7] gives the separation gradients Ginter  
+
+> 𝑎,𝑖 𝑗
+
+= 2𝚫 ⊤ 
+
+> 𝑎𝑏,𝑖 𝑗
+
+J𝑎,𝑖 (𝑠 ★) and Ginter  
+
+> 𝑏,𝑖 𝑗
+
+=
+
+−2𝚫 ⊤ 
+
+> 𝑎𝑏,𝑖 𝑗
+
+J𝑏,𝑗 (𝑤 ★) without differentiating the optimizing witness, where J𝑎,𝑖 (𝑠 ) is the Jacobian of ℓ𝑎,𝑖 (𝑠 ) with respect to q𝑎 . For ℎ in (17) and (19), set 𝜙 0 = ℎ and 𝜙 1 = ¤𝜙 0 +𝛾 1𝜙 0. Requiring ¤𝜙 1 +𝛾 2𝜙 1 ≥ 0, with fixed 𝛾 1, 𝛾 2 > 0, yields the torque-affine high-order CBF 
+
+¥ℎ + 𝛾 12 ¤ℎ + 𝛾 Πℎ ≥ 0, 𝛾 12 = 𝛾 1 + 𝛾 2, 𝛾 Π = 𝛾 1𝛾 2. (20) Lemma 4.2 provides ∥d𝑎 − ˆd𝑎 ∥2 ≤ ¯𝑑 𝑎 . Let adrift ,𝑎 = M−1 
+
+> 𝑎
+
+( ˆd𝑎 −
+
+Hnom ,𝑎 ) and Λ𝑎, • = ∥G𝑎, •M−1 
+
+> 𝑎
+
+∥2 ¯𝑑 𝑎 , which is the robust tightening Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+for either metric family. With Bwall  
+
+> 𝑎,𝑖𝑘
+
+= ¤Gwall  
+
+> 𝑎,𝑖𝑘
+
+¤q𝑎 + 𝛾 12 ¤ℎwall  
+
+> 𝑎,𝑖𝑘
+
++ 𝛾 Πℎwall  
+
+> 𝑎,𝑖𝑘
+
+,containment requires only agent 𝑎 ’s variables 
+
+Gwall 
+
+> 𝑎,𝑖𝑘
+
+(︁ M−1 
+
+> 𝑎
+
+u𝑎 + adrift ,𝑎 )︁ − Λwall  
+
+> 𝑎,𝑖𝑘
+
++ B wall  
+
+> 𝑎,𝑖𝑘
+
+≥ 0. (21) Separation depends on both agents. From their shared relative state, agents 𝑎 and 𝑏 evaluate the input-independent recovery term 
+
+Breq  
+
+> 𝑎𝑏,𝑖 𝑗
+
+= 𝛾 12 ¤ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
++ 𝛾 Πℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
++ 𝑔 geom ,𝑎𝑏,𝑖 𝑗 , (22) where 𝑔 geom ,𝑎𝑏,𝑖 𝑗 collects the torque-independent terms in ¥ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+.Appendix G bounds the mismatch caused by noisy velocity mea-surements when the two agents compute (22) separately. Before deployment, each cooperating pair receives weights 𝜈 𝑎𝑏 , 𝜈 𝑏𝑎 ∈ [ 0, 1]
+
+satisfying 𝜈 𝑎𝑏 +𝜈 𝑏𝑎 = 1. These weights divide responsibility without run-time negotiation. Agent 𝑎 enforces 
+
+Ginter 
+
+> 𝑎,𝑖 𝑗
+
+(︁ M−1 
+
+> 𝑎
+
+u𝑎 + adrift ,𝑎 )︁ − Λinter  
+
+> 𝑎,𝑖 𝑗
+
+≥ − 𝜈 𝑎𝑏 Breq  
+
+> 𝑎𝑏,𝑖 𝑗
+
+, (23) while 𝑏 enforces the mirrored row with 𝜈 𝑏𝑎 . Because both ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+and its activation threshold are symmetric in (𝑎, 𝑏 ), agent 𝑏 creates the mirror whenever agent 𝑎 creates (23), as specified in Sec. 4.1. Theorem 5.2 (Reciprocal separation). Let both agents follow the scheme and let each active link pair satisfy (23) and its mirror, with 
+
+𝜈 𝑎𝑏 + 𝜈 𝑏𝑎 = 1. Suppose that the two agents compute the same Breq 
+
+> 𝑎𝑏,𝑖 𝑗
+
+of (22) , that their disturbance bounds hold, and that ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+(𝑡 0) ≥ 0
+
+and ¤ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+(𝑡 0) ≥ − 𝛾 1ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+(𝑡 0). Then ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+(𝑡 ) ≥ 0 ∀𝑡 ≥ 𝑡 0.
+
+Proof. The disturbance bound and Cauchy-Schwarz inequality imply that each agent’s realized contribution to ¥ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+dominates the robustified left-hand side of its local row. Adding (23) to its mirror combines the two complementary shares, giving Ginter  
+
+> 𝑎,𝑖 𝑗
+
+¥q𝑎 +
+
+Ginter  
+
+> 𝑏,𝑖 𝑗
+
+¥q𝑏 ≥ −B req  
+
+> 𝑎𝑏,𝑖 𝑗
+
+. The second derivative ¥ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+equals this sum plus 
+
+𝑔 geom ,𝑎𝑏,𝑖 𝑗 , which is already included in Breq  
+
+> 𝑎𝑏,𝑖 𝑗
+
+. Hence (20) holds for the separation metric. Applying the comparison lemma first to 
+
+¤𝜙 1 ≥ − 𝛾 2𝜙 1 and then to ¤ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+≥ − 𝛾 1ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+proves the result. □
+
+Intuitively speaking, Theorem 5.2 means that each agent promises less than it delivers. The tightening Λ makes an agent’s realized ac-celeration dominate the row it enforced, so the two complementary promises add up to the whole requirement without either agent inspecting the other’s row. 
+
+Remark 2 (Non-cooperating neighbor). Reciprocity is the strategic hypothesis. The behaviour of the neighbor is assumed, not derived. If agent 𝑏 does not run the scheme, agent 𝑎 sets 𝜈 𝑎𝑏 = 1 and predicts 
+
+𝑏 ’s acceleration as ˆ ¥q𝑏 = M−1 
+
+> 𝑏
+
+(unom ,𝑏 −Hnom ,𝑏 ), with ∥ ¥ q𝑏 −ˆ¥q𝑏 ∥2 ≤ ¯𝑎 err  
+
+> 𝑏
+
+.This is an acceleration-prediction bound, not the representation error ¯ 𝜀 𝑏 from Assumption 1. Agent 𝑎 adds Ginter  
+
+> 𝑏,𝑖 𝑗
+
+ˆ¥q𝑏 to the left-hand side of (23) and replaces Λinter  
+
+> 𝑎,𝑖 𝑗
+
+with Λinter  
+
+> 𝑎,𝑖 𝑗
+
++ ∥ Ginter  
+
+> 𝑏,𝑖 𝑗
+
+∥2 ¯𝑎 err  
+
+> 𝑏
+
+. Thm. 5.2 then applies with the full obligation assigned to 𝑎 , although the tighter row may become infeasible at small clearances. This literal fallback requires unom ,𝑏 and Hnom ,𝑏 , neither of which agent 𝑎 ob-serves under Sec. 4.1. Without them, 𝑎 instead assumes ∥ ¥ q𝑏 ∥2 ≤ ¯𝑎 𝑏 ,omits the predicted-acceleration term, and enforces 
+
+Ginter 
+
+> 𝑎,𝑖 𝑗
+
+(︁ M−1 
+
+> 𝑎
+
+u𝑎 + adrift ,𝑎 )︁ − Λinter  
+
+> 𝑎,𝑖 𝑗
+
+− ∥ Ginter  
+
+> 𝑏,𝑖 𝑗
+
+∥2 ¯𝑎 𝑏 ≥ −B req  
+
+> 𝑎𝑏,𝑖 𝑗
+
+. (24) This is more conservative since ¯ 𝑎 𝑏 bounds 𝑏 ’s entire acceleration rather than a prediction error. Section 6.3 evaluates this bound. 
+
+Remark 3 (Reciprocal weights and the centralized optimum). Acomplementary split 𝜈 𝑎𝑏 + 𝜈 𝑏𝑎 = 1 reproduces the centralized minimum-deviation program only if one decomposed row is active for both agents and the share 𝜈 ★ 
+
+> 𝑎𝑏
+
+that 𝑎 ’s row carries at the central-ized optimum lies in [0, 1]. Neither condition is observable to the agents at run time. Appendix C derives 𝜈 ★ 
+
+> 𝑎𝑏
+
+from the Karush-Kuhn-Tucker (KKT) conditions, and Sec. 6.3 tests both requirements. 
+
+## 5.4 Quadratic Program and Safety Guarantee 
+
+To keep each local program small, agent 𝑎 retains only the active sets Awall  
+
+> 𝑎
+
+(𝑡 ) = {( 𝑖, 𝑘 ) | ℎwall  
+
+> 𝑎,𝑖𝑘
+
+≤ 𝐻 ON } and Ainter  
+
+> 𝑎𝑏
+
+(𝑡 ) = {( 𝑖, 𝑗 ) | 
+
+ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+≤ 𝐻 ON ,I }, with thresholds 𝐻 ON , 𝐻 ON ,I > 0. The thresholds were large enough that no metric crossed zero between consecutive evaluations in Sec. 6, although a containment metric can still pass 
+
+𝐻 ON within one cycle (Appendix G). At each step, agent 𝑎 solves min   
+
+> u𝑎 ∈R𝑛𝑎
+> 12
+
+u𝑎 − unom ,𝑎 (𝑡 ) 22 (25) s.t. (21) , ∀ ( 𝑖, 𝑘 ) ∈ A wall  
+
+> 𝑎
+
+(𝑡 ), (26) (23) , ∀ ( 𝑖, 𝑗 ) ∈ A inter  
+
+> 𝑎𝑏
+
+(𝑡 ), 𝑏 ∈ N 𝑎 (𝑡 ), (27) 
+
+u𝑎, min ≤ u𝑎 ≤ u𝑎, max , (28) A strictly convex objective with affine constraints makes the so-lution unique whenever the QP is feasible. The QP contains 𝑛 𝑎 
+
+variables and O(|A wall  
+
+> 𝑎
+
+| + ∑︁ 𝑏 |A inter  
+
+> 𝑎𝑏
+
+| + 𝑛 𝑎 ) rows, but no variable be-longing to another agent. The fleet therefore consists of 𝑀 such pro-grams running concurrently, and the whole architecture is shown in Fig. 2. The global result in Corollary 5.3 follows by composing pairwise obligations rather than solving a centralized program. Corollary 5.3. Under Assumption 2, suppose that positivity of the containment metrics implies containment, that every disturbance bound holds, and that every local QP remains feasible for all 𝑡 ≥ 0.Suppose also that both agents enforce their reciprocal shares, under the hypotheses of Thm. 5.2, for every link pair with ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+≤ 𝐻 ON ,I. If every row satisfies ¤ℎ ≥ − 𝛾 1ℎ whenever it enters its active set, include 𝑡 = 0,and ℎwall  
+
+> 𝑎,𝑖𝑘
+
+(0) > 0, then every containment metric remains positive and every separation metric remains non-negative. Consequently, all links stay inside P, and links of different agents are at least 𝑟 𝑎𝑏,𝑖 𝑗 apart. 
+
+Proof sketch. For each containment row, the Cauchy-Schwarz inequality and the disturbance bound ensure that (21) implies (20). With ¤ℎ ≥ − 𝛾 1ℎ at 𝑡 = 0 or at the last activation, (20) keeps the metric positive. An inactive row has ℎwall  
+
+> 𝑎,𝑖𝑘
+
+> 𝐻 ON > 0 and, by continuity, must re-enter the active set before it can reach zero. Positivity of 
+
+ℎwall  
+
+> 𝑎,𝑖𝑘
+
+then gives whole-body containment. For each active inter-agent pair, the hypotheses of Thm. 5.2 give ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+≥ 0. Appendix A provides the detailed proof. □
+
+Intuitively speaking, Corollary 5.3 states that no link leaves P
+
+and no two links of different agents come closer than their safe distance. Each metric is positive while the link is inside, and the filter limits how fast it falls, so a valid disturbance bound, a feasible QP and a timely activation keep it from reaching zero. Reciprocal al-location splits each interagent constraint, and bilateral enforcement preserves the required separation under the same conditions. Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam Knowledge                    
+
+> frozen, offline
+> Inference
+> online
+> Decision
+> every control cycle
+> Level 1: Own body
+> a sweep along agent a's own articulated tree
+> Level 2: Neighbours
+> messages over the time-varying proximity graph
+> Frozen prior
+> one backbone, weights, frozen, independent of fleet size
+> Relational adaptive disturbance observer:
+> .Leakage-regularized update on the frozen basis,
+> driven by a momentum-observer residual. Bounded for every excitation profile (Prop. 4.1)
+> Nominal controller
+> the task-level command , corrected
+> as little as possible
+> Barrier rows
+> whole-body containment, separation from each neighbour, tightened by the estimator's error bound
+> Safety filter: CBF-QP
+> s.t. (21), (23), (28) in agent a's variables alone (Cor. 5.3)
+> task reference shared workspace , known offline (Assum. 2)
+> Feasibility fallback
+> an infeasible step goes to a damping law (Rem. 4), a non-participating neighbour is covered unilaterally (Rem.2)
+> Inter-agent channel
+> knowledge inference decision
+> same stack, own variables ,own share
+> Agreed once, never negotiated
+> Each agent verifies its own half of every shared constraint. No shared decision variable, no common clock, no central arbiter (Thm. 5.2).
+> Agent : the full three-layer stack Every agent runs the same stack
+> if infeasible
+> neighbour's embedding, relative end-effector state and link kinematics
+> Manipulator
+> , DOF,  links, dynamics. The acting disturbance carries a term generated by the neighbours' motion
+> Agent
+> knowledge inference decision
+> same stack, own variables ,own share
+> Agent
+> knowledge inference decision
+> same stack, own variables ,own share
+> Agent
+
+Figure 2: Agent architecture and interagent information flow. Agent 𝑎 is shown full, with neighbors condensed on the right. Knowledge layer holds the frozen relational prior, inference layer adds the adaptive observer, and decision layer joins the nominal controller to the CBF-QP. Green marks the quantities crossing among agents, e𝑏𝑎 (𝑡 ), z𝑏 , and relative link kinematics. 
+
+Remark 4 (Feasibility). Feasibility is assumed, not guaranteed, even where the centralized program is feasible (Prop. G.6 in Ap-pendix G), and an infeasible step falls back to a damping law that bounds joint velocity but certifies no safety (Appendix F). 
+
+## 6 Simulation Study 
+
+We test the framework in two closed-loop settings. In the Aperture Swap , two 3-DOF arms exchange sides through the only opening in an interior panel, creating a non-convex admissible region. In the Cyclic Hand-off , four arms generate six pairwise conflicts, so each arm shares separation responsibility with three neighbors. A separate Fleet Scaling study tests estimation at 𝑀 ∈ { 2, 4, 6}. We compare the graph estimator with the ego-state GP of Hu et al. [14] (gpcca), the concatenated-joint GP of Cheng et al. [5] (cheng), and a controller with no disturbance estimate (none). Both settings use the arm and controller of (1), with 𝐿 1 = 𝐿 2 =
+
+0.9 m and link radius 𝑅 link = 0.12 m, so two links require 𝑅 Σ =
+
+0.24 m of separation. Containment uses (17) with 𝛼 𝜓 = 30 and 
+
+𝑐 = 0.8 on the region available to link centerlines, and the aperture panel extends from floor to ceiling (Appendices A and D). Results use ten evaluation-noise seeds at fixed estimator weights, so seed variation does not measure retraining sensitivity, and held-out seeds give the same results (Appendix D). The columns of Table 1 are defined as follows. "Safe" counts seeds with no violation. "Clear." is the smallest distance between link centerlines of different arms, in m. "Body" and "Panel" are positive when contained, and are the smallest distances from any link capsule to the enclosure walls and to the aperture panel, all in m. "Goal" is the worst agent’s terminal error in rad. "Err." is the mean per-joint error |d − ˆd| in N m, as in Table 2, and "Inf." is the mean infeasible QP steps per run (Rem. 4). "Distances" and "Goal" are worst-case across seeds. The simulated disturbance contains an ego-state term and a coupling caused by neighboring arms in the form (a) Aperture Swap (non-convex, 2 agents) (b) Cyclic Hand-off (4 agents, 6 pairs)        
+
+> agent 1 agent 2 agent 3 agent 4 wrist path start target base
+
+Figure 3: Terminal configurations under the proposed con-troller. The wireframe shows the containment envelope. The shaded slab forms the aperture in (a). In (b), four arms en-force reciprocal separation across six pairs. 
+
+d𝑎 = 𝑐 𝑒 sin (q𝑎 ) + 2¤q𝑎 
+
+⏞ ⏟⏟ ⏞
+
+ego 
+
++𝝐 𝑎 +∑︁ 
+
+𝑏 ∈ N 𝑎 
+
+𝜅 𝑤 𝑒 −𝑟 𝑎𝑏 /ℓ (v𝑏 − v𝑎 )⊤Δx𝑎𝑏 
+
+𝑟 𝑎𝑏 
+
+1
+
+⏞ ⏟⏟ ⏞
+
+coupling 
+
+,
+
+(29) where Δx𝑎𝑏 is the relative end-effector position, 𝑟 𝑎𝑏 = ∥Δx𝑎𝑏 ∥2,
+
+v𝑎 is agent 𝑎 ’s end-effector velocity, and 1 is the all-ones vector. Appendix D gives the gains 𝑐 𝑒 , 𝜅 𝑤 and decay length ℓ. The coupling depends on relative Cartesian state, which the graph edge descriptor 
+
+e𝑏𝑎 encodes. gpcca has no explicit input for this interaction while cheng must infer it from joint vectors. 
+
+## 6.1 Closed-Loop Safety and Task Completion 
+
+Table 1 reports results with each estimator alone, without the ob-server or adaptive correction. This is an ablation, so our framework runs with its online stage switched off and is labelled gnn/– rather than "proposed", the dash marking the absent correction. Sec. 6.2 evaluates the full configuration. Every arm remained contained and Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+Table 1: Closed-loop results with the estimator alone, ten seeds. gnn/– is the proposed prior with the observer and online correction disabled. Bold marks the best per column.                                                 
+
+> Method Safe Clear. Body Panel Err. Goal Inf. Apert. none 10 /10 0 .3732 +0.1495 +0.0558 4.165 0 .528 13 .2
+> gpcca 10 /10 0 .4359 +0.1420 +0.0428 1 .179 0 .430 171 .7
+> cheng 10 /10 0 .4778 +0.1163 +0.0237 0 .416 0.056 12 .8
+> gnn/– 10 /10 0.5034 +0.1494 +0.0298 0.359 0.079 0.2
+> Hand-off none 10 /10 0.5252 +0.4742 —4.099 0 .170 0.0
+> gpcca 10 /10 0 .4660 +0.4309 —1.257 0 .053 8.0
+> cheng 10 /10 0 .3279 +0.4604 —0.870 0 .035 0.0
+> gnn/– 10 /10 0 .4041 +0.4841 —0.382 0 .011 0.0
+
+Table 2: Estimation ablations after the disturbance step at 
+
+𝑡 sw . Mean, Fast, and Peak are per-joint errors |d − ˆd| in N m ,Fast over the decile of fastest-changing residual. Recov. is the time in s to settle within 10% of the step’s excess. Base is the prior, wrapper the online stage with observer D, adaptive correction A, and feature blocks ego/rel of (10) . Proposed is gnn / D +A ego +rel. Mean and Recov. are mean ±SE , others seed means with SE below 1% . Inf. is as in Table 1. Bold marks the best per column.                                                        
+
+> Base / wrapper Mean Fast Peak Recov. Inf. Apert. none / D 0.1886 ±0.0002 0.7488 3.802 0.736 ±0.003 120 .7
+> none / D +A rel 0.1163 ±0.0001 0.5839 3.802 0.235 ±0.013 123 .4
+> gpcca / D +A0.0985 ±0.0005 0.4250 3.343 0.422 ±0.034 14 .6
+> cheng / D +A0.0622 ±0.0012 0.2428 3.242 0.403 ±0.075 9.6
+> gnn / D 0.0920 ±0.0001 0.3995 3.239 0.380 ±0.091 5.1
+> Proposed 0.0633 ±0.0001 0.2612 3.244 0.064 ±0.000 1.3
+> Hand-off none / D +A rel 0.2445 ±0.0001 1.2831 4.092 0.146 ±0.001 0.0
+> gpcca / D +A0.1715 ±0.0004 0.8485 3.399 0.123 ±0.000 14 .5
+> cheng / D +A0.4824 ±0.0019 0.6222 2.983 3.965 ±0.008 1.0
+> Proposed 0.0986 ±0.0001 0.4876 3.155 0.064 ±0.000 0.0
+
+every pair maintained separation on all ten seeds. To see what the filter contributes, we also run the nominal controller of (3) on the same plans without estimation or filtering. In the Aperture Swap, the nominal reference keeps the arms 0 .5219 m apart but drives a forearm 0 .0660 m through the panel. Filtering gives a minimum panel margin of +0.0298 m. In the Cyclic Hand-off, the nominal reference leaves only 0 .0123 m of the required 0 .240 m separation. The filter maintains separation across all six pairs (Fig. 3(b)). cheng’s estimation error is 1 .16 × that of gnn/– in the Aperture Swap and 2 .28 × that in the Hand-off. gnn/– also gives the smallest worst-agent terminal error in the Hand-off, 0 .011 rad. The Aperture Swap shows a different trade-off, since cheng has the smallest terminal error, 0 .056 rad, despite that larger estimation error, which is consistent with the inverse-inertia weighting in (4). It reaches that error with the smallest body margin in the setting, so its accuracy comes at reduced clearance. But clearance alone does not establish task success. In the Hand-off, none has both the largest clearance and terminal error, consistent with drift from the planned path. The Inf. column counts mean infeasible QP steps. gnn/– has the fewest in both settings, 0 .2 per run in the Aperture Swap where cheng has 12 .8. Safety at those steps is empirical because forward invariance assumes feasibility (Rem. 4). Containment where an activation fails the proof’s condition rests on the measured margins. 
+
+## 6.2 Component Ablation 
+
+Table 2 applies a step in 𝑐 𝑒 and 𝜅 𝑤 at 𝑡 sw to test the response to changing dynamics (Appendix D). The frozen prior alone leaves a terminal residual, as Table 1 shows. The observer without the prior reduces error, but its mean error is 2 .05 × that of the prior with observer (gnn/D), and its recovery takes 1 .94 × as long. The prior supplies an immediate relational estimate, while the observer corrects its remaining error, as anticipated in Sec. 4.3. The online relational correction does not fully replace the frozen prior. Without the prior, none/D +A rel has a higher error than every network row of Table 2 and about 123 infeasible steps per Aperture Swap run. Equal block rates perform at least as well as the unequal rates tested, beyond seed noise in mean error, so the full method uses 𝛾 rel = 𝛾 ego (Table D.1 in Appendix D). Dropping the relational block raises Hand-off error by 21% (Table D.1). We choose the empirical margin ¯𝑑 by checking whether the barrier tightening covers the realized estimation error on logged rows with nonzero gradient. Every margin in the calibration sweep, even ¯𝑑 = 0, produced a safe trajectory, as face extension and pre-contact standoff supplied a geometric buffer (Appendices A and D). The smallest tested margin meeting the 1 − 𝛿 = 95% coverage target is ¯𝑑 = 1.5, with 𝛿 = 0.05 as in cheng’s chance constraint. It covers 97 .9% of gnn/–’s nonzero-gradient rows, compared with 96 .7% for cheng (Table D.2 in Appendix D). This empirical choice is not the analytic bound of (14): the tightening falls short on 2 .1% of those rows. Containment and separation nevertheless held on every seed, consistent with the shortfall bound in Appendix G. For the full method, whose residual is up to 5 .7× smaller, the same margin leaves 0 .13% to 0 .23% of all logged rows uncovered (Appendix D). Without an uncertainty model, none/D and none/D +A rel clear the panel by only 16 and 15 mm and incur about 120 infeasible steps per run (Table D.3 in Appendix D). The largest performance difference occurs in the four-agent setting. With two agents, cheng/D +A has 2% lower mean error and 7% lower fast-decile error than the proposed method, but takes 6 .3×
+
+as long to recover. In the Hand-off, cheng takes 3 .97 s to recover, and one arm finishes 2 .49 rad from its goal (Table D.3 in Appendix D), while the proposed method brings all four arms to their goals. The settings also differ in workspace, plan, joint limits, and horizon. The result is therefore consistent with an effect of simultaneous coupling, but does not isolate the number of couplings as its cause. 
+
+## 6.3 Allocation and Participation 
+
+We compare the fixed reciprocal weights with those reproducing the centralized solution, under the conditions of Rem. 3. In the Aperture Swap, a single active row occurs rarely because panel rows are active whenever separation tightens. Where the condition holds, the required weight 𝜈 ★ 
+
+> 𝑎𝑏
+
+lies in [1.79 , 2.08 ], outside the permitted share interval. In the Hand-off, it holds for two of six pairs. One has 𝜈 ★ 
+
+> 𝑎𝑏
+
+∈ [ 0.46 , 0.63 ], close to the fixed half-share while the other has 𝜈 ★ 
+
+> 𝑎𝑏
+
+∈ [− 1.14 , −0.50 ]. The fixed split maintained separation but generally did not reproduce the centralized allocation. Among rows where at least one agent’s share binds, the other share is slack in 82 .5% of cases, pooled across settings. The same split also leaves some local steps infeasible where the centralized program remains feasible, though Appendix G records none for a graph-based row. Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+We then test partial participation in the Hand-off, relaxing the bilateral-compliance premise of Thm. 5.2. One arm follows its nomi-nal law without an estimate or safety filter. Its neighbors, told offline which arm deviates, take the full share 𝜈 𝑎𝑏 = 1 using (24), which requires relative state and a bound ¯ 𝑎 𝑏 on that arm’s acceleration. Separation held on every seed for each tested ¯ 𝑎 𝑏 ∈ { 0, 6, 12 , 22 }, with no infeasible step and worst-case clearance rose with ¯ 𝑎 𝑏 (Table D.4 in Appendix D). The added caution degrades the task performance. At ¯ 𝑎 𝑏 = 22, the largest observed nominal acceleration norm, the compliant arm crossed by the deviator climbs toward the ceiling. Its containment margin falls from +0.48 to +0.13 m, and it ends 2.36 rad short of its goal. Both barriers remained non-negative in these runs. The formal fallback guarantee requires ¯ 𝑎 𝑏 ≥ ∥ ¥ q𝑏 ∥2, so outcomes at smaller choices, including zero, are empirical. 
+
+## 6.4 Fleet Size and Cost 
+
+Fleet Scaling evaluates estimation in free space on a waypoint plan different from training (Appendix E), with the network refitted at each 𝑀 . On this plan, cheng’s error is 2 .05, 2 .14 and 2 .79 × the network’s at 𝑀 = 2, 4, 6. The network’s error falls from 1 .258 to 1.031, while both GPs stay between 1 .79 and 3 .26. With one fit per setting, this is an observed trend, not an estimated scaling rate. Reusing the unrefitted 𝑀 = 2 network degrades it at 𝑀 = 6 (6 .98), and on the training plan the ordering reverses (Appendix E). Timed on one vCPU of a 2 .1 GHz Xeon with single-threaded libraries, a network query costs about as much as cheng, so we claim no latency advantage. A full control step takes 3 .1 to 3 .9 ms per agent, 1.0 to 1 .3× the 3 ms period in Python, mostly for finite-difference barrier rows. It grows with |N 𝑎 |, not with the training-set size. 
+
+## 7 Conclusion 
+
+We address whole-body safety for manipulators in a confined, non-convex workspace. Reciprocal weights fixed before deployment assign each arm a share of pairwise separation, and bilateral com-pliance preserves separation (Thm. 5.2). A frozen graph prior and an online momentum observer supply each agent’s safety filter with a disturbance estimate and a bound on its error. All agents stayed contained and separated across ten seeds in both configurations, including a four-arm hand-off whose unfiltered reference fell far be-low the required clearance, and separation held even with one arm unfiltered. However, the saturation makes the containment metric nearly flat over broad regions and steep between them, so a row can activate far from contact with the metric already falling faster than the barrier condition permits. Future work will address recur-sive feasibility of the decomposition, detection of non-participating neighbors, and online share allocation with provable incentives. 
+
+## References 
+
+[1] Mohammad Aali and Jun Liu. 2024. Learning High-Order Control Barrier Func-tions for Safety-Critical Control with Gaussian Processes. In 2024 American Control Conference (ACC) . 1–6. [2] Aaron D. Ames, Samuel Coogan, Magnus Egerstedt, Gennaro Notomista, Koushil Sreenath, and Paulo Tabuada. 2019. Control Barrier Functions: Theory and Applications. In 2019 18th European Control Conference (ECC) . 3420–3431. [3] Aaron D. Ames, Xiangru Xu, Jessy W. Grizzle, and Paulo Tabuada. 2017. Control Barrier Function Based Quadratic Programs for Safety Critical Systems. IEEE Trans. Automat. Control 62, 8 (2017), 3861–3876. [4] Urs Borrmann, Li Wang, Aaron D. Ames, and Magnus Egerstedt. 2015. Control Barrier Certificates for Safe Swarm Behavior. IFAC-PapersOnLine 48, 27 (2015), 68–73. Analysis and Design of Hybrid Systems ADHS. [5] Richard Cheng, Mohammad Javad Khojasteh, Aaron D. Ames, and Joel W. Burdick. 2020. Safe Multi-Agent Interaction through Robust Control Barrier Functions with Learned Uncertainties. In 2020 59th IEEE Conference on Decision and Control (CDC) . 777–783. [6] Jia-Ruei Chiu, Jean-Pierre Sleiman, Mayank Mittal, Farbod Farshidian, and Marco Hutter. 2022. A Collision-Free MPC for Whole-Body Dynamic Locomotion and Manipulation. In 2022 International Conference on Robotics and Automation (ICRA) .4686–4693. [7] John M Danskin. 1966. The theory of max-min, with applications. SIAM J. Appl. Math. 14, 4 (1966), 641–664. [8] Xuda Ding, Han Wang, Yi Ren, Yu Zheng, Cailian Chen, and Jianping He. 2024. Online Control Barrier Function Construction for Safety-Critical Motion Control of Manipulators. IEEE Transactions on Systems, Man, and Cybernetics: Systems 54, 8 (2024), 4761–4771. [9] Francisco Facchinei and Christian Kanzow. 2007. Generalized Nash equilibrium problems. 4OR 5, 3 (01 Sep 2007), 173–210. [10] Federica Ferraguti, Chiara Talignani Landi, Silvia Costi, Marcello Bonfè, Saverio Farsoni, Cristian Secchi, and Cesare Fantuzzi. 2020. Safety barrier functions and multi-camera tracking for human–robot shared environment. Robotics and Autonomous Systems 124 (2020), 103388. [11] Max L. Gardenswartz, Brandon C. Fallin, Cristian F. Nino, and Warren E. Dixon. 2025. Collaborative Indirect Influencing and Control on Graphs using Graph Neural Networks. arXiv:2507.14409 [eess.SY] [12] Ayesha Hameed, Andrzej Ordys, Jakub Możaryn, and Anna Sibilska-Mroziewicz. 2023. Control System Design and Methods for Collaborative Robots: Review. 
+
+Applied Sciences 13, 1 (2023). [13] Wei He, Yongkun Sun, Zichen Yan, Chenguang Yang, Zhijun Li, and Okyay Kaynak. 2020. Disturbance Observer-Based Neural Network Control of Coopera-tive Multiple Manipulators With Input Saturation. IEEE Transactions on Neural Networks and Learning Systems 31, 5 (2020), 1735–1746. [14] Yifan Hu, Junjie Fu, and Guanghui Wen. 2023. Decentralized Robust Collision-Avoidance for Cooperative Multirobot Systems: A Gaussian Process-Based Con-trol Barrier Function Approach. IEEE Transactions on Control of Network Systems 
+
+10, 2 (2023), 706–717. [15] Pushpak Jagtap, George J. Pappas, and Majid Zamani. 2020. Control Barrier Functions for Unknown Nonlinear Systems using Gaussian Processes. In 2020 59th IEEE Conference on Decision and Control (CDC) . 3699–3704. [16] Taekyung Kim, Robin Inho Kee, and Dimitra Panagou. 2026. Learning to Adapt Control Barrier Functions Under Epistemic and Aleatoric Uncertainty. arXiv:2504.03038 [cs.RO] [17] Xingchen Li, Xifeng Gao, and Kai Zhang. 2026. Safe Trajectory Tracking for Robotic Manipulator with Prescribed Performance in Confined Spaces. Symmetry 
+
+18, 1 (2026). [18] Stephen McIlvanna, Mien Van, Yuzhu Sun, Nhat Nguyen Minh, and Wasif Naeem. 2023. Parameter Prediction of Control Barrier Function Parameters for Robotic Manipulator Obstacle Avoidance. In IECON 2023- 49th Annual Conference of the IEEE Industrial Electronics Society . 1–6. [19] Daniel Morton and Marco Pavone. 2025. Safe, Task-Consistent Manipulation with Operational Space Control Barrier Functions. In 2025 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS) . 187–194. [20] Hung Nguyen, Duc Pham, and Loc Nguyen. 2026. Robust Safety-Critical Control of Planar Robotic Manipulators Under Disturbances. In 2026 30th International Conference on Methods and Models in Automation and Robotics (MMAR) . 167–172. [21] Jun Ni, Haotian Shi, and Min Wang. 2020. Disturbance Observer-Based Coopera-tive Learning Tracking Control for Multi-Manipulators. In 2020 7th International Conference on Information, Cybernetics, and Computational Social Systems (ICCSS) .229–234. [22] Guangzhu Peng, Chenguang Yang, Wei He, and C. L. Philip Chen. 2020. Force Sensorless Admittance Control With Neural Learning for Robots With Actuator Saturation. IEEE Transactions on Industrial Electronics 67, 4 (2020), 3138–3148. [23] Jinzhu Peng, Zhiyao Ni, Haijing Wang, Hongshan Yu, and Shuai Ding. 2024. Adaptive Safety Control for Constrained Uncertain Robotic Systems: A Neural Network-Based High-Order Control Barrier Function Approach. IEEE Transac-tions on Circuits and Systems II: Express Briefs 71, 10 (2024), 4511–4515. [24] Ravi Prakash, Kurusetti Vinay Gupta, and Laxmidhar Behera. 2020. Adaptive Backstepping Neural Tracking Control of an Uncertain Robot Manipulator with Dynamic Disturbances. In 2020 IEEE Symposium Series on Computational Intelli-gence (SSCI) . 1936–1943. [25] J. B. Rosen. 1965. Existence and Uniqueness of Equilibrium Points for Concave N-Person Games. Econometrica 33, 3 (1965), 520–534. [26] Saumya Saxena and Oliver Kroemer. 2022. Dynamic Inference on Graphs us-ing Structured Transition Models. In 2022 IEEE/RSJ International Conference on Intelligent Robots and Systems (IROS) . 10913–10920. [27] Aachal Sharma and Narendra Kumar Dhar. 2026. RoboNav-Arm: Agentic AI-Driven Navigation and Obstacle Avoidance for Robotic Manipulator in Cluttered Environments. arXiv:2607.09716 [cs.RO] Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam                      
+
+> [28] Sangwoo Shin, Kunzhao Ren, Xiaobin Xiong, and Josiah P. Hanna. 2026. Articulated-Body Dynamics Network: Dynamics-Grounded Prior for Robot Learn-ing. arXiv:2603.19078 [cs.RO] [29] Andrew Singletary, William Guffey, Tamas G. Molnar, Ryan Sinnet, and Aaron D. Ames. 2022. Safety-Critical Manipulation for Collision-Free Food Preparation.
+> IEEE Robotics and Automation Letters 7, 4 (2022), 10954–10961. [30] Jur van den Berg, Stephen J. Guy, Ming Lin, and Dinesh Manocha. 2011. Recipro-cal n-Body Collision Avoidance. In Robotics Research , Cédric Pradalier, Roland Siegwart, and Gerhard Hirzinger (Eds.). Springer Berlin Heidelberg, Berlin, Hei-delberg, 3–19. [31] Jur van den Berg, Ming Lin, and Dinesh Manocha. 2008. Reciprocal Velocity Ob-stacles for real-time multi-agent navigation. In 2008 IEEE International Conference on Robotics and Automation . 1928–1935. [32] Chuanzheng Wang, Yiming Meng, Yinan Li, Stephen L. Smith, and Jun Liu. 2021. Learning Control Barrier Functions with High Relative Degree for Safety-Critical Control. In 2021 European Control Conference (ECC) . 1459–1464. [33] Haijing Wang, Jinzhu Peng, Fangfang Zhang, Hui Zhang, and Yaonan Wang. 2022. High-order control barrier functions-based impedance control of a robotic manipulator with time-varying output constraints. ISA Transactions 129 (2022), 361–369. [34] Li Wang, Aaron D. Ames, and Magnus Egerstedt. 2017. Safety Barrier Certificates for Collisions-Free Multirobot Systems. IEEE Transactions on Robotics 33, 3 (2017), 661–674. [35] Kiwan Wong, Maximillian Stölzle, Wei Xiao, and Daniela Rus. 2026. A Closed-Form CLF-CBF Controller for Whole-Body Continuum Soft Robot Collision Avoidance. In 2026 IEEE 9th International Conference on Soft Robotics (RoboSoft) .1171–1178. [36] Jing Xia, Zainan Jiang, Hong Liu, Hegao Cai, and Guangxin Wu. 2014. A Novel hy-brid safety-control strategy for a manipulator. International Journal of Advanced Robotic Systems 11, 4 (2014), 58. [37] Wei Xiao, Calin Belta, and Christos G. Cassandras. 2020. Adaptive Control Barrier Functions for Safety-Critical Systems. arXiv:2002.04577 [eess.SY] [38] Yuhan Xiong, Di-Hua Zhai, and Yuanqing Xia. 2025. Robust Whole-Body Safety-Critical Control for Sampled-Data Robotic Manipulators via Control Barrier Functions. IEEE Transactions on Automation Science and Engineering 22 (2025), 16050–16061. [39] Yuhan Xiong, Di-Hua Zhai, Sihua Zhang, and Yuanqing Xia. 2022. Multi-Layered Safety-Critical Control Design for Robotic Systems via Control Barrier Functions. In 2022 41st Chinese Control Conference (CCC) . 3674–3679. [40] Dianhao Zhang, Mien Van, Stephen Mcllvanna, Yuzhu Sun, and Seán McLoone. 2024. Adaptive Safety-Critical Control With Uncertainty Estimation for Hu-man–Robot Collaboration. IEEE Transactions on Automation Science and Engi-neering 21, 4 (2024), 5983–5996. [41] Songyuan Zhang, Kunal Garg, and Chuchu Fan. 2023. Neural Graph Control Barrier Functions Guided Distributed Collision-avoidance Multi-agent Control. arXiv:2311.13014 [eess.SY] [42] Siming Zhang, Ning Li, Bicheng Cai, Xueqin Chen, and Yong Zhao. 2026. Graph Neural Koopman Operator: A Structure-Aware Lifting Framework for Free-Floating Space Robot Control. In 2026 5th Conference on Fully Actuated System Theory and Applications (FASTA) . 573–578. [43] Sihua Zhang, Di-Hua Zhai, Yuhan Xiong, Juncheng Lin, and Yuanqing Xia. 2023. Safety-critical control for robotic systems with uncertain model via control barrier function. International Journal of Robust and Nonlinear Control 33, 6 (2023), 3661–3676. [44] Dake Zheng, Xinyu Wu, and Jianxin Pang. 2021. Real-time Whole-body Obstacle Avoidance for 7-DOF Redundant Manipulators. In 2021 33rd Chinese Control and Decision Conference (CCDC) . 2626–2631.
+
+## Overview of the Appendices 
+
+These appendices contain the proofs omitted from the paper, ex-tensions of its results, the remaining experimental parameters, and further measurements. 
+
+Which parts of the paper and how they are supported in these appendices. 
+
+Sec. 4.3. The proofs of Proposition 4.1 and Lemma 4.2, a version of (14) valid from initialization (Corollary B.1), and a fleet-level closure that replaces the reachable set of Assumption 1 by a fixed compact set and is uniform in 𝑀 (Proposition B.2) are in Appendix B. 
+
+Sec. 5.1. The proof of Proposition 5.1, error bounds for the regularized crossing point (16), the construction of the in-face test, and a containment result without the saturation hypothesis (Proposition A.2) are in Appendix A. 
+
+Secs. 5.3 and 5.4. The full proof of Corollary 5.3 is in Appen-dix A. The closed form of the centralized weight 𝜈 ★ 
+
+> 𝑎𝑏
+
+be-hind Remark 3 is in Appendix C. Mismatched copies of (22), sampled enforcement and incomplete coverage of the es-timation error are treated as bounded shortfalls of (20) in Appendix G.1, which also examines the activation condition of Corollary 5.3 (Remark G.1). When the fixed split is an equilibrium, stated informally in Sec. 2, is characterized in Appendix G.2. When decomposing costs feasibility, and what the fallback does on an infeasible step, both behind Remark 4, are in Appendices G.3 and F. 
+
+Sec. 6. The remaining parameters, workspace, plans and train-ing recipe, the ablation rows cut from Table 2, the calibration of ¯𝑑 used in Sec. 6.2, the margins behind Table 2, and the partial-participation runs of Sec. 6.3 are in Appendix D. The timing and Fleet Scaling results of Sec. 6.4 are documented in Appendix E. The choice of 𝛼 𝜓 and the face extension, and the property that carries containment in closed loop, are in Appendix A. The centralized-allocation data of Sec. 6.3 are in Appendix C, with the equilibrium and feasibility counts in Appendices G.2 and G.3. 
+
+Structure of the appendices. Appendix A proves Proposition 5.1 and Corollary 5.3, bounds the error of the regularized crossing point, and records how the aperture panel and the face extension are enforced in the experiments. It then proves Proposition A.2, which replaces the saturation hypothesis of Proposition 5.1 by a transversality condition, and replays the runs of Table 1 to show that this is the property that carries containment near the boundary. Appendix B proves Proposition 4.1 and Lemma 4.2, gives an esti-mation bound valid from initialization, and proves the fleet-level closure of Proposition B.2. Remark B.2 explains why that bound certifies the logic of the argument rather than the margin used in the experiments. Appendix C derives the weight that would repro-duce the centralized allocation from the KKT conditions, states the two conditions under which a fixed split can match it, and reports where they hold in the experiments. Appendix D lists the remaining experimental parameters, the workspace and plans, the implemen-tation of the correction and of the infeasibility fallback, and the training recipe, and reports the ablation, calibration, margin and partial-participation tables. Appendix E documents the machine, software and timing instrumentation, and the setup and protocols of the Fleet Scaling study. Appendix F bounds the joint velocity under the braking fallback used on infeasible steps, which certifies no safety. Appendix G bounds how far a barrier can dip when its condition holds only up to a shortfall, characterizes when the fixed split is a generalized Nash equilibrium, and states exactly when splitting a shared row costs feasibility, with an accounting of every infeasible step in the experiments. 
+
+Hypotheses checked rather than guaranteed. Where a result rests on a hypothesis that the experiments check rather than guaran-tee, the appendices report the check: saturation and transversality Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+in Appendix A, the activation condition after Remark G.1, and coverage of the estimation error in Appendices D and G.1. 
+
+Conventions. Every reference to the main paper is marked as such where it appears, for example (21) in the paper, Theorem 5.2 in the paper or reference [9] in the paper. Objects defined in the appendices carry their appendix letter, such as Proposition A.2, Remark G.1 or Table D.3. 
+
+## A Proofs for Section 5 
+
+This appendix supports Sec. 5.1 and Corollary 5.3 in the paper. Appendix A.1 proves Proposition 5.1 in the paper. Appendix A.2 bounds the error of the regularized crossing point (16) in the paper. Appendices A.3 to A.5 explain how the aperture panel is modeled and how the metric is enforced in the experiments, including the face extension. Appendix A.6 shows from the logged runs that the saturation hypothesis of Proposition 5.1 in the paper fails where rows bind, and Appendix A.7 proves Proposition A.2, which replaces that hypothesis by a transversality condition. Appendix A.8 proves Corollary 5.3 in the paper. 
+
+## A.1 Proof of Proposition 5.1 
+
+Proof of Proposition 5.1. (i) If both components are at most 
+
+−( 1−𝜖 sat ) then ℎwall  
+
+> 𝑖𝑘
+
+≤ 𝑐 − 2+ 2𝜖 sat < 0, as 𝜖 sat < (2−𝑐 )/ 2. If exactly one is at least 1 −𝜖 sat , the other exceeding −1 gives ℎwall  
+
+> 𝑖𝑘
+
+≥ 𝑐 −𝜖 sat > 0, since 𝜖 sat < 𝑐 . If both are, ℎwall  
+
+> 𝑖𝑘
+
+≥ 𝑐 + 2 − 2𝜖 sat > 0. (ii) By part (i), positivity excludes ℎ1𝑖𝑘 < 0 and ℎ2𝑖𝑘 < 0 together, which is exactly 
+
+l𝑖 ∩ 𝐹 𝑘 ≠ ∅. Since 𝜕 P =⋃︁ 𝑘 𝐹 𝑘 , no link meets the boundary. Each 
+
+l𝑖 (𝑡 ) is connected and moves continuously, so it cannot leave P
+
+without meeting 𝜕 P, and Assumption 2(iii) in the paper with 𝑐 < 1starts it in the interior. □
+
+## A.2 Regularized Crossing-Point Error 
+
+Sec. 5.1 in the paper takes the crossing point p𝑖 − (n𝑇 𝑘 p𝑖 −𝑐 𝑘 ) den 𝑖𝑘  
+
+> den 2
+> 𝑖𝑘 +𝑠 2reg
+
+(p𝑖 −
+
+p𝑖 −1), 𝑠 reg > 0, in place of the true intersection Itrue  
+
+> 𝑖𝑘
+
+, smooth in 
+
+q everywhere and first-order exact when |den 𝑖𝑘 | ≫ 𝑠 reg . In the parallel case den 𝑖𝑘 → 0 it returns p𝑖 continuously. This is benign: such a link does not straddle 𝐻 𝑘 , so it cannot be crossing 𝐹 𝑘 , and whatever ℎ2𝑖𝑘 reads cannot hide a crossing. Under the saturation hypothesis of Proposition 5.1(i) in the paper, |ℎ1𝑖𝑘 | ≥ 1 − 𝜖 sat and each factor of ℎ1𝑖𝑘 having modulus at most 1 force each endpoint distance 𝑑 𝑖 ≜ n𝑇 𝑘 p𝑖 −𝑐 𝑘 to satisfy |𝑑 𝑖 | ≥ 𝜇 1 ≜ artanh (1 −𝜖 sat )/ 𝛼 𝜓 , so a straddling link has |den 𝑖𝑘 | = |𝑑 𝑖 |+| 𝑑 𝑖 −1 | ≥ 2𝜇 1, and the regularized crossing point obeys 
+
+∥ I𝑖𝑘 − Itrue  
+
+> 𝑖𝑘
+
+∥2 ≤ 𝐿 2 
+
+> 𝑖
+
+𝑠 2reg 
+
+2𝜇 1 (4𝜇 21 + 𝑠 2reg ) ≈ 𝐿 2 
+
+> 𝑖
+
+𝑠 2reg 
+
+8𝜇 31
+
+, (A.1) 
+
+𝐿 𝑖 ≜ ∥p𝑖 − p𝑖 −1 ∥2, a quantified error rather than an unbounded approximation: Proposition 5.1(i) in the paper is stated for the true crossing point, and (A.1) says how much smaller 𝑐 2𝑖𝑘 (equivalently, how much larger the in-face margin) must be chosen to absorb using I𝑖𝑘 in its place. Without the saturation hypothesis the same computation gives, for any straddling link, 
+
+∥ I𝑖𝑘 − Itrue  
+
+> 𝑖𝑘
+
+∥2 = |𝑑 𝑖 | 𝑠 2reg 𝐿 𝑖 
+
+|den 𝑖𝑘 |( den 2 
+
+> 𝑖𝑘
+
++ 𝑠 2reg ) ≤ 𝐿 𝑖 𝑠 2reg 
+
+den 2 
+
+> 𝑖𝑘
+
++ 𝑠 2reg 
+
+, (A.2) since |𝑑 𝑖 | ≤ | den 𝑖𝑘 | when the endpoints straddle 𝐻 𝑘 .
+
+## A.3 Scope: Thin Freestanding Obstacles 
+
+The straddle test detects a centerline crossing of 𝐻 𝑘 , not proximity to a face, so no choice of 𝛼 𝜓 lets it see a capsule that grazes a thin freestanding obstacle without ever crossing the obstacle’s support-ing plane (Remark 1 in the paper): shrinking the saturation layer 
+
+O( 1/𝛼 𝜓 ) narrows the region where the metric is ambiguous but does not remove that gap. The remedy is geometric, not a sharper 
+
+𝜓 : inflate the obstacle by the link radius and make it part of 𝜕 P,attached to the boundary so that reaching it requires crossing one of its faces. Sec. 6 in the paper does exactly this for the aperture panel, as Appendices A.4 and A.5 describe. 
+
+## A.4 The Gated Metric as Enforced in the Experiments 
+
+Every containment row in the experiments is the containment metric (17) in the paper, gated by 𝜓 , with 𝛼 𝜓 = 30, 𝑐 = 0.8, 𝑠 reg =
+
+0.02 and 𝑐 2𝑖𝑘 = 𝐽 𝑘 − 1 = 3, gradients by central differences. The admissible set P is the region the link centerlines may occupy: the box shrunk by 𝑅 link , minus the aperture panel inflated by 𝑅 link 
+
+into a slab. The panel spans floor to ceiling and meets the side wall, so the slab is part of 𝜕 P and any violation must cross one of its three exposed faces. P is therefore a non-convex polyhedron, the setting of Assumption 2 and Proposition 5.1 in the paper, and the thin-obstacle gap of Remark 1 in the paper does not arise. Its boundary is enforced as nine rectangles: the three exposed slab faces and the six box faces. The floor, the ceiling and the wall at 
+
+𝑥 = 1.60 m, which the slab meets, are taken whole, including the area the slab covers. The true faces of P there are these rectangles minus the slab’s footprint, so taking them whole is conservative: it can only reject more configurations. Proposition 5.1 in the paper and Proposition A.2 are unaffected, since replacing a face by a convex superset in the same plane only strengthens the condition that positivity excludes. Inflating the slab as a box contains the ball inflation, so a centerline in P keeps the capsule off the panel. Rows enter the program at ℎwall  
+
+> 𝑖𝑘
+
+≤ 1.25. The exact margins (capsule to wall, capsule to panel) are kept for measurement only, and these are what Table 1 in the paper and Table D.3 report. 
+
+## A.5 Face Extension 
+
+Each face is enlarged by 𝛿 = 0.10 m beyond its true edges. This is sound: crossing the true face implies crossing the enlarged one, so positivity of the enlarged metric still excludes l𝑖 ∩ 𝐹 𝑘 ≠ ∅ and the proof of Proposition 5.1 in the paper is unchanged. The cost is a margin of 𝛿 around the slab’s free edge. It is necessary. Near a face’s edges the in-face test ℎ2𝑖𝑘 does not saturate, and for a narrow face the centroid factor 𝜓 (𝑑 𝑘 𝑗 (O𝑖𝑘 )) does not either, so a crossing point there can read ℎ2𝑖𝑘 > 0 and the metric can be positive at contact, the configuration that the hypothesis of Proposition 5.1(i) in the paper excludes. Threading the aperture drives trajectories into exactly that region. With 𝛼 𝜓 = 10 and no extension (Table A.1), the forearm entered the slab by up to 5 .5 cm at ¯𝑑 ≥ 1 with only two infeasible steps, while the metric read +0.43: its crossing point lay 2 cm inside the edge of the 0 .24 m-wide end face, where neither in-face factor was near 1. With 𝛼 𝜓 𝛿 = 3 the true edges sit in the Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+saturated interior of the enlarged faces. 𝛼 𝜓 = 30, 𝛿 = 0.10 m is safe at every ¯𝑑 and, from ¯𝑑 = 1.5, free of infeasible steps on the pilot seed. The setting 𝛼 𝜓 = 50, 𝛿 = 0.06 m is also safe, but its steeper gradients leave 13 to 55 infeasible steps per run. 
+
+## A.6 What Carries Safety in Closed Loop 
+
+Over the ten Aperture Swap runs of the gnn/– row of Table 1 in the paper (replayed, reproducing every run’s logged margins exactly), 95 .4% of the gated rows entering the program have both compo-nents saturated ( |ℎ1𝑖𝑘 |, |ℎ2𝑖𝑘 | ≥ 0.95), but none of the 549 rows within 0 .25 of the metric’s zero do. The metric itself stays positive (minimum +0.040). Safety near the boundary therefore does not come from the saturation hypothesis of Proposition 5.1 in the paper, which fails exactly where a row binds, but from the property stated after Proposition 5.1 in the paper: approaching a face, the far end-point saturates and ℎ2𝑖𝑘 → − 1, so the metric vanishes at endpoint distance 𝑑 ★ = artanh (1 − 𝑐 )/ 𝛼 𝜓 = 6.8 mm, before contact with the enlarged face. On the Hand-off no containment row comes within 0.25 of zero (minimum +0.80 on both the gnn/– row of Table 1 and the Proposed row of Table 2 in the paper). Proposition A.2 below turns this observation into a sufficient condition for containment that uses no saturation of the straddle test. 
+
+## A.7 Containment without Saturation of the Straddle Test 
+
+Fix a face 𝐹 𝑘 enlarged by 𝛿 , with edges 𝑗 = 1, . . . , 𝐽 𝑘 , signed edge dis-tances 𝑑 𝑘 𝑗 (positive inward), centroid O𝑖𝑘 and 𝜌 𝑂 ≜ min 𝑗 𝑑 𝑘 𝑗 (O𝑖𝑘 ) >
+
+0. For 𝜌 ≥ 0 write 𝐹 (𝜌 ) 
+
+> 𝑘
+
+≜ {x : 𝑑 𝑘 𝑗 (x) ≥ 𝜌 ∀𝑗 } for the points at least 
+
+𝜌 inside every enlarged edge, so the true face lies in 𝐹 (𝛿 ) 
+
+> 𝑘
+
+.Lemma A.1 (In-face margin). Let 𝑐 2𝑖𝑘 = 𝐽 𝑘 − 1 and 
+
+𝐽 𝑘 tanh (𝛼 𝜓 𝜌 ) tanh (𝛼 𝜓 𝜌 𝑂 ) ≥ 𝐽 𝑘 − 1 + artanh (𝑐 )/ 𝛼 𝜓 . (A.3) 
+
+Then ℎ2𝑖𝑘 ≤ − 𝑐 whenever I𝑖𝑘 ∈ 𝐹 (𝜌 ) 
+
+> 𝑘
+
+.
+
+Proof. On 𝐹 (𝜌 ) 
+
+> 𝑘
+
+, each of the 𝐽 𝑘 edge terms summed in ℎ2𝑖𝑘 
+
+(Sec. 5.1 in the paper) is at least the product of the two tanh factors in (A.3), so the sum is at least 
+
+𝐽 𝑘 tanh (𝛼 𝜓 𝜌 ) tanh (𝛼 𝜓 𝜌 𝑂 ) ≥ 𝐽 𝑘 − 1 + artanh (𝑐 )/ 𝛼 𝜓 .
+
+The argument of the outer 𝜓 is therefore at most − artanh (𝑐 )/ 𝛼 𝜓 ,and 
+
+ℎ2𝑖𝑘 ≤ tanh (︁ − artanh 𝑐 )︁ = −𝑐. □
+
+Proposition A.2 (Containment without saturation). Let Assumption 2 in the paper hold with every face enlarged by 𝛿 , let (A.3) 
+
+hold for some 𝜌 ∈ [ 0, 𝛿 ) on every face, and suppose ( transversality )that whenever l𝑖 meets a true face 𝐹 𝑘 , dist (I𝑖𝑘 , l𝑖 ∩ 𝐹 𝑘 ) ≤ 𝛿 − 𝜌 . Then 
+
+ℎwall  
+
+> 𝑖𝑘
+
+(𝑡 ) > 0 for all 𝑖, 𝑘, 𝑡 implies l𝑖 (𝑡 ) ⊂ P for all 𝑖, 𝑡 .
+
+Proof. Suppose l𝑖 meets 𝐹 𝑘 . Its endpoints then lie on opposite closed sides of 𝐻 𝑘 , so ℎ1𝑖𝑘 ≤ 0. Each 𝑑 𝑘 𝑗 is 1-Lipschitz, so transver-sality and l𝑖 ∩ 𝐹 𝑘 ⊂ 𝐹 (𝛿 ) 
+
+> 𝑘
+
+give I𝑖𝑘 ∈ 𝐹 (𝜌 ) 
+
+> 𝑘
+
+, and Lemma A.1 gives 
+
+ℎ2𝑖𝑘 ≤ − 𝑐 . Hence ℎwall  
+
+> 𝑖𝑘
+
+= 𝑐 + ℎ1𝑖𝑘 + ℎ2𝑖𝑘 ≤ ℎ1𝑖𝑘 ≤ 0, contradicting positivity. No link meets 𝜕 P, and the connectedness argument of Proposition 5.1 in the paper concludes. □
+
+Unlike Proposition 5.1 in the paper, this needs no saturation of 
+
+ℎ1𝑖𝑘 , the component that fails to saturate at every binding row. For the parameters of Sec. 6 in the paper ( 𝛼 𝜓 = 30, 𝑐 = 0.8, 𝐽 𝑘 = 4, 𝛿 =
+
+0.10 m, and 𝜌 𝑂 ≥ 0.22 m, the half-width of the narrowest enlarged face), (A.3) holds for 𝜌 ≥ 0.033 m, so crossing points up to 0 .067 m from the true one still read ℎ2𝑖𝑘 ≤ − 𝑐 . By (A.2), transversality then holds whenever |den 𝑖𝑘 | ≥ 𝑠 reg √︁ 𝐿 𝑖 /( 𝛿 − 𝜌 ) − 1 = 0.071 m at contact, i.e. whenever a link meets a face at more than about 4 .5◦
+
+from parallel. It also holds exactly when the contact is at the distal endpoint p𝑖 , where I𝑖𝑘 = p𝑖 . On the 549 containment rows within 0.25 of zero in the ten Aperture Swap runs of the gnn/– row of Table 1 in the paper, |den 𝑖𝑘 | ≥ 0.680 m, roughly ten times the 0.071 m that transversality requires, so the links approaching the boundary are far from parallel. All 549 of those rows are agent 1’s forearm threading the gap, its near endpoint 7 to 16 mm from the plane of the slab face at 𝑦 = 0.75 + 𝑅 link and its crossing point in the face extension beyond the slab’s free edge, its far endpoint 0 .70 m inside. These binding rows are the extension’s conservatism at work, the margin of 𝛿 around the slab’s free edge that Appendix A.5 prices in, not proximity to the panel itself. On the full method of Table 2 in the paper the gated metric stays at or above +0.378 (Aperture Swap) and +0.800 (Hand-off), far from zero. Containment itself is shown by the exact margins of Table D.3. The metric’s minimum arises the same way, agent 1’s forearm in the gap with its tip 21 .5 mm from the extended face’s plane, where the exact panel margin is still 0 .135 m. At each run’s closest approach to the panel, agent 2’s forearm 30 mm from the slab face, the metric reads about +0.51 under both methods. 
+
+Table A.1: Choosing 𝛼 𝜓 and the face extension 𝛿 , Aperture Swap, plant-noise seed 0, 𝑐 = 0.8, otherwise as the gnn/– row of Table 1 in the paper. Each cell is the exact panel margin in m, with the number of infeasible steps in parentheses. Negative values indicate penetration.                                           
+
+> Setting ¯𝑑 =0.5¯𝑑 =1¯𝑑 =1.5¯𝑑 =2
+> 𝛼 𝜓 =10 ,𝛿 =0+0.0302 (2) −0.0547 (2) −0.0449 (2) −0.0406 (2)
+> 𝛼 𝜓 =30 ,𝛿 =0.1+0.0173 (12) +0.0250 (3) +0.0299 (0) +0.0338 (0)
+> 𝛼 𝜓 =50 ,𝛿 =0.06 +0.0118 (55) +0.0185 (34) +0.0223 (25) +0.0246 (13)
+
+## A.8 Proof of Corollary 5.3 
+
+Proof of Corollary 5.3. Fix agent 𝑎 and a link–face pair (𝑖, 𝑘 ),and write ℎ = ℎwall  
+
+> 𝑎,𝑖𝑘
+
+, G = Gwall  
+
+> 𝑎,𝑖𝑘
+
+and B = Bwall  
+
+> 𝑎,𝑖𝑘
+
+. The metric is smooth in q𝑎 and ¥q𝑎 exists almost everywhere along closed-loop solutions, so ℎ is 𝐶 1 and ¤ℎ is absolutely continuous. 
+
+Step 1: an active row enforces the high-order condition. Since ¤ℎ =
+
+G¤q𝑎 , we have ¥ℎ = G¥q𝑎 + ¤ G¤q𝑎 , and by the definition of B,
+
+¥ℎ + 𝛾 12 ¤ℎ + 𝛾 Πℎ = G¥q𝑎 + B .
+
+By (1) in the paper, ¥q𝑎 = M−1 
+
+> 𝑎
+
+u𝑎 +adrift ,𝑎 +M−1 
+
+> 𝑎
+
+(d𝑎 − ˆd𝑎 ). The Cauchy– Schwarz inequality and Lemma 4.2 in the paper give GM −1 
+
+> 𝑎
+
+(d𝑎 −
+
+ˆd𝑎 ) ≥ −∥ GM −1 
+
+> 𝑎
+
+∥2 ¯𝑑 𝑎 = −Λwall  
+
+> 𝑎,𝑖𝑘
+
+. Hence, almost everywhere on any interval where (𝑖, 𝑘 ) ∈ A wall  
+
+> 𝑎
+
+(𝑡 ),
+
+¥ℎ + 𝛾 12 ¤ℎ + 𝛾 Πℎ ≥ G(︁ M−1 
+
+> 𝑎
+
+u𝑎 + adrift ,𝑎 )︁ − Λwall  
+
+> 𝑎,𝑖𝑘
+
++ B ≥ 0,Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+the last inequality being (21) in the paper, which the applied input satisfies because the program is feasible. 
+
+Step 2: an active interval preserves positivity. Let (𝑖, 𝑘 ) be active on [𝑡 0, 𝑡 1] with ℎ(𝑡 0) > 0 and ¤ℎ(𝑡 0) ≥ − 𝛾 1ℎ(𝑡 0). Then 𝜙 1 ≜ ¤ℎ + 𝛾 1ℎ
+
+satisfies ¤𝜙 1 +𝛾 2𝜙 1 ≥ 0 almost everywhere, so the comparison lemma gives 𝜙 1 (𝑡 ) ≥ 𝑒 −𝛾 2 (𝑡 −𝑡 0 ) 𝜙 1 (𝑡 0) ≥ 0. Thus ¤ℎ ≥ − 𝛾 1ℎ on [𝑡 0, 𝑡 1], and a second application gives ℎ(𝑡 ) ≥ 𝑒 −𝛾 1 (𝑡 −𝑡 0 )ℎ(𝑡 0) > 0. 
+
+Step 3: switching of the active set. Suppose ℎ(𝑡 ∗) ≤ 0 for some 
+
+𝑡 ∗ > 0. If ℎ(𝑠 ) ≥ 𝐻 ON for some 𝑠 ∈ [ 0, 𝑡 ∗], let 𝑡 0 be the largest such 
+
+𝑠 ; it exists by continuity, satisfies 𝑡 0 < 𝑡 ∗, and has ℎ(𝑡 0) = 𝐻 ON > 0with ℎ < 𝐻 ON on (𝑡 0, 𝑡 ∗]. Otherwise let 𝑡 0 = 0, so ℎ < 𝐻 ON on [0, 𝑡 ∗]
+
+and ℎ(0) > 0. In both cases the row is active on [𝑡 0, 𝑡 ∗] and enters the active set at 𝑡 0, so the activation hypothesis, which covers 𝑡 0 = 0, gives ¤ℎ(𝑡 0) ≥ − 𝛾 1ℎ(𝑡 0). Step 2 then gives ℎ(𝑡 ∗) > 0, a contradiction. Hence ℎwall  
+
+> 𝑎,𝑖𝑘
+
+(𝑡 ) > 0 for all 𝑡 ≥ 0 and all 𝑎, 𝑖, 𝑘 .
+
+Step 4: containment. Strict positivity of every containment metric for all 𝑡 is the hypothesis of Proposition 5.1(ii) in the paper, under its saturation condition, or of Proposition A.2, under its transversality condition. Either gives l𝑎,𝑖 (𝑡 ) ⊂ P for all 𝑎 , 𝑖 and 𝑡 ≥ 0. 
+
+Step 5: separation. Fix agents 𝑎, 𝑏 and links (𝑖, 𝑗 ), and write ℎ =
+
+ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+. By hypothesis, whenever ℎ ≤ 𝐻 ON ,I, agent 𝑎 enforces (23) in the paper and agent 𝑏 enforces the mirror row, under the hypotheses of Theorem 5.2 in the paper. The dominance step in the proof of Theorem 5.2 in the paper replaces Step 1 and gives (20) in the paper for ℎ almost everywhere on every active interval. Steps 2 and 3, with 𝐻 ON ,I in place of 𝐻 ON and non-strict inequalities, give ℎ(𝑡 ) ≥ 0for all 𝑡 ≥ 0, that is, ∥𝚫 𝑎𝑏,𝑖 𝑗 ∥2 ≥ 𝑟 𝑎𝑏,𝑖 𝑗 : links of different agents remain at least their combined capsule radii plus 𝑑 safe apart. □
+
+## B Proofs for Section 4.3 
+
+This appendix supports Sec. 4.3 in the paper. Appendices B.1 to B.3 prove Proposition 4.1 and Lemma 4.2 in the paper and give a settling time that does not depend on the initial parameters. Appendix B.4 extends (14) in the paper to hold from initialization and uses it to supply the hypothesis of Proposition 4.1 in the paper. Appendix B.5 replaces the reachable set of Assumption 1 in the paper by a set fixed before deployment, proves a fleet-level closure whose bound is uniform in 𝑀 (Proposition B.2), and discusses what that costs. 
+
+## B.1 Proof of Proposition 4.1 
+
+Proof of Proposition 4.1. The blocks are decoupled in (13) in the paper, so argue per block. With 𝑉 • = ∥𝚯 •,𝑎 ∥2 
+
+> 𝐹
+
+/2𝛾 •, Cauchy-Schwarz and ∥𝝓 • ∥2 ≤ 1 bound the indefinite term of ¤𝑉 • by (¯𝑟 /√2)∥ 𝚯 •,𝑎 ∥𝐹 
+
+against −𝜎 • ∥𝚯 •,𝑎 ∥2 
+
+> 𝐹
+
+, so ¤𝑉 • < 0 outside the ball of radius 𝜌 :=
+
+¯𝑟 /( √2𝜎 •), which is forward invariant. Outside any strictly larger ball of radius 𝜌 ′ > 𝜌 , ¤𝑉 • is bounded away from zero, so that ball is entered in finite time. The ball of radius 𝜌 itself is guaranteed to be approached only as 𝑡 → ∞ , which is the lim sup in the statement. The element-wise saturation is a projection onto a box containing the origin, so it never increases ∥𝚯 •,𝑎 ∥𝐹 and the bound on ¤𝑉 • holds throughout. With 𝚯 •,𝑎 (0) = 0, the trajectory starts in the ball of radius 𝜌 and stays there, and since 𝜌 < ¯Θsat the saturation never acts. The finite time in the statement is explicit. Fix 𝜌 ′ > 𝜌 . The function 𝑔 (𝑥 ) = (¯𝑟 /√2)𝑥 − 𝜎 •𝑥 2 bounding ¤𝑉 • is decreasing for 𝑥 >
+
+¯𝑟 /( 2√2𝜎 •), so on ∥𝚯 •,𝑎 ∥𝐹 ≥ 𝜌 ′ it gives ¤𝑉 • ≤ 𝑔 (𝜌 ′) = −𝜌 ′ (𝜎 •𝜌 ′ −
+
+¯𝑟 /√2) ≜ −𝜅 < 0. Since 𝑉 • = 𝜌 ′2/2𝛾 • on the boundary of the ball of radius 𝜌 ′,
+
+𝑇 ≤ max {︂ 0, ∥𝚯 •,𝑎 (0)∥ 2 
+
+> 𝐹
+
+− 𝜌 ′2
+
+2𝛾 •𝜅 }︂ , (B.1) and that ball is forward invariant because ¤𝑉 • < 0 on its boundary. 
+
+□
+
+## B.2 A Settling Time Independent of the Initial Parameters 
+
+The dependence of (B.1) on 𝚯 •,𝑎 (0) is removed by the saturation. With 𝚯 •,𝑎 ∈ R𝑛 𝑎 ×𝐷 , every trajectory lies in the box [− ¯Θsat , ¯Θsat ]𝑛 𝑎 ×𝐷 
+
+once the saturation has acted, so ∥𝚯 •,𝑎 ∥𝐹 ≤ Θbox ≜ √𝑛 𝑎 𝐷 ¯Θsat , and projection onto a convex set containing the origin never increases 
+
+∥·∥ 𝐹 , so it cannot slow the decrease above. Hence, for every initial condition in the box, 
+
+𝑇 ≤ max {︂ 0, 𝑛 𝑎 𝐷 ¯Θ2sat − 𝜌 ′2
+
+2𝛾 • 𝜌 ′ (𝜎 •𝜌 ′ − ¯𝑟 /√2)}︂ ,
+
+a bound fixed by the gains, ¯ 𝑟 and ¯ Θsat alone. With 𝚯 •,𝑎 (0) = 0, the initialization of Sec. 6 in the paper, the trajectory starts inside every such ball and 𝑇 = 0. 
+
+## B.3 Proof of Lemma 4.2 
+
+Proof of Lemma 4.2. With ˜𝚯 𝑎 = 𝚯 𝑎 − 𝚯 ★ 
+
+> 𝑎
+
+, (11) and (12) in the paper give ¤˜𝝆 𝑎 = 𝜺 𝑎 − ˜𝚯 𝑎 𝝓 𝑎 − 𝑘 ˜𝝆 𝑎 − 𝑘 n𝑎 = d𝑎 − ˆd𝑎 , so the estimation error is the momentum-error rate. Write ˜𝚯 𝑎 𝝓 𝑎 = 1√2∑︁ • ˜𝚯 •,𝑎 𝝓 •.Then  
+
+> 𝑑 𝑑𝑡
+> 12
+
+∥ ˜𝝆 𝑎 ∥22 = −𝑘 ∥ ˜𝝆 𝑎 ∥22 + ˜𝝆 ⊤ 
+
+> 𝑎
+
+(𝜺 𝑎 − 𝑘 n𝑎 ) − 1√2∑︁ • ˜𝝆 ⊤ 
+
+> 𝑎
+
+˜𝚯 •,𝑎 𝝓 •.
+
+By (13) in the paper with ˆdres ,𝑎 = 𝑘 ( ˜𝝆 𝑎 + n𝑎 ), 
+
+> 𝑑 𝑑𝑡
+> 12𝑘𝛾 •
+
+∥ ˜𝚯 •,𝑎 ∥2 
+
+> 𝐹
+
+≤ 1√2 ( ˜𝝆 𝑎 + n𝑎 )⊤ ˜𝚯 •,𝑎 𝝓 • − 𝜎 • 
+
+> 𝑘
+
+⟨ ˜𝚯 •,𝑎 , ˜𝚯 •,𝑎 + 𝚯 ★ 
+
+> •,𝑎
+
+⟩,
+
+where the inequality accounts for the saturation, a projection onto a box that contains 𝚯 ★ 
+
+> •,𝑎
+
+by Assumption 1 in the paper and there-fore never increases ∥ ˜𝚯 •,𝑎 ∥𝐹 . The terms ˜ 𝝆 ⊤ 
+
+> 𝑎
+
+˜𝚯 •,𝑎 𝝓 • cancel block by block, so no relation between 𝛾 • and 𝑘 is needed. Young’s inequality and ∥𝝓 • ∥2 ≤ 1 give ˜ 𝝆 ⊤ 
+
+> 𝑎
+
+(𝜺 𝑎 − 𝑘 n𝑎 ) ≤ 𝑘  
+
+> 2
+
+∥ ˜𝝆 𝑎 ∥22 + ( ¯𝜀 𝑎 + 𝑘 ¯𝑛 𝑎 )2/( 2𝑘 ), 
+
+> 1√2
+
+n⊤ 
+
+> 𝑎
+
+˜𝚯 •,𝑎 𝝓 • ≤ 𝜎 • 
+
+> 4𝑘
+
+∥ ˜𝚯 •,𝑎 ∥2 
+
+> 𝐹
+
++𝑘 ¯𝑛 2 
+
+> 𝑎
+
+/( 2𝜎 •), and − 𝜎 • 
+
+> 𝑘
+
+⟨ ˜𝚯 •,𝑎 , ˜𝚯 •,𝑎 +𝚯 ★ 
+
+> •,𝑎
+
+⟩ ≤ − 𝜎 • 
+
+> 2𝑘
+
+∥ ˜𝚯 •,𝑎 ∥2 
+
+> 𝐹
+
++ 𝜎 • 
+
+> 2𝑘
+
+∥𝚯 ★ 
+
+> •,𝑎
+
+∥2 
+
+> 𝐹
+
+. Summing, ¤𝑉 𝑎 ≤ − 𝑘  
+
+> 2
+
+∥ ˜𝝆 𝑎 ∥22−∑︁ • 𝜎 • 
+
+> 4𝑘
+
+∥ ˜𝚯 •,𝑎 ∥2 
+
+> 𝐹
+
++
+
+𝑐 𝑎 ≤ − 𝛼 𝑎 𝑉 𝑎 +𝑐 𝑎 , with 𝑐 𝑎 = ( ¯𝜀 𝑎 +𝑘 ¯𝑛 𝑎 )2/( 2𝑘 )+ 𝑘 ¯𝑛 2 
+
+> 𝑎
+
+/𝜎 min +∑︁ • 𝜎 • ∥𝚯 ★ 
+
+> •,𝑎
+
+∥2 
+
+> 𝐹
+
+/( 2𝑘 )
+
+and 𝜎 min = min • 𝜎 •, since the noise terms of the two blocks sum to at most 𝑘 ¯𝑛 2 
+
+> 𝑎
+
+/𝜎 min . The comparison lemma gives 𝑉 𝑎 (𝑡 ) ≤ 𝑒 −𝛼 𝑎 𝑡 𝑉 𝑎 (0) + (1 − 𝑒 −𝛼 𝑎 𝑡 )𝑐 𝑎 /𝛼 𝑎 , so Ω𝑎 is forward invariant and approached expo-nentially, and every strictly larger level set is reached in finite time. On Ω𝑎 , ∥ ˜𝝆 𝑎 ∥2 ≤√︁ 2𝑐 𝑎 /𝛼 𝑎 and ∑︁ • ∥ ˜𝚯 •,𝑎 ∥2 
+
+> 𝐹
+
+≤ 2𝑘𝛾 max 𝑐 𝑎 /𝛼 𝑎 , so 
+
+∥ ˜𝚯 𝑎 𝝓 𝑎 ∥2 ≤ 1√2∑︁ •
+
+∥ ˜𝚯 •,𝑎 ∥𝐹 ≤√︁ 𝛾 max 𝑘 √︁ 2𝑐 𝑎 /𝛼 𝑎 .
+
+Bounding ¤˜𝝆 𝑎 termwise gives (14) in the paper. □
+
+## B.4 A Bound Valid from Initialization 
+
+Corollary B.1 (Bound valid from initialization). Let 𝚯 𝑎 (0) =
+
+0 and 𝜼 𝑎 (0) = M𝑎 (q𝑎 (0)) ¤ q𝑚,𝑎 (0). Then ˜𝝆 𝑎 (0) = −M𝑎 (q𝑎 (0)) 𝝂 𝑎 (0)Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+and ˜𝚯 •,𝑎 (0) = −𝚯 ★ 
+
+> •,𝑎
+
+, so 
+
+𝑉 𝑎 (0) ≤ 12 ¯𝑛 2 
+
+> 𝑎
+
++ 12𝑘 ∑︁ • 𝛾 −1 
+
+> •
+
+∥𝚯 ★ 
+
+> •,𝑎
+
+∥2 
+
+> 𝐹
+
+≜ ¯𝑉 𝑎 (0),
+
+a quantity fixed before deployment and independent of the trajectory. The comparison lemma then gives 𝑉 𝑎 (𝑡 ) ≤ max { ¯𝑉 𝑎 (0), 𝑐 𝑎 /𝛼 𝑎 } for all 
+
+𝑡 ≥ 0, so (14) in the paper holds for every 𝑡 ≥ 0 with 𝑐 𝑎 /𝛼 𝑎 replaced by max { ¯𝑉 𝑎 (0), 𝑐 𝑎 /𝛼 𝑎 } under the radical, rather than only after Ω𝑎 is reached. This is the initialization used in every experiment of Sec. 6 in the paper. 
+
+Lemma 4.2 in the paper, whose proof does not use Proposition 4.1 in the paper, also supplies that proposition’s hypothesis: by Corol-lary B.1, for all 𝑡 ≥ 0, 
+
+∥ ˆdres ,𝑎 ∥2 = 𝑘 ∥ ˜𝝆 𝑎 + n𝑎 ∥2
+
+≤ 𝑘 (︁√︁ 2 max { ¯𝑉 𝑎 (0), 𝑐 𝑎 /𝛼 𝑎 } + ¯𝑛 𝑎 )︁ ≜ ¯𝑟 . 
+
+With the gains of Appendix D ( 𝑘 = 15, 𝜎 • = 0.5, ¯ Θsat = 50), Propo-sition 4.1 in the paper requires √︁ 
+
+2 max { ¯𝑉 𝑎 (0), 𝑐 𝑎 /𝛼 𝑎 } + ¯𝑛 𝑎 < 2.36 .
+
+Here ¯ 𝑉 𝑎 (0) contains ∥𝚯 ★ ∥𝐹 and 𝑐 𝑎 also ¯ 𝜀 𝑎 , neither of which we compute, so, like (14) in the paper (Remark B.2), the proposition is not instantiated at these gains. 
+
+Remark B.1. Enlarging the basis lowers ¯ 𝜀 𝑎 but raises the leakage bias ∑︁ • 𝜎 • ∥𝚯 ★ 
+
+> •,𝑎
+
+∥2 
+
+> 𝐹
+
+/2𝑘 , so improving ¯𝑑 𝑎 may require a block-wise choice of 𝜎 •, and 𝛼 𝑎 is set by the slower block. Lemma 4.2 in the paper is also stated on the reachable set X𝑎 of Assumption 1 in the paper, which depends on neighbor motion generated under the neighbors’ own estimates, and Corollary 5.3 in the paper in turn assumes the bound that Lemma 4.2 in the paper supplies only on that set. Proposition B.2 removes both dependences by a continua-tion argument over a fixed compact set, at the price of a worst-case ¯𝜀 𝑎 . A less conservative fleet bound, evaluated on the reachable set, would need a small-gain condition relating the coupling gain, the in-degree of G𝐴 and 𝛾 rel to the observer bandwidth 𝑘 , which we do not establish. Slowing the relational block would be the natural way to keep that loop slow, and Sec. 6.2 in the paper finds it costs accuracy to do so. 
+
+## B.5 Fleet-Level Closure over a Fixed Set 
+
+Write ¯𝑑 𝑎 ( ¯𝜀, 𝚯 ★) for the right side of (14) in the paper, with 𝑐 𝑎 /𝛼 𝑎 
+
+replaced by max { ¯𝑉 𝑎 (0), 𝑐 𝑎 /𝛼 𝑎 } as in Corollary B.1, viewed as a function of the representation-error bound and of the target it is measured against. For 𝜛 ≥ 0 let K𝜛 be the set of fleet states in which every containment metric, every separation metric and every joint position and velocity row function of every agent is at least −𝜛 ,each in its own units. Each is continuous in the fleet state, so K𝜛 is closed. The joint limits bound the configurations and the velocity rows the velocities, so it is compact, and K0 ⊂ int K𝜛 for 𝜛 > 0. For 𝜛 < 𝑅 2
+
+> Σ
+
+, the separation rows keep any two end-effectors, as points of distinct links, at least 𝜚 𝜛 ≜√︃ 𝑅 2 
+
+> Σ
+
+− 𝜛 > 0 apart. Disjoint balls of radius 𝜚 𝜛 /2 around the end-effectors within 𝑟 sense of agent 
+
+𝑎 then bound its number of neighbors by ¯𝑁 ≜(︁ (2𝑟 sense + 𝜚 𝜛 )/ 𝜚 𝜛 )︁ 3, (B.2) independently of 𝑀 . Define the worst-case representation error and the bound it yields, ¯𝜀 𝜛 𝑎 (𝚯 ★) ≜ sup 
+
+> K𝜛
+
+d𝑎 − ˆdstatic ,𝑎 − 𝚯 ★𝝓 𝑎 2,
+
+¯𝑑 𝜛 𝑎 ≜ inf 
+
+> 𝚯 ★
+
+¯𝑑 𝑎 (︁ ¯𝜀 𝜛 𝑎 (𝚯 ★), 𝚯 ★)︁ , (B.3) the supremum taken also over the process and measurement noise within their bounds and over previous torques within the limits (28) in the paper, and the infimum over ∥𝚯 ★ 
+
+> •
+
+∥∞ ≤ ¯Θsat .Proposition B.2 (Fleet-level closure). Fix 𝜛 ∈ ( 0, 𝑅 2
+
+> Σ
+
+) and suppose the following. (i) Closed-loop solutions exist and are absolutely continuous, and every agent’s program is feasible for all 𝑡 ≥ 0. (ii) The disturbance has the structure (29) in the paper, and the process and velocity noise are bounded, ∥𝝐 𝑎 ∥2 ≤ ¯𝜖 and ∥M𝑎 𝝂 𝑎 ∥2 ≤ ¯𝑛 𝑎 . (iii) Every row of every agent’s program, joint position and velocity rows included, is tightened with ¯𝑑 𝜛 𝑎 as in (21) and (23) in the paper. (iv) Every link pair of distinct agents whose separation metric is at or below its activation threshold belongs to a pair with 𝑏 ∈ N 𝑎 (𝑡 ). (v) Positivity of the containment metrics implies containment (Proposition 5.1 in the paper or Proposition A.2), every interacting pair satisfies the hypotheses of Theorem 5.2 in the paper other than the disturbance bound, and every row satisfies the activation condition of Corollary 5.3 in the paper. (vi) The fleet starts in K0 with the initial conditions of Corollary 5.3 and Theorem 5.2 in the paper and of Corollary B.1. Then ¯𝑑 𝜛 𝑎 < ∞, the fleet state stays in K0 for all 𝑡 ≥ 0, so containment, separation and the joint limits hold for every agent, and ∥d𝑎 (𝑡 ) − ˆd𝑎 (𝑡 )∥ 2 ≤ ¯𝑑 𝜛 𝑎 for all 𝑡 ≥ 0 and every 𝑎 . Moreover, ¯𝑑 𝜛 𝑎 is bounded by a quantity that depends on the fleet only through ¯𝑁 of (B.2) , hence uniformly in 𝑀 .
+
+Proof. Write 𝑥 (𝑡 ) for the fleet state, all agents’ joint positions and velocities, and call the containment, separation, joint-position and joint-velocity row functions of all agents the barrier functions ,so that K𝜛 is the set where every barrier function is at least −𝜛 .By (i), 𝑥 is continuous and no step is infeasible, so every applied torque is a solution of an agent’s program and lies in the box (28) in the paper. 
+
+Step 1: local dependence. For agent 𝑎 , the quantity inside the supremum of (B.3) depends only on agent 𝑎 ’s state, previous torque and noise, and on the state and previous torque of each 𝑏 ∈ N 𝑎 (𝑡 ).Indeed, d𝑎 in (29) in the paper sums over N𝑎 (𝑡 ). The prior ˆdstatic ,𝑎 
+
+depends on 𝑎 ’s link nodes, on the edge descriptors e𝑏𝑎 , and on the embeddings z𝑏 , each computed by (8) in the paper from 𝑏 ’s own link nodes alone. The basis 𝝓 𝑎 depends on 𝑎 ’s ego state and on e𝑏𝑎 .
+
+Step 2: neighbor count. On K𝜛 every separation metric is at least 
+
+−𝜛 , so any two end-effectors of distinct agents are at least 𝜚 𝜛 
+
+apart. The balls of radius 𝜚 𝜛 /2 around the end-effectors of the agents in N𝑎 (𝑡 ) are then disjoint and lie in the ball of radius 𝑟 sense +
+
+𝜚 𝜛 /2 around agent 𝑎 ’s end-effector, so comparing volumes gives 
+
+|N 𝑎 (𝑡 )| ≤ ¯𝑁 .
+
+Step 3: finiteness. Let L𝜛 be the set of local configurations con-sisting of agent 𝑎 and at most ¯ 𝑁 neighbors, each with joint posi-tions and velocities satisfying its own joint rows to within 𝜛 , end-effectors pairwise at least 𝜚 𝜛 apart, the neighbors’ end-effectors within 𝑟 sense of 𝑎 ’s, previous torques in the box (28) in the paper, and process and measurement noise within the bounds of (ii). For each neighbor count this set is compact. On it, the ego term of (29) Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+in the paper is bounded by the joint position and velocity bounds, the noise by (ii), and each coupling term by 𝜅 𝑤 ∥v𝑏 − v𝑎 ∥2
+
+√𝑛 𝑎 ,since Δx𝑎𝑏 /𝑟 𝑎𝑏 is a unit vector, 𝑒 −𝑟 𝑎𝑏 /ℓ ≤ 1 and 𝑟 𝑎𝑏 ≥ 𝜚 𝜛 > 0; the end-effector velocities are bounded because the joint velocities and Jacobians are. Hence d𝑎 is bounded. The node features and the maps 
+
+Ffwd , Fbwd , 𝜙 pool and 𝜙 inter are continuous on compact inputs, so each summand of (7) in the paper is bounded and their sum, with at most ¯ 𝑁 terms, lies in a compact set; the regressor is continuous on the resulting compact set of inputs 𝜻 𝑎,𝑖 , so ˆdstatic ,𝑎 is bounded. Neighbors entering or leaving N𝑎 (𝑡 ) make the prior discontinuous in the fleet state, but each of the finitely many neighbor counts gives a continuous map on a compact set, so the bound holds across all of them. Finally ∥𝝓 𝑎 ∥2 ≤ 1 and every admissible 𝚯 ★ has bounded entries. Therefore ¯𝜀 L (𝚯 ★) ≜ sup 
+
+> L𝜛
+
+d𝑎 − ˆdstatic ,𝑎 − 𝚯 ★𝝓 𝑎 2 < ∞.
+
+By Steps 1 and 2, the local configuration of agent 𝑎 at any fleet state in K𝜛 lies in L𝜛 , so ¯ 𝜀 𝜛 𝑎 (𝚯 ★) ≤ ¯𝜀 L (𝚯 ★) for every fleet size 
+
+𝑀 . Since ¯ 𝑉 𝑎 (0) and 𝑐 𝑎 are finite for every admissible 𝚯 ★, so is ¯𝑑 𝑎 ( ¯𝜀 𝜛 𝑎 (𝚯 ★), 𝚯 ★), and hence ¯𝑑 𝜛 𝑎 < ∞.
+
+Step 4: estimation bound before exit. Let 𝜏 ≜ inf {𝑡 ≥ 0 : 𝑥 (𝑡 ) ∉
+
+K𝜛 }, with inf ∅ = ∞. By (vi), 𝑥 (0) ∈ K 0 ⊂ int K𝜛 , so continuity gives 𝜏 > 0, and 𝑥 (𝑡 ) ∈ K 𝜛 on [0, 𝜏 ). Fix an admissible 𝚯 ★. On 
+
+[0, 𝜏 ) the representation error satisfies ∥𝜺 𝑎 (𝑡 )∥ 2 ≤ ¯𝜀 𝜛 𝑎 (𝚯 ★), which is Assumption 1 in the paper along the trajectory with ¯ 𝜀 𝑎 = ¯𝜀 𝜛 𝑎 (𝚯 ★).The proof of Lemma 4.2 in the paper uses Assumption 1 in the paper only through this pointwise bound, so it gives ¤𝑉 𝑎 ≤ − 𝛼 𝑎 𝑉 𝑎 + 𝑐 𝑎 on 
+
+[0, 𝜏 ), and Corollary B.1, whose initial conditions hold by (vi), gives 
+
+∥d𝑎 (𝑡 ) − ˆd𝑎 (𝑡 )∥ 2 ≤ ¯𝑑 𝑎 ( ¯𝜀 𝜛 𝑎 (𝚯 ★), 𝚯 ★) on [0, 𝜏 ). The left side does not depend on 𝚯 ★, so taking the infimum over admissible 𝚯 ★ gives 
+
+∥d𝑎 (𝑡 ) − ˆd𝑎 (𝑡 )∥ 2 ≤ ¯𝑑 𝜛 𝑎 on [0, 𝜏 ), for every agent. 
+
+Step 5: barrier functions before exit. On [0, 𝜏 ) every disturbance bound therefore holds with exactly the tightening of (iii). Together with feasibility (i), the coverage condition (iv), the hypotheses (v), and the initial conditions (vi), the proof of Corollary 5.3 in the paper, given in Appendix A, applies on every interval [0, 𝑡 ∗] with 𝑡 ∗ < 𝜏 .It keeps every containment metric positive and every separation metric of a pair at or below its threshold non-negative, and pairs above their thresholds are positive by definition. The joint rows are single-agent rows of the same form as (21) in the paper and are always in the program. For the joint-position rows, of relative degree two, Steps 1 and 2 of that proof apply verbatim. For the joint-velocity rows, of relative degree one, the same dominance step gives ¤ℎ + 𝛾 𝑣 ℎ ≥ 0 with the gain 𝛾 𝑣 of Appendix D, and one application of the comparison lemma gives ℎ(𝑡 ) ≥ 𝑒 −𝛾 𝑣 𝑡 ℎ(0) ≥ 0. Hence every barrier function is non-negative and 𝑥 (𝑡 ) ∈ K 0 on 
+
+[0, 𝜏 ).
+
+Step 6: no exit. Suppose 𝜏 < ∞. Since K0 is closed and 𝑥 is continuous, Step 5 gives 𝑥 (𝜏 ) ∈ K 0 ⊂ int K𝜛 , so 𝑥 (𝑡 ) ∈ K 𝜛 
+
+on some [𝜏, 𝜏 + 𝜂 ) with 𝜂 > 0. Then 𝑥 (𝑡 ) ∈ K 𝜛 on [0, 𝜏 + 𝜂 ),contradicting the definition of 𝜏 . Hence 𝜏 = ∞, and Steps 4 and 5 hold for all 𝑡 ≥ 0. The containment metrics stay positive, so (v) gives containment; the separation and joint-row functions stay non-negative, which is separation and the joint limits; and the estimation bound holds for all 𝑡 ≥ 0. 
+
+Step 7: uniformity in 𝑀 . By Step 3, ¯ 𝜀 𝜛 𝑎 ≤ ¯𝜀 L , and L𝜛 involves only agent 𝑎 , at most ¯ 𝑁 neighbors and bounds that do not depend on 𝑀 .Replacing ¯ 𝜀 𝜛 𝑎 by ¯ 𝜀 L in (B.3) therefore gives a bound ¯𝑑 L ≥ ¯𝑑 𝜛 𝑎 that depends on the fleet only through ¯ 𝑁 . Using ¯𝑑 L as the tightening in (iii) leaves Steps 4 to 6 unchanged, since a larger tightening still dominates the estimation error. □
+
+Remark B.2 (What the fixed set costs). Proposition B.2 replaces the reachable set of Assumption 1 in the paper by a set fixed be-fore deployment, which closes the loop between the estimation bound and the safety guarantee without any condition on gains. The price is that (B.3) is a worst case over every admissible fleet state rather than over the states the closed loop visits. For the arms of Sec. 6 in the paper, the joint-speed limit of 2 rad /s alone allows an end-effector speed of 6 .49 m /s and hence a coupling term of about 110 N m per neighbor at the minimum separation, 92% of 
+
+𝜏 max = 120 N m, and 202 N m after the 𝑡 sw step. Two neighbors or the stepped disturbance therefore exceed 𝜏 max , so the worst case in (B.3) can be of the same order as the torque limits. The packing bound is similarly loose: with 𝑅 Σ = 0.24 m and 𝑟 sense = 2 m, (B.2) allows about 5 .5 × 10 3 neighbors as 𝜛 → 0. The activation con-dition in hypothesis (v) also fails in our runs: the data following Remark G.1 show that 23% of containment-row activations violate it. Hence ¯𝑑 𝜛 𝑎 certifies the logic of the argument, not the tightening used in Sec. 6 in the paper, which is the empirical quantile of Sec. 6.2 in the paper. 
+
+## C Reciprocal Weights as a KKT Stationarity Match 
+
+This appendix gives the full derivation behind Remark 3 in the paper: the precise sense in which the fixed split 𝜈 𝑎𝑏 + 𝜈 𝑏𝑎 = 1 reproduces a centralized allocation, and the two conditions under which it does not. Appendix C.1 derives, from KKT stationarity, the weight 
+
+𝜈 ★ 
+
+> 𝑎𝑏
+
+that would reproduce the centralized optimum. Appendix C.2 explains why a weight fixed offline matches it only under two conditions, and Appendix C.3 reports where those conditions hold in the experiments of Sec. 6 in the paper. 
+
+## C.1 The Weight That Matches the Centralized Optimum 
+
+Sec. 5.3 in the paper takes 𝑎 and 𝑏 ’s copies of Breq  
+
+> 𝑎𝑏,𝑖 𝑗
+
+of (22) in the paper to agree exactly. In practice each is computed from that agent’s own noisy measurement of the shared relative velocity, so the two copies differ by the measurement mismatch. The summation of the two rows that Theorem 5.2 in the paper relies on then leaves a residual of that mismatch, which Corollary G.3 of Appendix G bounds. Suppose (𝑖, 𝑗 ) is the only active pairwise row for both 𝑎 and 𝑏 ,with no containment row (21) in the paper and no torque bound (28) in the paper active for either agent, and compare the decomposed pair (25)–(28) in the paper against a centralized program minimizing  
+
+> 12
+
+∥u𝑎 − unom ,𝑎 ∥22 + 12 ∥u𝑏 − unom ,𝑏 ∥22 jointly over (u𝑎 , u𝑏 ) subject to the single undecomposed row obtained by summing (23) in the paper and its mirror. Stationarity in u𝑎 is 
+
+u𝑎 − unom ,𝑎 = 𝜆 (︁ M−1
+
+> 𝑎
+
+)︁ ⊤(︁ Ginter 
+
+> 𝑎,𝑖 𝑗
+
+)︁ ⊤Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+under the centralized program with multiplier 𝜆 , and the same equation with 𝜆 replaced by 𝜆 𝑎 under the decomposed one, since 
+
+𝜈 𝑎𝑏 scales only the right side of (23) in the paper, not the term in u𝑎 .The two optima coincide, u𝑎 = u★ 
+
+> 𝑎
+
+, exactly when 𝜆 𝑎 = 𝜆 , i.e. when the fixed weight used online equals the share of Breq  
+
+> 𝑎𝑏,𝑖 𝑗
+
+that 𝑎 ’s row actually consumes at the centralized optimum, 
+
+𝜈 ★ 
+
+> 𝑎𝑏
+
+≜ Λinter  
+
+> 𝑎,𝑖 𝑗
+
+− Ginter 
+
+> 𝑎,𝑖 𝑗
+
+(︁ M−1 
+
+> 𝑎
+
+u★ 
+
+> 𝑎
+
++ adrift ,𝑎 )︁ 
+
+Breq 
+
+> 𝑎𝑏,𝑖 𝑗
+
+, (C.1) with 𝜈 ★ 
+
+> 𝑏𝑎
+
+the mirror at 𝑏 and 𝜈 ★ 
+
+> 𝑎𝑏
+
++ 𝜈 ★ 
+
+> 𝑏𝑎
+
+= 1 following from the two stationarity conditions summing back to the undecomposed row. Two conditions have to hold, though, for 𝜈 𝑎𝑏 = 𝜈 ★ 
+
+> 𝑎𝑏
+
+fixed offline to mean anything. 
+
+## C.2 Two Conditions for a Fixed Weight 
+
+First, the single-active-row hypothesis above is a real restriction, not a technicality. Torque bounds and containment rows can conflict with a separation row (Appendix G.3), and under any such conflict both programs pick up extra multiplier terms that (C.1) does not account for, so matching 𝜈 ★ 
+
+> 𝑎𝑏
+
+no longer recovers the centralized solution. Second, 𝜈 ★ 
+
+> 𝑎𝑏
+
+need not lie in [0, 1]. Writing 𝑅 𝑎 (u𝑎 ) for the left side of (23) in the paper, as in Appendix G, (C.1) reads 𝜈 ★ 
+
+> 𝑎𝑏
+
+=
+
+−𝑅 𝑎 (u★ 
+
+> 𝑎
+
+)/B req  
+
+> 𝑎𝑏,𝑖 𝑗
+
+, and the tight undecomposed row gives 𝑅 𝑎 (u★ 
+
+> 𝑎
+
+) + 
+
+𝑅 𝑏 (u★ 
+
+> 𝑏
+
+) = −B req  
+
+> 𝑎𝑏,𝑖 𝑗
+
+. Both shares therefore lie in [0, 1] exactly when 
+
+𝑅 𝑎 (u★ 
+
+> 𝑎
+
+) and 𝑅 𝑏 (u★ 
+
+> 𝑏
+
+) have the same sign. The weight 𝜈 ★ 
+
+> 𝑎𝑏
+
+leaves [0, 1]
+
+when one agent’s motion at the optimum works against the row while the other’s compensates by more than the whole recovery term. This needs no second active constraint, so a weight fixed offline in [0, 1] (Sec. 5.3 in the paper) can be structurally unable to match 𝜈 ★ 
+
+> 𝑎𝑏
+
+even when the single-active-row hypothesis holds. Note also that “active” here means the undecomposed row holds with equality at (u★ 
+
+> 𝑎
+
+, u★ 
+
+> 𝑏
+
+), a property of the centralized optimum that neither agent observes, and not Ainter  
+
+> 𝑎𝑏
+
+(𝑡 )’s threshold membership. The two need not coincide. The two limitations connect. Because the product of the two agents’ private feasible sets is in general a strict subset of the cen-tralized feasible set (Remark 4 in the paper), the decomposed pair can be infeasible at inputs where the centralized program, and so 𝜈 ★ 
+
+> 𝑎𝑏
+
+itself, is still well defined. This appendix names the price of decomposing when the joint feasible set survives the split. Re-mark 4 in the paper names what happens when it does not, and Proposition G.6 of Appendix G says exactly when, for one shared row. 
+
+## C.3 Where the Conditions Hold in the Experiments 
+
+Solving the centralized program on both configurations of Sec. 6 in the paper shows that both restrictions bind: the single-active-row hypothesis rarely holds, and where it does, 𝜈 ★ 
+
+> 𝑎𝑏
+
+often lies outside 
+
+[0, 1]. The analysis replays the ten runs behind each configuration’s gnn/– row of Table 1 in the paper (same trained estimator and plant-noise seeds, with the replay reproducing every run’s logged separation and panel margins exactly) and, at each step, checks every agent’s decomposed program for rows holding with equality (slack below 10 −6) and torques off their bounds. On the Aperture Swap the hypothesis almost never holds: over the ten runs (73 ,320 per-agent solves) the separation row enters a program 83 ,204 times, is one agent’s sole active row 272 times and both agents’ 58 times (29 independent instances, 2 or 3 per run), all within 10 ms of 𝑡 = 3.5 s and for the one pair, with 𝜈 ★ 
+
+> 𝑎𝑏
+
+∈ [ 1.79 , 2.08 ], outside [0, 1] at every instance. For the rest of each run the panel’s containment rows are active whenever separation tightens. On the Hand-off, the ten runs comprise 120 ,000 per-agent QP solves ( 𝑀 = 4 agents, 3000 steps each). The inter-agent row is active for some pair 117 ,291 times. Requiring it to be one agent’s sole active row narrows that to 8103 candidates, and requiring both agents of the pair to agree leaves 2406 directed solves of the centralized program, none failing to converge. Dropping the mirror duplicate ( 𝜈 ★ 
+
+> 𝑎𝑏
+
+and 𝜈 ★ 
+
+> 𝑏𝑎
+
+come from the same event) leaves 1203 independent instances, 119 to 122 per run, all within 𝑡 ∈ [1.21 , 1.79 ] s of the hand-off, and spanning two of the six conflicting pairs. One pair (869 instances) keeps 
+
+𝜈 ★ 
+
+> 𝑎𝑏
+
+in [0.46 , 0.63 ], close to the fixed 12 . The other (334 instances) keeps it in [− 1.14 , −0.50 ], outside [0, 1] at every instance, which is the structural mismatch predicted above rather than a tuning error. As a check on the implementation, |𝜈 ★ 
+
+> 𝑎𝑏
+
++ 𝜈 ★ 
+
+> 𝑏𝑎
+
+− 1| ≤ 2 ×
+
+10 −12 on every instance of either configuration. The two agents’ copies of Breq  
+
+> 𝑎𝑏,𝑖 𝑗
+
+agree exactly in these runs, but only because the simulation hands both the same relative state. The measurement-mismatch residual noted at the start of this appendix is not exercised here. Separation held on every seed in both cases. What a fixed offline weight approximates in this workspace is therefore not 𝜈 ★ 
+
+> 𝑎𝑏
+
+,since the centralized optimum is characterized by more than the separation row almost everywhere, and the right characterization for the co-active regime is open. 
+
+## D Remaining Experimental Parameters 
+
+This appendix collects the experimental details not given in Sec. 6 in the paper and the tables behind Secs. 6.2 and 6.3 in the paper. Appendix D.1 lists the scalar parameters and how each method tightens its rows. Appendices D.2 to D.4 give the workspace, the plans, and the arm, gains, limits and thresholds. Appendices D.5 and D.6 describe the online correction and the infeasibility fallback as implemented, and Appendices D.7 and D.8 give the training data and how each estimator is fitted. Appendix D.9 reports the ablation, calibration, margin and partial-participation tables. 
+
+## D.1 Scalar Parameters and Tightening 
+
+The opening paragraph of Sec. 6 in the paper gives the arm geom-etry and the disturbance model (29) in the paper. The remaining parameters, moved here to stay within the page budget, are as fol-lows. The arm has a base yaw joint carrying no link length, followed by a shoulder and an elbow with links of length 𝐿 1 = 𝐿 2, so its three joints drive only two links of nonzero length. The other scalar pa-rameters are 𝑑 safe = 0, 𝜏 max = 120 N m, Δ𝑡 = 3 ms, 𝜎 𝑣 = 0.002 rad /s, 
+
+𝛾 1 = 𝛾 2 = 8 for both barrier families, 𝜈 𝑎𝑏 = 12 , and ¯𝑑 = 1.5, chosen by the calibration of Sec. 6.2 in the paper rather than assumed. The correction’s feature width is 𝐷 = 32 per block, so 𝝓 𝑎 ∈ R64 , gated at the sensing radius 𝑟 sense = 2.0 m (not the ¯ 𝑟 of Proposition 4.1 in the paper, an unrelated torque-scale bound). The constants of (29) in the paper are 𝑐 𝑒 = 5, 𝜅 𝑤 = 6, ℓ = 1.2 m and 𝝐 𝑎 ∼ N ( 0, 0.05 2I), with the transient step of Sec. 6.2 in the paper taking 𝑐 𝑒 → 9, 𝜅 𝑤 → 11 Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+at 𝑡 sw . With W ≜ GM −1 
+
+> 𝑎
+
+the row’s input gain, each method tightens its rows on its own terms. cheng tightens by a Gaussian confidence bound ( 𝛿 = 0.05, Appendix D.8), gpcca tightens elementwise by 
+
+𝑘 𝛿 |W|𝝈 (𝑘 𝛿 = 1.8), and the proposed method tightens by ∥W∥ ¯𝑑 .Table 1 in the paper therefore compares each method’s own no-tion of a safe margin, not a shared one. The estimator trains on closed-loop rollouts of the CBF-QP with no estimator (the none configuration of Table 1 in the paper) rather than nominal ones. Both 𝝐 𝑎 and the velocity noise are Gaussian and hence unbounded, so the bounded disturbance of Sec. 3 in the paper and the bound ¯ 𝑛 𝑎 
+
+of Assumption 1 in the paper hold here only with high probability over the horizon, not almost surely. Sec. 6.2 in the paper accordingly treats the adopted ¯𝑑 as a quantile rather than a bound. 
+
+## D.2 Workspace 
+
+Walls are the planes the capsule surfaces must stay inside: 𝑥 ∈[− 0.67 , 1.60 ], 𝑦 ∈ [− 0.97 , 2.47 ], 𝑧 ∈ [− 0.20 , 1.92 ] (all in m) on the Aperture Swap, and 𝑥, 𝑦 ∈ [− 0.82 , 2.62 ], 𝑧 ∈ [− 0.20 , 1.92 ] on the Hand-off. The bases sit at 𝑧 = 0.5 m. The aperture panel lies in 
+
+𝑦 = 0.75 m, from its free edge at 𝑥 = 0.94 m to the wall at 𝑥 = 1.60 m and from floor to ceiling, so the gap 𝑥 < 0.94 m is the only passage. Containment is enforced with the gated metric of Appendix A (𝛼 𝜓 = 30, 𝑐 = 0.8, 𝑠 reg = 0.02, faces extended by 0 .10 m) on the centerline region P (walls moved in, panel inflated, both by 𝑅 link ). The 𝜖 sat of Proposition 5.1(i) in the paper is an analysis quantity with no value to set. 
+
+## D.3 Waypoint Staging 
+
+Each agent’s reference q𝑑,𝑎 (𝑡 ) in (3) in the paper depends on time alone: between consecutive waypoints it follows a quintic that starts and ends at rest, and after the last waypoint it holds the goal. The state never feeds back into it, so an agent the filter holds back falls behind its reference rather than re-planning. On the Aperture Swap each agent has four waypoints: the start, a pose that threads the aperture, a pose just past it, and the goal. Agent 1 threads in a high lane over segments 0–2 .2, 2 .2–4 .4 and 4 .4–7 .0 s, and agent 2 in a low lane over 2 .4–4 .6, 4 .6–6 .8 and 6 .8–9 .4 s. The second arm starts 2 .4 s after the first, so both are in motion at once and the pairwise term of (29) in the paper is active, while their forearms thread the aperture in separate lanes. Agent 1’s forearm enters the gap at 3 .2 s and stays there, since its goal lies through the aperture, and agent 2’s passes at 5 .5 s and again from 7 .6 s, the lanes keeping the reference clearance above 0 .52 m. On the Hand-off each agent has only its start and goal, one 3 .0 s segment, with agents 1 and 3 moving over 0–3 .0 s and agents 2 and 4 over 0 .35–3 .35 s. The 0 .35 s offset breaks the four-fold symmetry of the hand-off. The opposite pairs reach the center at 1 .50 and 1 .85 s, but neighboring arms still meet: at 1 .675 s the reference clearance falls to 0 .0123 m against the required 0 .24 m (Sec. 6.1 in the paper). Every method, and the unfiltered reference, runs these plans. The new-path protocol of Fleet Scaling uses a different one (Appendix E.6). The staging is task knowledge supplied offline, not part of the allocation. 
+
+## D.4 Arm, Gains, Limits and Thresholds 
+
+Link masses 1 .8 and 1 .2 kg with centers of mass at mid-link (0 .45 m), base-yaw inertia 0 .5 kg m 2 and link inertias 0 .2 and 0 .1 kg m 2, 𝑔 =
+
+9.81 m /s2. PD gains K𝑝 = 100 I, K𝑑 = 20 I, viscous friction K𝑣 = 2 I,observer gain Kobs = 15 I. Joint position limits |q𝑎 | ≤ ( 4, 3, 3) rad on the Aperture Swap and (6, 3, 3) rad on the Hand-off, imposed at relative degree two with 𝛾 1, 𝛾 2 above. Joint speed | ¤ q𝑎 | ≤ 2 rad /s, imposed at relative degree one with gain 15. Activation thresholds 
+
+𝐻 ON = 1.25 for the (dimensionless) containment rows and 𝐻 ON ,I =
+
+0.5 m 2 for separation rows (the separation metric has units of area). Containment gradients are central differences of step 10 −6. Time-derivative terms of every barrier gradient use a forward difference of step 10 −5 along ¤q𝑎 . The QP is solved by SLSQP (at most 60 iterations, tolerance 10 −9), and a step is counted infeasible when the returned input violates a row by more than 10 −5. Horizons are 11 s (Aperture Swap) and 9 s (Hand-off), with the step of Table 2 in the paper at 𝑡 sw = 5 s. 
+
+## D.5 The Correction as Implemented 
+
+Leakage 𝜎 ego = 𝜎 rel = 0.5 and saturation ¯ Θsat = 50. The adopted rates 𝛾 ego = 𝛾 rel = 60 are those of the Proposed rows of Table 2 in the paper and of the partial-participation runs of Sec. 6.3 in the paper (Table D.4). Two sets of rows use 𝛾 rel = 6 instead: the 2-scale rows of Table D.1 and the none/D +A rel rows of Table 2 in the paper. Table 1 in the paper runs with the observer and the correction inactive. Both feature blocks are random Fourier maps with 𝐷 /2 =
+
+16 frequencies 𝝎 ∼ N ( 0, I) and phases uniform on [0, 2𝜋 ), each frequency contributing a cosine and a sine scaled by √︁ 2/𝐷 , so each block has unit norm exactly and each entry is bounded by (𝐷 /2)−1/2.Inputs are scaled before projection, q𝑎 /1.5 and ¤q𝑎 /2 for the ego block, and the edge descriptor by (1, 1, 1, 2, 2, 2, 1) for the relational block, whose gate is 𝑤 𝑔 (𝑟 ) = (1 − ( 𝑟 /𝑟 sense )2)2 for 𝑟 < 𝑟 sense and 0 beyond. The unilateral row of Remark 2 in the paper uses ¯ 𝑎 𝑏 = 6unless swept. 
+
+## D.6 Infeasibility Handling as Implemented 
+
+No slack variables are used. When a step is infeasible, the agent applies u𝑎 = Hnom ,𝑎 − 30 ¤q𝑎 for that step, which leaves M𝑎 ¥q𝑎 =
+
+−30 ¤q𝑎 +d𝑎 . Appendix F bounds this variant as well. Every infeasible step reported in Sec. 6 in the paper and Tables A.1 and D.3 was handled this way. 
+
+## D.7 Training Data 
+
+Each estimator (proposed, cheng, gpcca) is fit once per configura-tion, not once per seed, on closed-loop rollouts of the CBF-QP with no estimator in the loop (Appendix D.1). Training states are logged every sixth control step (18 ms). Two rollouts per closed-loop con-figuration, with plant-noise seeds 0 and 1, give 1 ,222 states on the Aperture Swap and 1 ,000 on the Hand-off, and one rollout per Fleet Scaling cell gives 500 (Appendix E.5). Each fit uses 𝑛 = 160 states spaced evenly in time. The labels are the noise-free disturbance (29) in the paper plus Gaussian label noise of standard deviation 0 .05 per joint. The one trained instance per configuration is reused across all ten plant-noise seeds of Table 1 in the paper. The ten seeds therefore vary plant and measurement noise at those fixed weights. They do not resample the training run, so the reported mean ±SE says nothing about sensitivity to retraining. Seeds 0 and 1 also generate the training rollouts and seed 0 the calibration runs. On the held-out Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+seeds 2 to 9 alone no Safe or goal entry changes, margins move by at most 2 .1 mm and mean errors by at most 2%, and every ordering is unchanged. 
+
+## D.8 Estimator Fitting 
+
+The same fitting code serves Tables 1 and 2 in the paper and the Fleet Scaling study. 
+
+D.8.1 Network. The maps Ffwd , Fbwd and 𝜙 inter of (5)–(7) in the pa-per are two-layer perceptrons with 32 ReLU units and 16-dimensional outputs, 𝜙 pool is one linear layer with ReLU, the backward recursion starts from the tip map mbwd ,𝑎,𝑁 𝑎 = Wleaf h𝑎,𝑁 𝑎 + bleaf (64 weights), and the regressor’s hidden layer has 32 units. The network has 7,281 learned weights, 1 ,697 of them in the regressor. Each link node carries (𝑞 /1.5, ¤𝑞 /2, 𝑢 /60 ), the last term the applied torque, and the edge descriptor is standardized by its training mean and standard deviation. The network outputs one disturbance estimate per joint and is trained on the mean squared error over all agents and joints. We use Adam (learning rate 4 × 10 −3, PyTorch seed 0), one minibatch of 128 of the 160 states per iteration, and at most 4,000 iterations. Every 10 iterations the full-set RMSE is evaluated: the learning rate is halved when it has not improved for four evalua-tions, and training stops after at least 250 iterations once its relative improvement stays below 2 × 10 −4 for six consecutive evaluations. 
+
+D.8.2 gpcca. For each agent and joint, an exact Gaussian pro-cess with an automatic-relevance-determination (ARD) squared-exponential kernel maps the standardized ego state (q𝑎 , ¤q𝑎 ) ∈ R6
+
+to that joint’s standardized disturbance. Its length scales, signal amplitude and noise level (initialized at 1, 1 and 0 .2) maximize the marginal likelihood under Adam (learning rate 0 .05, at most 350 iterations). Fitting stops once the relative change in the negative log likelihood stays below 10 −4 for three checks five iterations apart, after at least 35 iterations. The predictive standard deviations 𝝈 
+
+give the elementwise tightening 𝑘 𝛿 |W|𝝈 (𝑘 𝛿 = 1.8). 
+
+D.8.3 cheng. For each agent, a matrix-variate Gaussian process maps the standardized concatenation of all agents’ joint positions and velocities ( R6𝑀 , ego state first) to the agent’s three-joint dis-turbance, with an ARD squared-exponential kernel over inputs and a full 3 × 3 output covariance 𝛀 (Cholesky parametrized). The kernel amplitude is fixed at 1, because it and 𝛀 are not jointly identifiable. The length scales, the noise level (initialized at 0 .3) and 𝛀 maximize the matrix-normal marginal likelihood with the same optimizer and stopping rule as gpcca. The predictive covari-ance 𝚺 gives the confidence-bound tightening 𝑧 𝛿 
+
+√W𝚺 W⊤ with 
+
+𝑧 𝛿 =√︃ 𝜒 21 (1 − 𝛿 ) = 1.96 for 𝛿 = 0.05, the two-sided 95% quan-tile, which is conservative for a one-sided row (one-sided risk 2 .5% under the Gaussian model). 
+
+## D.9 Margins behind Table 2 and Sec. 6.3 
+
+Tables D.2 to D.4 give what the paper reports only in part. Table D.2 is the full margin calibration, run on the feedforward configura-tion of Table 1 in the paper (gnn/–). Every swept ¯𝑑 is safe on the calibration run, including ¯𝑑 = 0: with the gated metric, the face extension and the standoff 𝑑 ★ of Appendix A supply a geometric 
+
+Table D.1: The two ablation-ladder rows cut from Table 2 in the paper. Columns and units as in Table 2 in the paper, except that the last column counts safe seeds (their infeasible steps are in Table D.3). Ego is the single-block correction of (10) in the paper, and 2-scale is the two-block correction at the unequal adaptation rates used before the choice made in Sec. 6.2 in the paper ( 𝛾 ego ≠ 𝛾 rel ) reported as an ablation against the adopted equal-rate choice.                   
+
+> Base / wrapper Mean Fast Peak Recov. Safe Apert. gnn / D +A ego 0.0665 ±0.0001 0.2841 3 .244 0 .069 ±0.000 10 /10
+> gnn / D +A 2-scale 0.0664 ±0.0001 0.2812 3 .244 0 .085 ±0.017 10 /10
+> H-off gnn / D +A ego 0.1191 ±0.0001 0.6031 3 .155 0 .070 ±0.000 10 /10
+> gnn / D +A 2-scale 0.1136 ±0.0001 0.5745 3 .155 0 .070 ±0.000 10 /10
+
+buffer that, with exact margins, the tightening would have to sup-ply. That buffer is used: at ¯𝑑 = 0 the gated metric itself falls to 
+
+−1.20 while the exact panel margin stays +0.0123 m. Values below 
+
+𝑐 − 1 = −0.2 need the centerline to straddle a face plane with the crossing point read as in-face, and since the exact margin rules out contact they can only arise in the face extension beyond the slab’s free edge or through the crossing-point regularization. The choice of ¯𝑑 is therefore made on coverage alone. Coverage is counted over rows with a nonzero gradient: 39% of logged rows at ¯𝑑 = 1.5 (42% at ¯𝑑 = 0) have both tanh factors saturated and an exactly zero gradient, so every method covers them trivially, and counting them would inflate every entry alike. On that basis ¯𝑑 = 0.5 and 1 cover 89 .0% and 89 .9%, and ¯𝑑 = 1.5 is the smallest swept value reaching 1 − 𝛿 
+
+(97 .9% for gnn/–, against 96 .7% for cheng and 89 .6% for gpcca). Table D.2 also gives coverage over all rows, on which basis the ordering is the same. On the same nonzero-gradient rows, the ratio of required to applied tightening varies somewhat more than for cheng (CV 0 .940 against 0 .809) and less than for gpcca (1 .189). The full method’s mean residual (Table 2 in the paper) is 5 .7× (Aperture Swap) and 3 .9× (Hand-off) smaller than that of gnn/– (Table 1 in the paper), although the runs of Table 2 include the 𝑡 sw step, so the same ¯𝑑 is far more conservative for it: on the all-rows basis (the nonzero-gradient basis is not logged for these runs) its rows are uncovered on 0 .13% (Aperture Swap) and 0 .23% (Hand-off) of logged rows, against 1 .3% for gnn/–, and 0 .14% to 0 .30% for the other network rows of Table D.3. Table D.3 gives the margins of every ladder row, including four not shown in Table 2 in the paper (none/–, none/D +A ego, and the two rows of Table D.1). Every row is safe on every seed, with three caveats. The three rows with an observer and no uncertainty model hold the panel by only 7 to 16 mm and have 91 to 123 infeasible steps per run, and safety on those steps is empirical. cheng’s Hand-off agent stalls 2 .49 rad from its goal. gpcca’s Hand-off runs have 14 .5 infeasible steps per run, and safety on those steps is also empirical. Table D.4 shows that the price of unilateral protection falls on containment margin as well as on the task. As ¯ 𝑎 𝑏 grows from 0 to 22, worst-case clearance rises from 0 .300 to 0 .403 m, and the worst body margin falls from 
+
++0.472 to +0.129 m. The two ends belong to different agents. Re-solving the margin per agent on seed 0 (whose worst-case margins match the table to within 0 .6 mm, the table’s worst case coming from other seeds, such as seed 8 at ¯ 𝑎 𝑏 = 6), the +0.472 at ¯ 𝑎 𝑏 = 0is the defector’s own, while from ¯ 𝑎 𝑏 = 6 on the worst margin is Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+that of the one compliant agent whose path the defector cuts: its forearm climbs toward the ceiling, its margin falling from +0.484 (at ¯ 𝑎 𝑏 = 0) through +0.251 and +0.203 to +0.129 m, and at ¯ 𝑎 𝑏 = 22 it is the agent held 2 .36 rad short of its goal. The other two compliant agents keep +0.48 to +0.49 m throughout, and the defector +0.47 m. Both barriers stay non-negative in every run. 
+
+Table D.2: Calibration of the robust margin, one Aperture Swap run (plant-noise seed 0) per setting. Coverage is the fraction of logged barrier rows whose applied tightening covers the realized |W(d − ˆd)| , over rows with W ≠ 0 (Cov.) and over all rows (all). CV is the coefficient of variation, across rows with W ≠ 0, of the ratio of required to applied tightening (undefined at ¯𝑑 = 0, where nothing is applied). Ratio is mean applied over mean required. Margins in m. Only ¯𝑑 = 1.5 is then run on all ten seeds (Table 1 in the paper).                                                                 
+
+> Method Cov. all CV Ratio Panel Clear. Safe gpcca, 𝑘 𝛿 =1.889 .6% 93 .8% 1 .189 4.35 +0.0428 0 .4359 yes cheng, 𝛿 =0.05 96 .7% 98 .0% 0 .809 2.12 +0.0238 0 .4778 yes gnn/–, ¯𝑑 =00.0% 41 .9% —0.00 +0.0123 0 .4551 yes gnn/–, ¯𝑑 =0.25 43 .0% 65 .1% 0 .988 0.80 +0.0136 0 .5043 yes gnn/–, ¯𝑑 =0.589 .0% 93 .5% 1 .562 1.65 +0.0173 0 .4382 yes gnn/–, ¯𝑑 =189 .9% 93 .8% 0 .962 2.95 +0.0250 0 .5035 yes gnn/–, ¯𝑑 =1.597 .9% 98 .7% 0 .940 4.45 +0.0299 0 .5034 yes gnn/–, ¯𝑑 =299 .3% 99 .6% 0 .925 5.90 +0.0338 0 .4995 yes
+
+Table D.3: Safety margins and task outcome for every row of the estimation ablation (Table 2 in the paper, Table D.1, and the none/– and none/D +A ego rows), with the 𝑡 sw step of Table 2 in the paper (so the none/– row differs from the none row of Table 1 in the paper only by that step), worst case over ten seeds. Margins in m, goal the worst agent’s terminal error in rad . Inf. is the mean number of infeasible QP steps per run, each handled by the fallback described in this appendix.                                                                                         
+
+> Base / wrapper Clear. Body Panel Safe Inf. Goal Apert. none / – 0.4367 +0.1495 +0.0558 10 /10 10 .41.169
+> none / D 0.4881 +0.1475 +0.0158 10 /10 120 .7 0 .051
+> none / D +A ego 0.4888 +0.1487 +0.0073 10 /10 91 .00.051
+> none / D +A rel 0.4887 +0.1484 +0.0151 10 /10 123 .4 0 .051
+> gpcca / D +A0.4298 +0.1487 +0.0413 10 /10 14 .60.444
+> cheng / D +A0.4821 +0.1491 +0.0257 10 /10 9.60.052
+> gnn / D 0.4713 +0.1493 +0.0298 10 /10 5.10.052
+> gnn / D +A ego 0.4703 +0.1493 +0.0290 10 /10 7.70.052
+> gnn / D +A 2-scale 0.4701 +0.1493 +0.0290 10 /10 5.70.052
+> Proposed 0.4682 +0.1493 +0.0296 10 /10 1.30.052
+> H-off none / D +A rel 0.2421 +0.4460 —10 /10 0.00.000
+> gpcca / D +A0.5919 +0.4015 —10 /10 14 .50.000
+> cheng / D +A0.4502 +0.0569 —10 /10 1.02.490
+> gnn / D +A ego 0.3635 +0.4832 —10 /10 0.00.000
+> gnn / D +A 2-scale 0.3633 +0.4833 —10 /10 0.00.000
+> Proposed 0.3668 +0.4833 —10 /10 0.00.000
+
+## E Timing Instrumentation and the Fleet Scaling Protocol 
+
+This appendix documents how the timings of Sec. 6.4 in the paper were measured and how the Fleet Scaling study was run. Appen-dices E.1 to E.4 describe the machine and software, what is timed, how the timed runs reproduce Tables 1 and 2 in the paper, and what 
+
+Table D.4: Partial participation on the Hand-off, agent 4 run-ning the nominal law with no estimate and no filter, its neigh-bors enforcing (24) in the paper with the stated ¯𝑎 𝑏 . Results use ten seeds and the full method (equal rates, 𝛾 rel = 60 ), with-out the 𝑡 sw step of Table 2 in the paper, so the error column is not comparable with Table 2 in the paper and Table D.1. Clearance and body margin are the worst case in m, the body margin taken over all four agents, the defector included (its own is the +0.472 of the ¯𝑎 𝑏 = 0 row). Goal is the worst terminal error over all four agents in rad , the defector included, whose uncompensated offset is the 0.170 of the Hand-off none row of Table 1 in the paper. Error is the per-joint error of Table 1 mean ±SE in N m .                                            
+
+> Configuration Clear. Body Goal |d−ˆd|Safe all compliant 0.3668 +0.4833 0.000 0.0855 ±0.0001 10 /10
+> defector, ¯𝑎 𝑏 =00.2999 +0.4721 0.170 0.0834 ±0.0001 10 /10
+> defector, ¯𝑎 𝑏 =60.3554 +0.2503 0.170 0.1141 ±0.0001 10 /10
+> defector, ¯𝑎 𝑏 =12 0.3872 +0.2031 0.170 0.1233 ±0.0001 10 /10
+> defector, ¯𝑎 𝑏 =22 0.4028 +0.1286 2.365 0.1127 ±0.0001 10 /10
+
+the timings show (Table E.1). Appendices E.5 to E.7 describe the Fleet Scaling setup, its two evaluation protocols, and the reuse of a network without refitting (Table E.2). 
+
+## E.1 Machine and Software 
+
+All timings in the paper come from one run, reported in Table E.1. It used one vCPU of a two-vCPU KVM virtual machine whose proces-sor reports as an Intel Xeon at 2 .1 GHz (CPUID family 6, model 207, stepping 2, a fifth-generation Xeon Scalable part; 2 MiB L2 per core, 260 MiB shared L3), with 8 GB of memory under Linux 6.18. The process was pinned to that vCPU, and OpenBLAS, OpenMP and Py-Torch were each limited to one thread, which we confirmed at run time. Nothing else ran during the measurement. The software was Python 3.11, NumPy 2.4, SciPy 1.17 (whose SLSQP solves the QP) and PyTorch 2.14. Because the vCPU is shared with other tenants of the host, absolute times are indicative; ratios between methods measured in the same run are more reliable. 
+
+## E.2 What Is Timed 
+
+The run covers seeds 0 to 2 of each configuration under the settings of Table 1 in the paper (observer and correction inactive) and under the Proposed setting of Table 2 in the paper (observer and correction active, with the 𝑡 sw step). Every cost is per control step for the whole fleet, computed serially, so an agent running its own stack carries roughly a 1 /𝑀 share. Query is the estimator evaluation, Corr. the online correction (feature evaluation and update), and QP the solve of every agent’s program. Contain. and Sep. are the construction of the containment and separation rows: each metric, its finite-difference gradient and the time-derivative term, timed by wrapping the metric functions. Step is the wall time of the whole control step, from the start of the step to the plant update, and so also includes 0 .1 to 0 .6 ms of simulator bookkeeping (logging the true disturbance) beyond the timed components. We report its mean and 95th percentile; the largest single steps (29 to 114 ms) are scheduling interruptions of the shared vCPU, not properties of the controller. Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+## E.3 Reproduction of the Tables 
+
+The timed runs are the same experiments as Tables 1 and 2 in the paper. cheng and gpcca reproduce their margins to 10 −8 m. Single-threaded PyTorch rounds the network slightly differently from the multi-threaded runs behind the tables, so the network rows move by at most 2 .2 mm in clearance and 0 .07 mm in panel margin, and their infeasible-step counts by at most one step per run on average (0 .3 against 0 .2 for gnn/–, 2 .0 against 1 .3 for Proposed, Aperture Swap). No safety outcome changes. 
+
+## E.4 Observations 
+
+Four readings follow from Table E.1. 
+
+• Estimator queries. The network and cheng cost about the same, within 26%, but in opposite orders at the two fleet sizes: 0 .65 to 0 .69 against 0 .55 ms at 𝑀 = 2, and 0 .99 to 1 .00 against 1 .08 ms at 𝑀 = 4. An earlier multi-threaded mea-surement favored the network, so the ordering also depends on threading. We therefore claim no latency advantage over cheng. gpcca costs 1 .5 to 2 .1× the network. 
+
+• QP. The program costs about 0 .6 ms at 𝑀 = 2 and 1 .05 ms at 
+
+𝑀 = 4, whichever estimator feeds it, with a mean of 18 to 21 rows per agent. 
+
+• Barrier rows. Building the rows by finite differences domi-nates the step. The containment rows cost 4 .7 ms at 𝑀 = 2and 5 .8 to 8 .2 ms at 𝑀 = 4, most of it the twelve metric eval-uations that each active row’s central-difference gradient and time-derivative term require. The separation rows cost 0.8 ms at 𝑀 = 2 and 3 .8 ms at 𝑀 = 4, where each agent has three neighbors and up to twelve link pairs. The online correction adds 0 .3 ms at 𝑀 = 2 and 1 .1 ms at 𝑀 = 4. 
+
+• Whole step. A control step for the fleet costs 7 .3 to 7 .7 ms at 
+
+𝑀 = 2 and 12 .5 to 15 .6 ms at 𝑀 = 4 (95th percentile up to 9.6 ms and 19 .6 ms). That is 3 .1 to 3 .9 ms per agent, 1 .0 to 1.3× the 3 ms control period, in Python. Analytic gradients of (17) in the paper and of the separation metric would remove most of the row cost without changing the method or any result. 
+
+Table E.1: Per-step cost in ms , whole fleet on one vCPU, mean over seeds 0 to 2. Contain./Sep.: construction of the con-tainment and separation rows (metric and finite-difference derivatives). Step: wall time of the whole control step, mean and 95th percentile (p95). Rows: mean QP row count per agent (maximum).                                                          
+
+> Estimator Query Corr. QP Contain. Sep. Step p95 Rows
+> 𝑀 =2
+> gnn/– 0.69 —0.63 4.68 0.83 7 .34 8.8 20 (27) cheng 0.55 —0.62 4.77 0.83 7 .25 8.6 21 (27) gpcca 1.07 —0.67 4.75 0.77 7 .73 9.6 20 (27) Proposed 0.65 0.30 0 .60 4.66 0.81 7 .60 9.1 21 (27)
+> 𝑀 =4
+> gnn/– 1.00 —1.05 6.97 3.78 13 .05 15 .7 19 (22) cheng 1.08 —1.10 6.27 3.90 12 .53 15 .5 19 (22) gpcca 2.11 —1.07 5.83 3.81 12 .94 15 .8 18 (22) Proposed 0.99 1.10 1 .03 8.24 3.76 15 .61 19 .6 21 (22)
+
+## E.5 Fleet Scaling Setup 
+
+Fleet Scaling tests the estimators on the estimation problem alone, in free space, at 𝑀 ∈ { 2, 4, 6}. The bases sit on a line at 0 .85 m pitch, and each agent tracks a sinusoidal joint reference (amplitudes 0 .3to 0 .5 rad, frequencies 0 .15 to 0 .30 Hz, random phases and offsets) under the nominal law, with no barrier rows and no estimator in the loop, for 9 s. The disturbance is (29) in the paper, coupling term included. Each estimator is fit once per 𝑀 on 𝑛 = 160 states subsampled from one training rollout (plant-noise seed 0, label noise 0 .05). It is then scored on one held-out rollout (seed 11) by the mean absolute error against the true disturbance. Since no estimator acts in that rollout, every method is scored on the same states. 
+
+## E.6 Two Protocols 
+
+Under same-path , the test rollout uses the training reference and differs only in plant noise. Under new-path , reported in Sec. 6.4 in the paper, it uses a different reference plan. The distinction reverses the ordering (Table E.2). 
+
+• Same-path. Both Gaussian processes stay nearly flat in 𝑀 ,while the network degrades 2 .9×. Along one interpolation path, growing cheng’s concatenated input to 6 𝑀 costs it little, and gpcca’s ego-state input does not grow with 𝑀 at all. 
+
+• New-path. The ordering inverts. Leaving the training path multiplies the Gaussian processes’ errors by 86 to 122 ×, but the network’s by only 49, 19 and 14 × at 𝑀 = 2, 4, 6. The network’s error falls as the fleet grows, while both Gaussian processes stay between 1 .79 and 3 .26. With one fit per cell this is an observed trend, not an estimated rate. 
+
+## E.7 Reuse without Refitting 
+
+We also froze the 𝑀 = 2 network and evaluated it at 𝑀 = 4 and 6 on the same test rollouts, changing only the base positions, which describe the scene rather than any weight. Neither Gaussian process can be evaluated this way: cheng’s input grows with 𝑀 , and gpcca keeps one model per agent index. On new-path the frozen network’s error degrades from 1 .26 to 2 .10 at 𝑀 = 4, still below both refit Gaussian processes, and to 6 .98 at 𝑀 = 6, against 1 .03 refit. A likely cause, not tested, is that each agent saw exactly one neighbor in training, while at 𝑀 = 6 it receives up to five messages in the sum of (7) in the paper. That sum is defined for any number of neighbors but is not invariant to it. The weight count is independent of 𝑀 ,but in our experiments generalizing across fleet sizes still requires refitting. 
+
+## F The Braking Bound 
+
+This appendix supports Remark 4 in the paper, which states that an infeasible step falls back to a damping law that bounds joint veloc-ity but certifies no safety: a velocity bound does not keep any bar-rier function non-negative. Slack variables under a large quadratic penalty would instead turn Corollary 5.3 in the paper into a bound proportional to the accumulated slack, which enters Lemma G.1 as the shortfall 𝜒 ; our experiments use none. Appendix F.1 checks the braking torque against the torque limits, and Appendices F.2 and F.3 bound the joint velocity under a compensated damping law Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+Table E.2: Fleet Scaling, held-out mean absolute error in N m ,one fit per cell. Frozen: the 𝑀 = 2 network reused without refitting; at 𝑀 = 4, 6 its same-path plan is not its training plan, since the added agents have new references.                                   
+
+> Protocol Estimator 𝑀 =2𝑀 =4𝑀 =6
+> Same-path gpcca 0.021 0.028 0.030
+> cheng 0.021 0.025 0.032
+> Network, refit 0.026 0.060 0.074
+> Network, frozen 0.026 3.278 5.725
+> New-path gpcca 1.793 3.256 2.704
+> cheng 2.576 2.456 2.878
+> Network, refit 1.258 1.148 1.031
+> Network, frozen 1.258 2.103 6.985
+
+and under the uncompensated variant the simulations implement (Appendix D.6). 
+
+## F.1 Braking Torque and the Torque Limits 
+
+Both bounds below assume the braking torque is applied unsatu-rated, as it is in the simulations: the braking torque is not clipped to the torque limits (28) in the paper. Within the joint-speed limit 
+
+| ¤ 𝑞 𝑎,𝑖 | ≤ 2 rad /s it never exceeds 83 .9 N m in any configuration, be-low 𝜏 max = 120 N m, and it can reach 𝜏 max only above about 3 rad /s. The speed rows keep every joint within the limit, up to sampling, at each feasible step, so the first braking step of an episode respects (28) in the paper. Within a longer episode the disturbance can raise joint speeds, by the bounds below only while the speed is under their ultimate bound, and the runs do not log joint speeds at infea-sible steps, so we cannot confirm that the brake stayed within (28) in the paper there. 
+
+## F.2 A Compensated Damping Law 
+
+Let ubrake ,𝑎 = Hnom ,𝑎 (q𝑎 , 0)− ˆd𝑎 (𝑡 )− Kbrake ,𝑎 ¤q𝑎 . Since Hnom ,𝑎 (q𝑎 , ¤q𝑎 )− 
+
+Hnom ,𝑎 (q𝑎 , 0) = C𝑎 ¤q𝑎 + K𝑣,𝑎 ¤q𝑎 , substituting into (1) in the paper leaves 
+
+M𝑎 ¥q𝑎 = −C𝑎 ¤q𝑎 −(︁ Kbrake ,𝑎 + K𝑣,𝑎 )︁ ¤q𝑎 +(︁ d𝑎 − ˆd𝑎 )︁ .
+
+With 𝑉 ≜ 12 ¤q⊤ 
+
+> 𝑎
+
+M𝑎 ¤q𝑎 , the term ¤q⊤ 
+
+> 𝑎
+
+( 12 ¤M𝑎 − C𝑎 ) ¤ q𝑎 vanishes because 
+
+¤M𝑎 −2C𝑎 is skew-symmetric, so, with 𝜆 𝐾 ≜ 𝜆 min (Kbrake ,𝑎 +K𝑣,𝑎 ) and 
+
+∥d𝑎 − ˆd𝑎 ∥2 ≤ ¯𝑑 𝑎 (Lemma 4.2 in the paper), ¤𝑉 ≤ − 𝜆 𝐾 ∥ ¤ q𝑎 ∥22 + ¯𝑑 𝑎 ∥ ¤ q𝑎 ∥2,negative whenever ∥ ¤ q𝑎 ∥2 > ¯𝑑 𝑎 /𝜆 𝐾 . Write 𝑚 𝑎 and 𝑚 𝑎 for the small-est and largest eigenvalues of M𝑎 over the workspace. On any inter-val [𝑡 0, 𝑡 ] of braking, 𝑉 cannot rise above max {𝑉 (𝑡 0), 12𝑚 𝑎 ( ¯𝑑 𝑎 /𝜆 𝐾 )2 },so 
+
+∥ ¤ q𝑎 (𝑡 )∥ 2 ≤√︃ 𝑚 𝑎 /𝑚 𝑎 max {︁ ∥ ¤ q𝑎 (𝑡 0)∥ 2, ¯𝑑 𝑎 /𝜆 𝐾 }︁ ,
+
+and if braking persists, lim sup 
+
+> 𝑡 →∞
+
+∥ ¤ q𝑎 ∥2 ≤√︃ 𝑚 𝑎 /𝑚 𝑎 ¯𝑑 𝑎 /𝜆 𝐾 .
+
+The conditioning factor depends on the arm’s inertia, not on the braking law, and equals 1 only when M𝑎 is a multiple of the identity. 
+
+## F.3 The Implemented Variant 
+
+The simulations apply u𝑎 = Hnom ,𝑎 − 𝑘 𝑏 ¤q𝑎 with 𝑘 𝑏 = 30 on each infeasible step. This cancels Hnom ,𝑎 , including C𝑎 ¤q𝑎 , and does not subtract ˆd𝑎 , leaving M𝑎 ¥q𝑎 = −𝑘 𝑏 ¤q𝑎 + d𝑎 . The skew-symmetry argument above no longer applies, because C𝑎 is no longer in the loop to cancel 12 ¤M𝑎 , so we use 𝑊 ≜ 12 ∥ ¤ q𝑎 ∥22 instead: 
+
+¤𝑊 = ¤q⊤ 
+
+> 𝑎
+
+M−1 
+
+> 𝑎
+
+(− 𝑘 𝑏 ¤q𝑎 + d𝑎 )≤ − 𝑘 𝑏 
+
+𝑚 𝑎 
+
+∥ ¤ q𝑎 ∥22 + ∥d𝑎 ∥2 ∥ ¤ q𝑎 ∥2
+
+𝑚 𝑎 
+
+.
+
+With 𝑟 𝑏 ≜ (𝑚 𝑎 /𝑚 𝑎 ) sup 𝑡 ∥d𝑎 ∥2/𝑘 𝑏 , ¤𝑊 < 0 whenever ∥ ¤ q𝑎 ∥2 > 𝑟 𝑏 ,so on any interval of braking ∥ ¤ q𝑎 (𝑡 )∥ 2 ≤ max {∥ ¤ q𝑎 (𝑡 0)∥ 2, 𝑟 𝑏 }, and if braking persists, lim sup 
+
+> 𝑡 →∞
+
+∥ ¤ q𝑎 ∥2 ≤ 𝑟 𝑏 ,
+
+with the full disturbance in place of ¯𝑑 𝑎 , since nothing is compen-sated. The interval bound is the relevant one in our runs, because braking acts on short episodes rather than persistently. In the runs of Table 1 in the paper it acts on a mean of 0 .2 steps per run for gnn/– and of 171 .7 of 3666 steps per run (4 .7%) for gpcca on the Aperture Swap. The other counts are in Tables 1 and 2 in the paper and Table D.3. 
+
+## G Degradation, Equilibrium and Feasibility of the Reciprocal Split 
+
+This appendix states three properties of the barrier rows and the fixed split that the paper uses informally: how far a barrier can be violated when its condition holds only up to a shortfall, including the mismatch between the two agents’ copies of the recovery term and why a containment row can enter its active set within one cycle (Sec. G.1), when the decomposed pair is an equilibrium of the game the shared constraint defines (Sec. G.2), and exactly when decomposing costs feasibility (Sec. G.3). Each subsection ends with the corresponding counts from the experiments of Sec. 6 in the paper. Throughout, for one pair (𝑎, 𝑏 ) and link pair (𝑖, 𝑗 ), write 
+
+𝑅 𝑎 (u𝑎 ) ≜ Ginter 
+
+> 𝑎,𝑖 𝑗
+
+(︁ M−1 
+
+> 𝑎
+
+u𝑎 + adrift ,𝑎 )︁ − Λinter  
+
+> 𝑎,𝑖 𝑗
+
+, 𝐵 ≜ Breq  
+
+> 𝑎𝑏,𝑖 𝑗
+
+,
+
+so that agent 𝑎 ’s row (23) in the paper reads 𝑅 𝑎 (u𝑎 ) ≥ − 𝜈 𝑎𝑏 𝐵 , its mirror 𝑅 𝑏 (u𝑏 ) ≥ − 𝜈 𝑏𝑎 𝐵 , and their sum 𝑅 𝑎 + 𝑅 𝑏 + 𝐵 ≥ 0 is the undecomposed row. 
+
+## G.1 Graceful Degradation under a Shortfall 
+
+Lemma G.1 (Shortfall bound). Let ℎ be twice differentiable along a trajectory on [𝑡 0, 𝑡 ], let 𝛾 1, 𝛾 2 > 0, and suppose 
+
+¥ℎ + 𝛾 12 ¤ℎ + 𝛾 Πℎ ≥ − 𝜒 (𝑠 ), 𝑠 ∈ [ 𝑡 0, 𝑡 ], (G.1) 
+
+for a locally integrable 𝜒 ≥ 0. With 𝑔 (𝑠 ) ≜ (𝑒 −𝛾 1𝑠 − 𝑒 −𝛾 2𝑠 )/( 𝛾 2 − 𝛾 1),and 𝑔 (𝑠 ) = 𝑠 𝑒 −𝛾𝑠 when 𝛾 1 = 𝛾 2 = 𝛾 ,
+
+ℎ(𝑡 ) ≥ 𝑒 −𝛾 1 (𝑡 −𝑡 0 )ℎ(𝑡 0) + 𝑔 (𝑡 − 𝑡 0)(︁ ¤ℎ(𝑡 0) + 𝛾 1ℎ(𝑡 0))︁ 
+
+−
+
+∫ 𝑡 𝑡 0
+
+𝑔 (𝑡 − 𝑠 ) 𝜒 (𝑠 ) 𝑑𝑠. (G.2) 
+
+Consequently, under the initial conditions of Theorem 5.2 in the paper, 
+
+ℎ(𝑡 ) ≥ − sup 𝜒 /𝛾 Π . If moreover 𝜒 ≤ ¯𝜒 and 𝜒 is nonzero on a set of to-tal measure at most 𝑇 within [𝑡 0, 𝑡 ], then ℎ(𝑡 ) ≥ − ¯𝜒 min {𝑇 sup 𝑠 𝑔 (𝑠 ), 1/𝛾 Π },with sup 𝑠 𝑔 = 1/( 𝑒𝛾 ) when 𝛾 1 = 𝛾 2 = 𝛾 .
+
+Proof. With 𝜙 1 = ¤ℎ+𝛾 1ℎ, (G.1) reads ¤𝜙 1 +𝛾 2𝜙 1 ≥ − 𝜒 , so the com-parison lemma gives 𝜙 1 (𝑠 ) ≥ 𝑒 −𝛾 2 (𝑠 −𝑡 0 ) 𝜙 1 (𝑡 0) − ∫ 𝑠 𝑡 0 𝑒 −𝛾 2 (𝑠 −𝑟 ) 𝜒 (𝑟 ) 𝑑𝑟 .Applying it again to ¤ℎ + 𝛾 1ℎ = 𝜙 1 and using ∫ 𝜏  
+
+> 0
+
+𝑒 −𝛾 1 (𝜏 −𝑠 ) 𝑒 −𝛾 2𝑠 𝑑𝑠 =Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+𝑔 (𝜏 ) gives (G.2). Under the initial conditions of Theorem 5.2 in the paper the first two terms are non-negative, and ∫ ∞ 
+
+> 0
+
+𝑔 = 1/( 𝛾 1𝛾 2)
+
+gives the sup bound. The last bound follows from 𝑔 ≤ sup 𝑔 on the support of 𝜒 and from ∫ 𝑔 ≤ 1/𝛾 Π . □
+
+With the gains of Appendix D, 𝛾 1 = 𝛾 2 = 8, so 1 /𝛾 Π = 1/64 and sup 𝑔 = 1/( 8𝑒 ) ≈ 0.046: a shortfall that lasts a few control steps moves ℎ by a small fraction of its size. Three shortfalls the paper leaves unbounded fit (G.1). Corollary G.2 (Uncovered disturbance). On an active row of either family, the realized ¥ℎ + 𝛾 12 ¤ℎ + 𝛾 Πℎ exceeds the enforced left side minus |GM −1 
+
+> 𝑎
+
+(d𝑎 − ˆd𝑎 )| , so Lemma G.1 holds with 𝜒 =(︁ 
+
+|GM −1 
+
+> 𝑎
+
+(d𝑎 − ˆd𝑎 )| − Λ)︁ + for a containment row, and with the sum of the two agents’ terms for a separation row. This is exactly the quantity whose sign defines row coverage in Sec. 6.2 in the paper, so Lemma G.1 bounds the penetration that incomplete coverage can cause. 
+
+On the gnn/– calibration run at ¯𝑑 = 1.5 the realized ℎ never fell below the bound on any row, with a worst predicted dip (𝑔 ∗ 𝜒 )( 𝑡 )
+
+of 0 .093 against a realized gated minimum of +0.040. On the ¯𝑑 = 0run the shortfall drives the gated metric to −1.20, while the exact panel margin stays +0.0123 m, and the bound tracks it to within the Euler step: the realized metric falls below the bound by at most 7 × 10 −5 on the rows that cross zero, and by 6 .6 × 10 −3 on the first step of two episodes entered with ¤ℎ + 𝛾 1ℎ ≈ − 50. Corollary G.3 (Mismatched recovery qantities). Let agents 
+
+𝑎 and 𝑏 evaluate 𝐵 with errors 𝑒 𝑎 , 𝑒 𝑏 , |𝑒 𝑎 |, |𝑒 𝑏 | ≤ ¯𝛽 , and otherwise satisfy the hypotheses of Theorem 5.2 in the paper. Then the summed rows give (G.1) with 𝜒 = |𝜈 𝑎𝑏 𝑒 𝑎 + 𝜈 𝑏𝑎 𝑒 𝑏 | ≤ ¯𝛽 , so ℎinter  
+
+> 𝑎𝑏,𝑖 𝑗
+
+≥ − ¯𝛽 /𝛾 Π ,i.e. the witness distance stays at least √︃ 𝑟 2 
+
+> 𝑎𝑏,𝑖 𝑗
+
+− ¯𝛽 /𝛾 Π . If instead each agent subtracts 𝜈 𝑎𝑏 ¯𝛽 (resp. 𝜈 𝑏𝑎 ¯𝛽 ) from the left side of its row, the shortfall is non-positive and Theorem 5.2 in the paper holds exactly. 
+
+Proof. Summing 𝑅 𝑎 ≥ − 𝜈 𝑎𝑏 (𝐵 + 𝑒 𝑎 ) and 𝑅 𝑏 ≥ − 𝜈 𝑏𝑎 (𝐵 + 𝑒 𝑏 ),with the dominance step of Theorem 5.2 in the paper, gives ¥ℎ +
+
+𝛾 12 ¤ℎ + 𝛾 Πℎ ≥ −( 𝜈 𝑎𝑏 𝑒 𝑎 + 𝜈 𝑏𝑎 𝑒 𝑏 ), and 𝜈 𝑎𝑏 + 𝜈 𝑏𝑎 = 1 makes the right side a convex combination. The extra margins add (𝜈 𝑎𝑏 + 𝜈 𝑏𝑎 ) ¯𝛽 = ¯𝛽 
+
+to the left of the sum. □
+
+This bounds the residual left open at the start of Appendix C. The errors 𝑒 𝑎 , 𝑒 𝑏 come from each agent’s own velocity measurement entering ¤ℎ and 𝑔 geom , which are respectively linear and quadratic in the relative velocities, so ¯𝛽 is of order 𝜎 𝑣 times the local Lipschitz constant of 𝐵 on the bounded velocity set. Corollary G.4 (Sampling). If each row is enforced at sampling instants 𝑡 𝑘 with the input held on [𝑡 𝑘 , 𝑡 𝑘 + Δ𝑡 ), and the realized 
+
+¥ℎ + 𝛾 12 ¤ℎ + 𝛾 Πℎ under a held input varies at rate at most 𝐿 row , then 
+
+(G.1) holds with 𝜒 ≤ 𝐿 row Δ𝑡 , so ℎ ≥ − 𝐿 row Δ𝑡 /𝛾 Π .Remark G.1 (Activation). Bound (G.2) also shows what a row needs when it enters the active set. Its second term is negative when ¤ℎ(𝑡 0) < −𝛾 1ℎ(𝑡 0), and with 𝜒 = 0 and 𝛾 1 = 𝛾 2 the worst case 
+
+ℎ(𝑡 ) = 𝑒 −𝛾 (𝑡 −𝑡 0 )(︁ ℎ(𝑡 0) + ( ¤ℎ(𝑡 0) + 𝛾ℎ (𝑡 0))( 𝑡 − 𝑡 0))︁ then crosses zero. The re-entry step of Corollary 5.3 in the paper therefore needs 
+
+¤ℎ ≥ − 𝛾 1𝐻 at every activation, 𝐻 the row’s threshold, a condition on the approach rate at the threshold that the threshold choice of Sec. 5.4 in the paper does not by itself ensure. With 𝛾 1 = 8and the thresholds of Appendix D, this is ¤ℎwall ≥ − 10 s −1 for the dimensionless containment rows ( 𝐻 ON = 1.25) and ¤ℎinter ≥ − 4 m 2/sfor separation rows ( 𝐻 ON ,I = 0.5 m 2). Over every run of Table 1 in the paper and Table D.3, all 14 ,184 separation-row activations have ¤ℎ + 𝛾 1ℎ ≥ 1.17, so the activation hypothesis never limits Theorem 5.2 in the paper. Of the 15 ,750 containment-row activations after 𝑡 = 0, 3 ,630 (23%) have ¤ℎ + 𝛾 1ℎ <
+
+0, with median −48 (every activation at 𝑡 = 0 has ¤q = 0 and is non-negative). The gated metric sits near 𝑐 + 2 when a link does not point at a face and near 𝑐 when it does. It jumps between the two when a link swings across a face’s edge line or crosses the plane of a slab face away from the slab, and on the Aperture Swap gnn/– runs of Table 1 in the paper its gradient reaches 4 × 10 3
+
+there. A row can therefore enter its active set in one step with a large negative ¤ℎ, even with the link 0 .26 m (median, same runs) from the face. Lemma G.1 then gives no protection: after a median failure ( ℎ = 0.94, ¤ℎ + 𝛾 1ℎ = −48) it admits a dip to −1.9. What protected these runs is that the jumps happen far from contact. The realized metric stays above +0.040 on the gnn/– runs of Table 1 in the paper and +0.378 under the full method, and no exact margin was violated. Raising 𝐻 ON above 𝑐 + 2 would make the hypothesis hold trivially, because no row would activate after 𝑡 = 0. On one Aperture Swap seed this costs 100 infeasible steps and a terminal error of 0 .65 rad, so we keep 𝐻 ON = 1.25. 
+
+## G.2 When the Fixed Split is an Equilibrium 
+
+Let U𝑎 be agent 𝑎 ’s private feasible set: its torque bounds, contain-ment rows and joint rows, all in u𝑎 alone. The shared-constraint game gives agent 𝑎 the problem min   
+
+> u𝑎 ∈ U 𝑎
+> 12
+
+∥u𝑎 − unom ,𝑎 ∥22
+
+s.t. 𝑅 𝑎 (u𝑎 ) + 𝑅 𝑏 (u𝑏 ) + 𝐵 ≥ 0 for every shared row, with the neighbors’ inputs fixed. A generalized Nash equilibrium (GNE) is a profile in which each input solves this problem given the others. Since the constraints are jointly convex and the costs separable, the variational equilibrium (reference [9] in the paper) is the minimizer of the summed cost under all constraints, i.e. the centralized program of Appendix C extended to every private and shared row. Let (ud 
+
+> 𝑎
+
+)𝑎 be the decomposed profile, each ud 
+
+> 𝑎
+
+solving (25)–(28) in the paper, and write 𝜍 𝑏 ≜ 𝑅 𝑏 (ud 
+
+> 𝑏
+
+) + 𝜈 𝑏𝑎 𝐵 ≥ 0 for the slack of 𝑏 ’s split row. Proposition G.5 (Eqilibrium characterization). Suppose every agent’s program satisfies the linear independence constraint qualification at ud 
+
+> 𝑎
+
+, and let 𝜆 𝑎 ≥ 0 be the multiplier of agent 𝑎 ’s split row. Then the following hold. (i) The decomposed profile is a GNE if and only if, on every shared row, 𝜆 𝑎 > 0 ⇒ 𝜍 𝑏 = 0 and 
+
+𝜆 𝑏 > 0 ⇒ 𝜍 𝑎 = 0. (ii) It is the variational equilibrium if and only if, in addition, 𝜆 𝑎 = 𝜆 𝑏 on every shared row. (iii) When (i) fails on a row with 𝜆 𝑎 > 0, agent 𝑎 has a deviation that strictly lowers its cost and keeps every undecomposed row satisfied at that instant. 
+
+Proof. Given ud 
+
+> 𝑏
+
+, agent 𝑎 ’s game constraint on a shared row is 
+
+𝑅 𝑎 (u𝑎 ) ≥ − 𝐵 − 𝑅 𝑏 (ud 
+
+> 𝑏
+
+) = −𝜈 𝑎𝑏 𝐵 − 𝜍 𝑏 , its split row relaxed by 𝜍 𝑏 . Its game problem is therefore its decomposed problem with some rows relaxed. If every relaxed row has 𝜆 𝑎 = 0, the decomposed KKT point Research Paper Track AAMAS 2027, 3–7 May 2027, Hanoi, Vietnam 
+
+satisfies the KKT conditions of the relaxed problem with the same multipliers, and convexity makes it optimal, which gives the “if” of (i). If some row has 𝜆 𝑎 > 0 and 𝜍 𝑏 > 0, that row is slack at ud 
+
+> 𝑎
+
+in the relaxed problem, so any KKT multiplier for it there is zero. The constraint qualification makes the decomposed multipliers unique, so no such representation of the stationarity condition exists, and 
+
+ud 
+
+> 𝑎
+
+is not optimal for the relaxed problem. This is the “only if” of (i) and, since the relaxed feasible set is the set of inputs keeping every undecomposed row satisfied, it is (iii). For (ii), a variational equilibrium is a GNE whose shared-constraint multipliers coincide across players (reference [9] in the paper), and at a GNE of the form (i) the game multiplier of a shared row is 𝜆 𝑎 for 𝑎 and 𝜆 𝑏 for 𝑏 . □
+
+Part (ii) recovers Remark 3 in the paper: with a single active row it holds exactly when 𝜈 𝑎𝑏 = 𝜈 ★ 
+
+> 𝑎𝑏
+
+, which holds exactly on no instance Appendix C finds, and only approximately for one Hand-off pair, where 𝜈 ★ 
+
+> 𝑎𝑏
+
+stays in [0.46 , 0.63 ]. On the Aperture Swap and for the other Hand-off pair it lies outside [0, 1]. Rosen’s normalized equilibria (reference [25] in the paper) fix the ratio 𝜆 𝑎 /𝜆 𝑏 in advance. A fixed 𝜈 𝑎𝑏 instead fixes the division of 𝐵 , and the multiplier ratio it induces varies with the state, so the decomposed profile is not in general a normalized equilibrium for any fixed weights. Part (iii) complements Remark 2 in the paper: defection is survivable (Sec. 6.3 in the paper), but whenever the neighbor’s share is slack it is also locally profitable, which is why a split fixed offline carries no incentive guarantee. Over the ten gnn/– runs of Table 1 in the paper in each con-figuration, one agent’s share binds (positive multiplier) while its neighbor’s is slack ( 𝜍 > 10 −6) on 289 of 83 ,198 active shared rows on the Aperture Swap (0 .35%, omitting six rows at steps where one agent’s program was infeasible, hence the difference from the 83 ,204 of Appendix C) and 5 ,767 of 117 ,291 on the Hand-off (4 .9%). Most active shared rows are slack on both sides. Among rows where at least one share binds, the fractions are 91% and 82% (82 .5% pooled). 
+
+## G.3 When Decomposing Costs Feasibility 
+
+Suppose each agent of the pair has exactly one shared row, and 
+
+U𝑎 , U𝑏 are nonempty, compact and convex. Define each agent’s 
+
+authority on the row, 𝑠 𝑎 ≜ max u𝑎 ∈ U 𝑎 𝑅 𝑎 (u𝑎 ), a linear program over agent 𝑎 ’s own constraints, and 𝐵 + ≜ max {𝐵, 0}.Proposition G.6 (Feasibility of the split). Under these con-ditions the following hold. (i) The centralized row is feasible iff 𝑠 𝑎 +
+
+𝑠 𝑏 + 𝐵 ≥ 0. (ii) The decomposed pair with weight 𝜈 𝑎𝑏 = 𝜈 , 𝜈 𝑏𝑎 = 1 − 𝜈 ,is feasible iff 𝑠 𝑎 + 𝜈𝐵 ≥ 0 and 𝑠 𝑏 + ( 1 − 𝜈 )𝐵 ≥ 0, and some 𝜈 ∈ [ 0, 1]
+
+achieves this iff 𝑠 𝑎 + 𝑠 𝑏 + 𝐵 ≥ 0 and min {𝑠 𝑎 , 𝑠 𝑏 } + 𝐵 + ≥ 0. (iii) The fixed split 𝜈 = 12 is feasible iff min {𝑠 𝑎 , 𝑠 𝑏 } ≥ − 𝐵 /2. (iv) If 𝑠 𝑎 , 𝑠 𝑏 ≥ 0
+
+with 𝑠 𝑎 + 𝑠 𝑏 > 0, the authority-proportional split 𝜈 = 𝑠 𝑎 /( 𝑠 𝑎 + 𝑠 𝑏 ) is feasible whenever the centralized row is. 
+
+Proof. (i) The summed row is separable, so its largest value over 
+
+U𝑎 × U 𝑏 is 𝑠 𝑎 + 𝑠 𝑏 . (ii) Each split row is feasible iff its largest value meets its right side. Both conditions are affine in 𝜈 , one increasing and one decreasing when 𝐵 ≠ 0. For 𝐵 > 0 the feasible 𝜈 ∈ [ 0, 1]
+
+form [max {0, −𝑠 𝑎 /𝐵 }, min {1, 1 +𝑠 𝑏 /𝐵 }] , which is nonempty iff 𝑠 𝑎 +
+
+𝐵 ≥ 0, 𝑠 𝑏 + 𝐵 ≥ 0 and 𝑠 𝑎 + 𝑠 𝑏 + 𝐵 ≥ 0. For 𝐵 < 0 they form 
+
+[max {0, 1 − 𝑠 𝑏 /| 𝐵 |} , min {1, 𝑠 𝑎 /| 𝐵 |}] , which is nonempty iff 𝑠 𝑎 ≥ 0, 
+
+𝑠 𝑏 ≥ 0 and 𝑠 𝑎 +𝑠 𝑏 ≥ | 𝐵 |. When 𝐵 = 0, feasibility needs 𝑠 𝑎 , 𝑠 𝑏 ≥ 0. (iii) is (ii) at 𝜈 = 12 . (iv) For 𝐵 ≥ 0 both conditions hold since 𝑠 𝑎 , 𝑠 𝑏 ≥ 0. For 𝐵 < 0, 𝜈 |𝐵 | ≤ 𝑠 𝑎 and (1 − 𝜈 )| 𝐵 | ≤ 𝑠 𝑏 each reduce to |𝐵 | ≤ 𝑠 𝑎 + 𝑠 𝑏 ,which is (i). □
+
+The gap between (i) and (ii) is the price of decomposition that Remark 4 in the paper names: the centralized row is feasible but no split in [0, 1] is exactly when 𝑠 𝑎 +𝑠 𝑏 +𝐵 ≥ 0 while min {𝑠 𝑎 , 𝑠 𝑏 } < −𝐵 +,i.e. when one agent’s private constraints leave it negative authority, as when a wall row pushes it toward the neighbor. Part (iv) justifies, in this setting, the actuation-proportional split of reference [34] in the paper. It needs 𝑠 𝑏 , one scalar the neighbor would have to send, so it is not available to the scheme of the paper. With offline lower bounds 𝑠 𝑎 , 𝑠 𝑏 > 0 on the authorities, the offline weight 𝑠 𝑎 /( 𝑠 𝑎 + 𝑠 𝑏 )
+
+is feasible whenever |𝐵 | ≤ 𝑠 𝑎 + 𝑠 𝑏 and the true authorities dominate their bounds. The characterization is exact only for one shared row per agent. With several, the authorities couple through U𝑎 .Of the 6 ,109 infeasible agent-steps in Table 1 in the paper and Table D.3, every one is a genuinely infeasible program, not a solver failure. 2 ,071 would have been feasible centrally. These are almost all gpcca’s: 1 ,947 of the 2 ,071, including 1 ,697 of its 1 ,717 infeasible steps on the Aperture Swap of Table 1 in the paper and 79 of 80 on the Hand-off. 4 ,034 are private, containment or joint limits against the torque bounds, including every infeasible step of every network-based row and of the none/D rows. The remaining 4 are infeasible even for the centralized program.

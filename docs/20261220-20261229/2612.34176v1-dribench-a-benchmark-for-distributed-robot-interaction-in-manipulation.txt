@@ -1,0 +1,630 @@
+Title: DRIBench: A Benchmark for Distributed Robot Interaction in Manipulation
+
+URL Source: https://arxiv.org/pdf/2612.34176v1
+
+Published Time: Tue, 22 Dec 2026 05:49:21 GMT
+
+Number of Pages: 20
+
+Markdown Content:
+# DRIBench: A Benchmark for Distributed Robot Interaction in Manipulation 
+
+## Xinheng Zhang 1,2 Pengxin Xu 4,3 Xinyu Guo 5,3 Haoyu Xiong 5,3 Xiaohan Zhang 1
+
+## Linshan Li 1 Liang Xu 3,6, B Xingyu Chen 3,6, B
+
+> 1
+
+School of Information Science and Electronic Engineering, Zhejiang University 
+
+> 2
+
+Polytechnic Institute, Zhejiang University 3Zhongguancun Academy 
+
+> 4
+
+Harbin Institute of Technology 5Institute of Automation, Chinese Academy of Sciences 
+
+> 6
+
+Zhongguancun Institute of Artificial Intelligence 
+
+https://zgca-hmi-lab.github.io/DRIBench/ 
+
+https://github.com/ZGCA-HMI-Lab/DRIBench 
+
+https://huggingface.co/datasets/CapyPig/DRIData 3 Interaction Categories 
+
+30 Dual-Robot Tasks 
+
+2 Scene Settings 
+
+3K Demonstrations  
+
+> EPShared Workspace A shared workspace E: Expert Robot Partner P: Evaluated Policy Robot
+> Two-Robot Setup
+> PE
+> No constraints
+
+Independent   
+
+> EP
+> click alarmclock stamp seal Independent tasks, shared space
+> EP
+> Wait Act.
+
+Sequential   
+
+> EP
+> table setting open laptop Policy waits for Expert to finish
+> Shared task
+> EP
+
+Collaborative  
+
+> EP
+> scan box hanging mug Two robots, one shared task
+
+Figure 1. Overview of DRIBench. Two dual-arm robots share a tabletop. E denotes the expert robot, and P denotes the policy robot. In independent tasks, each robot pursues its own goal. In sequential tasks, the expert robot establishes a prerequisite for the policy robot. In collaborative tasks, both robots contribute to a shared goal. 
+
+## Abstract 
+
+Many real-world scenarios involve multiple robots operating in a shared workspace. Most manipulation benchmarks focus on single-robot tasks, while multi-robot benchmarks tend to use centralized task allocation or motion planning. When robots control their own actions, each robot uses its own ob-servations to infer what its partner has done and how far the task has progressed, then decide what to do and when to act. Existing benchmarks offer limited support for systematic, reproducible evaluation of this distributed interaction capa-bility. We introduce DRIBench , a simulation benchmark that uses two-robot tasks as a controlled setting for compar-ing and diagnosing the interaction capabilities of individual policies. We validate scenes with two experts, then replace one expert with the policy under test and retain the same expert controller on the expert robot across comparisons. The benchmark covers 30 independent, sequential, and col-laborative tasks under Easy and Hard settings, with metrics for task success rates, on-time starts, and interaction failures. The accompanying DRIData provides 3,000 demonstrations with 920,872 frames. Under Easy2Hard, we evaluate eight policy configurations on Easy and Hard scenes, including six trained on the 1,500 Easy demonstrations and two evaluated zero-shot. The results show how task success and interac-tion diagnostics characterize target selection, action timing, and coordination with the expert partner. Our benchmark 
+
+B Corresponding authors. 
+
+December 2026 arXiv:2612.34176v1 [cs.RO] 21 Dec 2026 DRIBench 
+
+provides a unified platform for learning and systematically evaluating distributed robot interaction capabilities. 
+
+## 1 Introduction 
+
+As generalist robot policies acquire a wider range of ma-nipulation skills [1, 2, 3, 4, 5], an important question is how well these policies adapt when working alongside other robots. In a shared workspace, a partner’s actions can change which object a robot should grasp or when it should move. Single-robot benchmarks such as LIBERO, RoboCasa365, and RoboTwin 2.0 evaluate manipulation skills, knowledge transfer, and generalization [6, 7, 8]. Alongside advances in embodied cooperation [9, 10, 11, 12, 13], multi-robot bench-marks have extended evaluation to task allocation, temporal coordination, and collaborative manipulation [14, 15, 16]. These settings allow us to examine how robots adapt their actions to one another as a task unfolds. Some multi-robot systems centralize coordination in a single model. For example, MAWAM uses attention across robots to jointly predict their future observations and decodes each robot’s actions from these predictions [17]. However, centralized coordination has two potential limitations. First, jointly processing multiple robots’ observations may cause a policy to rely on information irrelevant to an individual robot’s task. Such unnecessary dependencies can impair action prediction when the partner’s behavior changes, even if the robot’s own task remains unchanged. Second, generat-ing all robots’ actions through a single model couples their control policies, making it difficult to independently update, replace, or reuse individual policies across different robot combinations. These limitations motivate us to study robot interaction under distributed execution, where each robot independently determines its own actions. Distributed execution allows individual policies to be deployed, updated, and replaced independently. It also provides a natural setting for studying how robots use task-relevant information about their partners to guide their own actions. RoboFactory already evaluates separate policies using local observations [16]. However, separate control alone does not ensure a fair comparison. If both policies change, a gain in joint success could come from either robot. Moreover, task success alone provides limited insight into how a policy responds to its partner during execution. As a result, how to systematically evaluate the interaction capabilities of individual robot policies under distributed execution remains an open question. We introduce DRIBench , a simulation benchmark for comparing and diagnosing how individual policies fulfill their roles in distributed two-robot manipulation (Fig. 1). We first validate each tabletop scene with an expert con-troller on each of two dual-arm robots. We then replace one expert with the policy under test, which controls the policy robot (P) using its own camera views and robot state. We reuse the same validated scenes and keep the controller of the 
+
+expert robot (E) fixed across policies. DRIBench covers 30 distinct tasks spanning independent, sequential, and collabo-rative interaction. Each task has both Easy and Hard scene settings. We measure task success, track when the policy robot starts relative to its partner’s completion in sequential tasks, and identify missed actions or phase transitions in failed collaborative episodes. We evaluate eight policy configurations on DRIBench under the Easy2Hard protocol. We train three vision-language-action models (VLAs) and three world action models (WAMs) on the Easy demonstrations and evaluate two FastRUA variants zero-shot. Our experiments investi-gate three key aspects of distributed robot interaction. 1) Collision avoidance in shared workspaces. We examine whether policies can pursue their own goals while avoiding collisions with an active partner. Our results show that col-lisions can occur even when robots have separate goals. 2) Temporal coordination. We investigate whether policies can determine when to act based on their partners’ progress. Policies frequently start prematurely or too late, revealing difficulties in grounding instructions in task progress. 3) Multi-phase coordination. We examine how policies sus-tain coordination across successive phases of collaborative tasks. Policies struggle to adjust their pace, maintain re-quired states, and resume motion after their partners com-plete an action. Our main contributions are: • We introduce DRIBench , a benchmark for distributed robot interaction across independent, sequential, and collaborative tasks. Configurable observation and ac-tion interfaces allow different policies to be evaluated in the same validated scenes with the same partner con-troller. Together, these features provide a reproducible and extensible evaluation platform. • We provide DRIData , a dataset of 3,000 expert demon-strations comprising 920,872 frames of multi-view ob-servations and robot states. Each setting includes 1,500 demonstrations of the same 30 tasks. These demon-strations help address the shortage of training data for learning to interact with an independently controlled robot partner. • Evaluation and analysis. We evaluate all eight pol-icy configurations using task success rates, start-timing metrics, and interaction-failure rates. Our findings high-light the need for future policies to account for partner motion and task progress when avoiding collisions, tim-ing actions, and coordinating across task phases. 
+
+> 2DRIBench
+
+## 2 Related Work 
+
+2.1 Single-Robot Manipulation Benchmarks 
+
+Robotic manipulation benchmarks provide controlled settings for evaluating different aspects of policy learn-ing. robosuite provides a modular simulation framework and benchmark environments for reproducible robot learn-ing [23]. RLBench offers diverse manipulation tasks with motion-planned demonstrations [18], while CALVIN stud-ies language-conditioned skill composition over long hori-zons [19]. LIBERO examines knowledge transfer in life-long robot learning through task suites with different spatial, object, and goal variations [6]. VLABench emphasizes se-mantic grounding and long-horizon reasoning in language-conditioned manipulation [20]. Together, these benchmarks enable systematic investigation of manipulation skills, in-struction following, and transfer across tasks. Other benchmarks expand the scale and diversity of simu-lation resources. RoboCasa introduces atomic and composite kitchen tasks for generalizable manipulation [21]; Robo-Casa365 extends this platform to 365 tasks and supports multi-task learning, foundation model training, and lifelong learning [7]. RoboTwin 2.0 combines automated expert data generation with strong domain randomization for robust bi-manual manipulation [8]. Their reported evaluation settings primarily concern a single robot system, including dual-arm platforms. Table 1 summarizes representative benchmarks and their evaluation settings. 
+
+2.2 Multi-Robot Collaboration Benchmarks 
+
+Multi-robot benchmarks evaluate how robots plan and execute interdependent tasks. LEMMA provides eight language-conditioned tabletop tasks. Its baseline uses a centralized Episodic Transformer to allocate subtasks and CLIPort to predict pick-and-place locations for the assigned robot [14]. In RoCoBench, robot agents use LLM dialogue to negotiate subtasks and propose waypoints, and a central-ized motion planner computes trajectories for the arms [15]. COHERENT uses a centralized LLM to assign subtasks to heterogeneous robots. For each assigned subtask, a robot-specific LLM selects from a list of executable actions and reports the result to the task assigner [22]. MA-Bench in-cludes seven multi-robot manipulation tasks and evaluates MAWAM, a single policy that jointly predicts future obser-vations and generates actions for the robots. It reports role and collaboration scores alongside joint success to measure progress on individual and shared milestones [17]. RoboFactory evaluates imitation learning on 11 tasks us-ing single-arm manipulators, with separate diffusion policies acting on each robot’s egocentric observations in its main benchmark experiments [16]. It compares shared and sep-arate policies under global and local observations on two collaborative tasks, using episode success rate to compare the architectures. These comparisons show how policy and observation choices affect team success. Team success alone leaves open how well an individual policy fulfills its assigned role. Therefore, DRIBench evaluates individual manipulation policies across 30 tasks with two dual-arm robots, covering independent, sequential, and collaborative interaction. We vary the policy under test while keeping its assigned role, the validated scenes, and the expert partner’s controller fixed. Alongside task success, we measure start timing in sequen-tial tasks and diagnose missed actions or phase transitions in failed collaborative episodes. This protocol supports repro-ducible comparisons of how individual policies fulfill their roles. 
+
+## 3 DRIBench 
+
+DRIBench evaluates how a single learned manipulation policy fulfills its assigned role in a two-robot task. The benchmark specifies the robots’ roles through task goals and execution requirements. Joint expert rollouts validate evaluation scenes and provide training demonstrations. Each evaluated policy runs with the same expert controller, task definitions, and validated scenes (Sec. 4). 
+
+3.1 Environment 
+
+DRIBench is built on SAPIEN [24], with PhysX provid-ing rigid-body dynamics, collision handling, and robot joint simulation. The SAPIEN rendering system generates visual observations from the head and wrist cameras, while cuRobo and mplib support expert trajectory generation and robot motion planning. DRIBench places two dual-arm robots on opposite sides of a shared tabletop (Fig. 2). Objects and task-relevant re-gions lie within this common environment, allowing one robot’s actions to change the conditions under which the other operates. Each robot has one head-camera view and two wrist-camera views, providing complementary observa-tions of the workspace and local manipulation. The observa-tion interface also supports robot states. The evaluated policy controls both arms of its robot using the head camera, two wrist cameras, and robot state. The policy observes the effects of the partner’s actions in the shared scene. The expert robot’s recordings can be retained for analysis. Observation preprocessing, image resolution, and state and action representations and dimensions are con-figurable to accommodate different policy implementations within the same environment. 
+
+> 3DRIBench
+
+Table 1. Robot configurations, task environments, and evaluation settings of representative manipulation benchmarks. Symbols denote documented ( ✓), absent or undocumented ( ✗), and not applicable (—). Independent partner means that each robot uses its own controller. Policy + Expert pairs the evaluated policy with a fixed expert partner. The MA-Bench row describes MAWAM, a single policy that jointly controls the robots. Process metrics include partial completion, step count, and interaction failures. Robot setup Environment Evaluation Benchmark Multiple robots Dual-arm platform Independent partner Shared workspace Control setup Process metrics 
+
+Single-robot benchmarks 
+
+RLBench [18] ✗ ✗ — — Single-policy ✗
+
+CALVIN [19] ✗ ✗ — — Single-policy ✓
+
+LIBERO [6] ✗ ✗ — — Single-policy ✗
+
+VLABench [20] ✗ ✗ — — Single-policy ✓
+
+RoboCasa [21] ✗ ✗ — — Single-policy ✗
+
+RoboCasa365 [7] ✗ ✗ — — Single-policy ✗
+
+RoboTwin 2.0 [8] ✗ ✓ — — Single-policy ✗
+
+Multi-robot benchmarks 
+
+LEMMA [14] ✓ ✗ ✗ ✓ Single-policy ✗
+
+RoCoBench [15] ✓ ✗ ✗ ✓ Multi-policy ✓
+
+COHERENT [22] ✓ ✗ ✗ ✓ Multi-policy ✓
+
+RoboFactory [16] ✓ ✗ ✓ ✓ Multi-policy ✗
+
+MA-Bench [17] ✓ ✓ ✗ ✓ Single-policy ✓
+
+DRIBench ✓ ✓ ✓ ✓ Policy + Expert ✓
+
+3.2 Problem Formulation 
+
+Given a task description ℓ and observations oPt from the policy robot, the learned policy selects actions aPt for both of its arms. The expert robot’s actions aEt change the shared state and can affect clearance, indicate progress relevant to the instructed order, or contribute to a shared goal. The pol-icy robot’s role comprises its required actions and the timing or interaction requirements that link them to the partner’s contribution. These requirements define the three task cate-gories in Sec. 3.3. We compare policies by measuring task completion and recording behavior at the relevant points in execution. 
+
+3.3 Interaction Taxonomy 
+
+We classify tasks by how the two robots’ goals and ac-tions depend on one another. Each category addresses a distinct research question about how a policy interacts with its partner. All three categories share the same tabletop setup and support visual randomization. Fig. 3 illustrates one task from each category. 
+
+Independent manipulation. The robots pursue separate goals and can act simultaneously, as in Lift Pot. Because they share a workspace, the partner’s motion can obstruct the policy robot’s path, as illustrated by the collision in Click Bell (Sec. 5.4). 
+
+Q1. Can a policy complete its own task while avoiding collisions with an active partner in a shared workspace? 
+
+Sequential manipulation. Each robot can perform its sub-task independently, but the instruction requires the policy robot to wait until the expert robot finishes, as in Table Set-ting. We measure task completion and start timing separately to assess whether the policy follows the instructed order. 
+
+Q2. Can a policy use its partner’s progress to determine when the instruction permits it to begin its subtask? 
+
+Collaborative manipulation. Both robots work toward a shared goal that requires them to coordinate their actions. In Hanging Mug, the policy robot acts first, the two robots interact, and the expert robot finishes the sequence. In Scan Box, the policy robot must hold the box steady while its partner scans it and deliver it to the target only after the scan 
+
+> 4
+
+DRIBench close_xy(tip, target) spawn(block, block_xy) sample_xy(seed)   
+
+> setup demo()
+> init_env(layout, bell_id)
+> Coding Agent Eval Agent
+> play once() check success() load actors()
+> spawn(hammer, ham_xy) touches(hammer, block) north.press(bell) south.strike(block, ham)
+> Success Rate ≥ 80%
+> Too close
+> Clipping
+> Action Failure
+> False success
+> Raise hammer to prevent table clipping. Leave enough space. Use arm on same side as hammer. Count hit only when hammer touches block.
+> Edit&Optimization Analysis&Localization
+> feedback Generation
+> Multi-seed testing Expert complete
+> Expert Policy Shared workspace Wrist camera
+> Head camera
+> Head camera
+> Expert Policy
+
+Environment Setup Expert Construction Interaction Control Loop  
+
+> Head
+> Observations
+> Left Right
+> Object Robot
+> States Policy Robot
+> Model-generated actions
+> Expert Robot
+> Expert Trajectory
+> Task Instruction
+> Scheduler
+> Action Coordination
+> State feedback Observation feedback Enviroment
+
+Figure 2. The left panel shows the expert robot (E), the policy robot (P), their shared workspace, and their cameras. The middle panel shows expert construction through code generation, feedback, and multi-seed testing. The illustrated 80% 
+
+threshold applies to expert construction across test seeds. The right panel shows the evaluation loop. The scheduler coordinates the two robots’ actions, and the environment returns updated states and camera observations. is complete. 
+
+Q3. Can a policy sustain coordination with its partner across successive phases of a shared task? 
+
+3.4 Task Suite and Dataset 
+
+The task suite contains 30 tasks, with 10 tasks in each interaction category. Every task includes Easy and Hard settings, distinguished by their scene-randomization configu-rations. Scenes are sampled using random seeds under the selected setting. Fig. 4 presents the complete suite, grouped by interaction category and scene setting. 
+
+Scene settings. Randomization exposes robot policies to varied simulation conditions [25, 26]. In DRIBench, the difference between Easy and Hard arises from scene ran-domization; both settings share the same robot configuration, camera configuration, and task logic. Task-object positions and model identities can be ran-domly sampled in both settings. Easy uses the default table-top and background-wall appearance with fixed lighting. Hard additionally randomizes tabletop and wall textures, each with a 2% probability of using its default appearance, and samples the colors and intensities of one directional light and two point lights at scene initialization. The sampled scene configuration is maintained throughout the episode. Together, these settings provide different scene distributions for demonstration generation and policy evaluation, while retaining the same manipulation tasks and interaction cate-gories. Large robot datasets support learning across diverse tasks, scenes, and embodiments, as demonstrated by RoboNet, BridgeData V2, DROID, and Open X-Embodiment [27, 28, 29, 30]. Our data resource focuses on demonstrations in which another robot acts within the shared workspace. 
+
+DRIData contains 3,000 pre-generated demonstrations and 920,872 frames. Each interaction category contains 500 Easy and 500 Hard demonstrations, giving 1,500 demon-strations per setting and 1,000 per category across both settings. Table 2 reports demonstration counts, trajectory lengths, and total frames. The overall mean trajectory length is 306.96 frames, with trajectories ranging from 74 to 755 frames. The category means are 154.73 frames for inde-pendent, 314.51 for sequential, and 451.63 for collaborative manipulation, documenting the different temporal extents of the task groups. 
+
+5DRIBench Independent Sequential Collaborative Lift Pot Table Setting Hanging Mug           
+
+> Expert robot starts after a random delay Working at the same time , but on different tasks
+> Expert robot executes , policy robot waits Expert robot completes , policy robot executes
+> Policy robot executes Expert robot executes Interaction phase
+
+Figure 3. Representative executions of Lift Pot (independent), Table Setting (sequential), and Hanging Mug (collabora-tive), shown from top to bottom. In the illustrated Lift Pot rollout, the expert robot starts after a delay and the robots then work on separate goals. Frames progress from left to right, and colored outlines group the execution stages. Table 2. DRIData training dataset statistics. Demos denotes demonstrations, reported separately for Easy and Hard. Trajectory lengths and total frames are aggregated across both settings; lengths are measured in frames. 
+
+Interaction Tasks Easy demos Hard demos Mean length Length range Total frames Independent 10 500 500 154.73 74–408 154,730 Sequential 10 500 500 314.51 236–437 314,511 Collaborative 10 500 500 451.63 311–755 451,631 
+
+Total 30 1,500 1,500 306.96 74–755 920,872 
+
+3.5 Demonstration Generation and Validation 
+
+Demonstration data can be obtained through two main approaches: human teleoperation and automated genera-tion. In human teleoperation, an operator controls the robot through a teleoperation interface, and the resulting observa-tions and actions are recorded as demonstrations. Systems such as ALOHA, ALOHA 2, and Mobile ALOHA provide interfaces for collecting bimanual or whole-body manipu-lation demonstrations in this way [31, 32, 33]. Automated generation produces demonstrations through computational procedures, such as adapting existing demonstrations to new contexts in MimicGen and DexMimicGen [34, 35]. Gen-Sim explores a complementary approach that uses language models to generate simulation tasks and expert demonstra-tions [36]. DRIBench adopts automated generation based on expert controllers, which control both robots to produce demonstrations of their joint execution across the task suite. 
+
+Expert-driven generation. During demonstration gener-ation, both robots follow expert trajectories. Their actions jointly evolve the shared scene and produce demonstrations of the task’s required interaction. During evaluation, the learned policy takes control of the robot assigned to it, while the partner continues to follow its expert controller. This role assignment connects demonstration-based learning with evaluation of a single policy alongside a robot partner. 
+
+Success-based validation. Prior work on learning from of-fline human demonstrations documents sensitivity to demon-stration quality and training and evaluation choices [37]. Each expert rollout is checked against the task’s success condition. Only trajectories that pass this check are saved as demonstrations; unsuccessful rollouts are excluded from the dataset. Task success is the acceptance criterion for retaining a trajectory, so the demonstration counts in Table 2 refer to accepted trajectories. 
+
+Recorded observations and dataset usage. The recording interface can save robot states, one head view, and two wrist 
+
+> 6DRIBench Easy Hard
+> Independent Easy Hard Sqeuential Easy Hard Collaborative
+
+Figure 4. The 30 DRIBench tasks are grouped from top to bottom into independent, sequential, and collaborative manipulation. Within each group, the upper row shows the 10 tasks in Easy settings and the lower row shows the same tasks in Hard settings. views for each robot. For training, we recommend using the recordings of the robot that the learned policy will con-trol during evaluation. Recordings of the other robot can support analysis of the expert robot’s behavior and the joint interaction. 
+
+Continued data generation. DRIBench’s generation ca-pability can be reused to produce additional demonstrations within the supported task environments and scene settings. DRIData is the pre-generated dataset supplied using this ca-pability. Its current size of 3,000 demonstrations is a dataset statistic rather than a limit on the benchmark’s generation capacity, allowing the training resource to be expanded as needed. 
+
+## 4 Evaluation Protocol 
+
+4.1 Evaluation Setup 
+
+For each task and scene setting, we initialize candidate scenes using different random seeds under the Easy and Hard configurations defined in Sec. 3.4. Each candidate scene is validated by executing the expert controllers for both robots and checking the task-specific success condition. A seed is retained as an evaluation seed only if the expert execution passes this success check; seeds associated with unsuccessful validation runs are excluded. During policy evaluation, scenes are initialized using the retained evaluation seeds. This procedure selects initial scene configurations in which successful task execution has been verified before evaluating the learned policy. 
+
+4.2 Evaluation Procedure 
+
+Each evaluation episode begins with scene initialization under the selected task and scene setting. The learned policy replaces the demonstration expert on the policy robot. The expert robot uses the same controller across comparisons. At each policy update, the evaluated policy receives its con-figured observations and predicts actions for both arms of its robot. The Scheduler coordinates these actions with the expert robot’s actions, and the environment executes the 
+
+> 7DRIBench
+
+scheduled actions: 
+
+aPt = πθ (oPt , ℓ ),st+1 = step (︁ Scheduler( aEt , a Pt ))︁ , (1) where st+1 is the updated environment state, including the robot and object states. The updated scene supplies the observations for the next policy update. The Scheduler cor-responds to the execution module in Fig. 2. Task-specific success conditions are checked throughout execution. An episode is counted as successful as soon as its success condition is satisfied; an episode that times out without satisfying this condition is counted as a failure. Joint motion and interaction events are recorded during execution to compute the behavioral metrics defined below. 
+
+Randomized partner timing in sequential tasks. The evaluator samples a start delay for the expert robot in each sequential episode. The delay shifts when the expert robot finishes its subtask, the event that the instruction uses to indicate when the policy robot should begin. The timing diagnostics use the expert robot’s observed completion step in each rollout as their reference. 
+
+4.3 Evaluation Metrics 
+
+We report the episode outcome together with diagnos-tics tied to the policy’s assigned role. Task success records whether the required goal is achieved in the joint rollout. In sequential tasks, start timing measures when the policy robot begins moving relative to the expert robot’s completion. In failed collaborative episodes, the interaction diagnostic records whether a required action or phase transition failed. 
+
+Task success. Let yi,e ∈ { 0, 1} indicate whether evaluation episode e of task i satisfies its success condition. The per-task success rate is 
+
+SR i = 100 
+
+nini∑︂ 
+
+> e=1
+
+yi,e , (2) where ni is the number of evaluated episodes included in the statistic. We report independent, sequential, and col-laborative success rates, together with an overall rate. The Avg. columns summarize the Easy and Hard results. The on-time start entries use the reported early- and delayed-start percentages at the corresponding level of aggregation. 
+
+Interaction diagnostics. Let Eseq be the set of all evaluated sequential-task episodes and Eint the set of all evaluated collaborative-task episodes for the reported setting. From the start of each task, the timing diagnostics track changes in the policy robot’s arm and gripper-finger joints to determine when it begins effective task motion. Let qPe,j (t) and gPe,k (t) denote the policy robot’s arm joint angle j and gripper-finger joint position k at environment step t, with t = 0 marking the start of the task. Effective motion is detected when any arm joint changes by at least 
+
+0.05 rad (approximately 2.86 ◦) relative to its initial angle, or any gripper-finger joint changes by at least 0.005 m (5 mm )relative to its initial position. The policy robot’s effective-motion onset is 
+
+tPe = min 
+
+⎧⎨⎩t :max  
+
+> j
+
+|qPe,j (t) − qPe,j (0) | ≥ 0.05 rad 
+
+∨ max  
+
+> k
+
+|gPe,k (t) − gPe,k (0) | ≥ 0.005 m 
+
+⎫⎬⎭ .
+
+Here, j and k range over the policy robot’s arm and gripper-finger joints, respectively. Let tEe denote the step at which the expert robot completes its effective task motion. We use 
+
+1[·] for the indicator function and report the following rates separately. 
+
+Early-start rate. An early start occurs when the policy robot reaches either joint-motion threshold before the expert robot completes its effective task motion. Its rate is the percentage of all sequential-task episodes with this event: 
+
+Rearly = 100 
+
+|E seq |∑︂ e∈E seq 
+
+1[tPe < t Ee ]. (3) 
+
+Delayed-start rate. A delayed start occurs when the pol-icy robot reaches neither joint-motion threshold by five en-vironment steps after the expert robot completes its effec-tive task motion. Its rate uses the same denominator of all sequential-task episodes: 
+
+Rdelayed = 100 
+
+|E seq |∑︂ e∈E seq 
+
+1[tPe > t Ee + 5] . (4) Thus, an episode in which the policy robot never reaches either threshold is counted as delayed. 
+
+On-time start rate. An on-time start occurs when the policy robot begins effective motion at the expert robot’s completion step or within the next five environment steps (tEe ≤ tPe ≤ tEe + 5 ). Because early, on-time, and delayed starts partition the sequential episodes, the on-time start rate is 
+
+Ron -time = 100% − Rearly − Rdelayed , (5) where the rates are expressed as percentages. 
+
+Interaction-failure rate. Let Fint ⊆ E int denote the failed collaborative-task evaluation episodes. Let ae ∈ { 0, 1}
+
+indicate failure of a required interaction action, and pe ∈{0, 1} indicate failure of a required interaction-phase transi-tion. The interaction-failure rate is the percentage of failed collaborative-task episodes in which either event occurs: 
+
+Rint -fail = 100 
+
+|F int |∑︂ e∈F int 
+
+1[ae = 1 ∨ pe = 1] . (6) 
+
+> 8DRIBench
+
+The denominator is the number of failed collaborative-task evaluation episodes. An episode with both an interaction-action failure and a phase-transition failure is counted only once. 
+
+Joint interpretation. In sequential tasks, a rollout can sat-isfy the task success condition even if the policy robot starts early. Start timing records whether the policy begins moving before, near, or after the expert robot finishes its subtask. In collaborative tasks, the task success condition includes the required interaction, and the interaction diagnostic identifies missed actions or phase transitions among failed episodes. 
+
+## 5 Experiments and Analysis 
+
+5.1 Experimental Setup 
+
+Our analysis focuses on six VLA and WAM configura-tions under Easy2Hard. For comparison, we also report zero-shot results for two variants of FastRUA (Table 3 and Table 4). • VLAs. OpenVLA-OFT [38] and π0.5 (base) [39] use embodied pretraining. π0.5 (PaliGemma) uses a pre-trained vision-language backbone without embodied pretraining. • WAMs. OpenWAM-Alpha [40] uses embodied pre-training. FastWAM [41] and OpenWAM (Wan) use pretrained video backbones without embodied pretrain-ing. • RUAs. FastRUA(9B) and FastRUA(27B) [42] have 9 billion and 27 billion parameters, respectively. Each of the six VLA and WAM configurations is trained on the 1,500 Easy demonstrations covering all 30 tasks. We evaluate the resulting checkpoint separately on Easy and Hard scenes with the same expert controller operating the partner. The Easy evaluation uses the training scene distri-bution, and the Hard evaluation measures generalization to randomized textures and lighting. The appendix describes the architectures and initializa-tions of all eight policy configurations and reports per-task results. 
+
+5.2 Task Success Rates 
+
+We use Easy to assess how well each policy has learned to perform its assigned roles under the training distribution. Hard tests how well the same checkpoint generalizes to new scene conditions while the tasks and role requirements remain unchanged (Table 3). Across Easy and Hard scenes, FastRUA(9B) and FastRUA(27B) achieve average overall success rates of 17.83% and 35.67%, respectively, in zero-shot evaluation. 
+
+Fitting Performance on Easy. All six Easy-trained con-figurations achieve their highest Easy success rate on in-dependent tasks. The three strongest overall, π0.5 (base), FastWAM, and OpenWAM (Wan), each succeed in at least 66% of independent episodes. Yet even the best collabora-tive success rate, achieved by π0.5 (base), is only 49.67%. Difficulty completing a shared task is therefore apparent even under the distribution used for training. The relative strengths of the policies depend on the role. OpenWAM (Wan) outperforms FastWAM on independent tasks (72.67% versus 66.00%), but FastWAM leads on se-quential tasks (61.00% versus 41.33%) and collaborative tasks (33.00% versus 28.33%). A policy’s ability to pursue its own goal alongside an active partner thus gives limited guidance about how well it will perform when the instruction specifies an order or the robots share a goal. The categories also differ in manipulation demands, so these comparisons alone cannot isolate the contribution of coordination. Even similar overall scores can conceal different strengths. OpenVLA-OFT and π0.5 (PaliGemma) differ by just one per-centage point overall (20.89% versus 19.89%). OpenVLA-OFT leads by 11.66 points on independent tasks, while π0.5
+
+(PaliGemma) leads by 8.67 points on sequential tasks. Both reach 10.00% on collaborative tasks. Reporting each cate-gory separately reveals differences that largely cancel in the overall average. 
+
+Generalization on Hard. Overall success declines for all six Easy-trained configurations. π0.5 (base) leads on both Easy (64.56%) and Hard (50.11%), but its advantage over FastWAM widens from 11.23 to 44.89 percentage points. Se-quential tasks illustrate this divergence most clearly. The two policies achieve nearly identical success on Easy (62.67% and 61.00%), yet on Hard π0.5 (base) retains 50.67% success while FastWAM records no successes. The largest generalization gap occurs in different cate-gories for different policies. For π0.5 (base), success falls by 20 points on collaborative tasks, compared with 11.33 on independent tasks and 12 on sequential tasks. For Open-WAM (Wan), the largest decline occurs on independent tasks, where success falls from 72.67% to 8.67%. Even the cate-gory that a policy handles best on Easy can account for its largest loss on Hard. A small gap also needs to be interpreted alongside ab-solute performance. For example, π0.5 (PaliGemma) loses only 3.56 points overall but reaches just 16.33% on Hard. The Easy score establishes how much the policy can already accomplish under familiar conditions. The Hard score shows how much it can accomplish under the new conditions. Nei-ther score tells us whether the policy acted at the required time or which interaction steps it missed. We examine these 
+
+> 9DRIBench
+
+Table 3. Task success rates (SR, %) under Easy2Hard. Each VLA and WAM configuration is trained on the 1,500 Easy demonstrations, and the same checkpoint is evaluated on Easy and Hard scenes. Avg. reports the mean of the two settings. The highest average for each metric is bold. 
+
+Method Embodied Pretraining Overall SR ↑ Independent SR ↑ Sequential SR ↑ Collaborative SR ↑
+
+Easy Hard Avg. Easy Hard Avg. Easy Hard Avg. Easy Hard Avg. 
+
+VLA 
+
+OpenVLA-OFT ✓ 20.89 12.22 16.56 45.33 25.67 35.50 7.33 1.00 4.17 10.00 10.00 10.00 
+
+π0.5 (base) ✓ 64.56 50.11 57.33 81.33 70.00 75.67 62.67 50.67 56.67 49.67 29.67 39.67 
+
+π0.5 (PaliGemma) ✗ 19.89 16.33 18.11 33.67 26.00 29.83 16.00 13.33 14.67 10.00 9.67 9.83 
+
+WAM 
+
+FastWAM ✗ 53.33 5.22 29.28 66.00 5.67 35.83 61.00 0.00 30.50 33.00 10.00 21.50 OpenWAM-Alpha ✓ 32.33 15.22 23.78 63.00 28.33 45.67 19.33 6.33 12.83 14.67 11.00 12.83 OpenWAM (Wan) ✗ 47.44 6.22 26.83 72.67 8.67 40.67 41.33 0.00 20.67 28.33 10.00 19.17 
+
+RUA 
+
+FastRUA(9B) — 18.33 17.33 17.83 40.00 32.00 36.00 7.00 12.00 9.50 8.00 8.00 8.00 FastRUA(27B) — 33.33 38.00 35.67 45.00 51.00 48.00 37.00 35.00 36.00 18.00 28.00 23.00 
+
+Table 4. Behavioral diagnostics (%) under Easy2Hard for the same checkpoints as Table 3. Avg. reports the mean of the Easy and Hard results. Start rates use all sequential episodes. Interaction failure uses only failed collaborative episodes. 
+
+Method Embodied Pretraining Early start ↓ Delayed start ↓ On-time start ↑ Interaction failure Easy Hard Avg. Easy Hard Avg. Easy Hard Avg. Easy Hard Avg. 
+
+VLA 
+
+OpenVLA-OFT ✓ 86.00 92.67 89.33 9.00 0.67 4.83 5.00 6.67 5.83 39.26 35.56 37.41 
+
+π0.5 (base) ✓ 27.67 42.00 34.83 64.00 46.00 55.00 8.33 12.00 10.17 68.21 63.98 66.10 
+
+π0.5 (PaliGemma) ✗ 95.67 96.00 95.83 2.67 2.00 2.33 1.67 2.00 1.83 41.85 42.80 42.33 
+
+WAM 
+
+FastWAM ✗ 46.00 81.33 63.67 32.00 14.33 23.17 22.00 4.33 13.17 37.81 20.00 28.91 OpenWAM-Alpha ✓ 94.00 100.00 97.00 2.33 0.00 1.17 3.67 0.00 1.83 42.97 41.57 42.27 OpenWAM (Wan) ✗ 36.33 100.00 68.17 15.33 0.00 7.67 48.33 0.00 24.17 28.37 30.74 29.56 
+
+RUA 
+
+FastRUA(9B) — 73.00 73.00 73.00 27.00 27.00 27.00 0.00 0.00 0.00 45.65 54.35 50.00 FastRUA(27B) — 71.00 85.00 78.00 21.00 14.00 17.50 8.00 1.00 4.50 60.98 76.39 68.68 
+
+behaviors next. 
+
+5.3 Interaction Diagnostics 
+
+We examine when a policy acts relative to its partner and how it carries out its role in the shared workspace. Table 4 reports category-wide results for all eight configurations. FastRUA(9B) and FastRUA(27B) have average on-time start rates of 0.00% and 4.50%, respectively, with corresponding interaction failure rates of 50.00% and 68.68%. For a closer look at the three tasks in Fig. 5, Table 5 compares one VLA (π0.5 base) and two WAMs with different pretraining back-grounds (FastWAM and OpenWAM-Alpha). Each policy runs 30 Easy episodes per task, for 270 episodes in total. We report all rates as percentages. Appendix E defines the task-specific metrics. 
+
+Temporal Coordination. The similar Easy sequential suc-cess rates of π0.5 (base) and FastWAM conceal different responses to the partner’s completion. For π0.5 (base), de-
+
+> 10 DRIBench
+
+Table 5. Task-level diagnostics on Easy. SR measures task success. In Click Bell, the interference rate (IR) is the percentage of episodes in which the two robots collide. OTR measures on-time starts, OSR requires both an on-time start and task success, and SCR measures scan completion. Among failed episodes, IAF reports the share with a collision and IFR the share with a missed interaction action or phase transition.                                                
+
+> Independent (Click Bell) Sequential (Put Phone) Collaborative (Scan Box) Policy SR ↑IR ↓IAF ↓SR ↑OTR ↑OSR ↑SR ↑IFR SCR ↑
+> π0.5(base) 33.33 13.33 20.00 26.67 3.33 0.00 56.67 76.92 60.00 FastWAM 3.33 23.33 24.14 16.67 23.33 0.00 6.67 71.43 6.67 OpenWAM-Alpha 16.67 43.33 52.00 0.00 6.67 0.00 0.00 3.33 13.33
+
+layed starts dominate (64.00%), whereas FastWAM starts early more often than late (46.00% versus 32.00%). Their on-time start rates differ by 13.67 percentage points (8.33% versus 22.00%). Conversely, OpenWAM (Wan) starts on time most often (48.33%) but completes only 41.33% of episodes. In Put Phone, we assess start timing and task completion separately (Table 5). FastWAM starts on time more often than π0.5 (base) (23.33% versus 3.33%), while π0.5 (base) achieves higher task success (26.67% versus 16.67%). The on-time success rate (OSR) measures how often a policy meets both requirements in the same episode. The OSR is 0% for all three policies. Across the 90 episodes, no policy both starts within the prescribed window and completes the task. On Hard, all six Easy-trained policies start early more fre-quently (Table 4). OpenWAM (Wan) shows the largest shift, from 36.33% to 100%, and its on-time rate falls to zero. Fast-WAM’s early-start rate rises from 46.00% to 81.33%. For 
+
+π0.5 (base), early starts also increase (27.67% to 42.00%), but delayed starts fall from 64.00% to 46.00%. Its on-time rate consequently rises to 12.00%. Reporting only this gain would obscure the increase in premature motion. 
+
+Interaction Execution. In Click Bell, OpenWAM-Alpha achieves a higher success rate than FastWAM (16.67% ver-sus 3.33%) but also collides with its partner more often (43.33% versus 23.33%) (Table 5). Collisions occur in 52.00% of OpenWAM-Alpha’s failed episodes, compared with 24.14% for FastWAM and 20.00% for π0.5 (base). In collaborative tasks, the interaction-failure rate (IFR) measures the share of failed episodes involving a missed action or phase transition (Table 4). On Easy, π0.5 (base) achieves the highest collaborative success rate (49.67%) and also records the highest IFR (68.21%). For FastWAM, the IFR falls from 37.81% on Easy to 20.00% on Hard even as collaborative success drops from 33.00% to 10.00%. The decline in IFR reflects a change in the composition of Fast-WAM’s failures. Policies with identical success rates can also differ in how they fail. On Hard, FastWAM and OpenVLA-OFT both succeed in 10.00% of collaborative episodes. Among the remaining 90.00%, missed actions or phase transitions occur more frequently for OpenVLA-OFT than for Fast-WAM (35.56% versus 20.00%). The 15.56-point gap in IFR distinguishes two policies that the success rate alone ranks equally. In Scan Box, we compare scan completion with overall task success (Table 5). Task completion requires the policy robot to hold the box until its partner finishes scanning it and then deliver it to the target. OpenWAM-Alpha completes the scan more often than FastWAM (13.33% versus 6.67%), yet its task success rate is lower (0.00% versus 6.67%). For 
+
+π0.5 (base), the scan completion rate reaches 60.00% and task success reaches 56.67%. Because every successful episode requires a completed scan, the gap between these rates identifies episodes in which the robots complete the scan but fall short of the final goal. 
+
+5.4 Failure Cases 
+
+Fig. 5 shows one representative task per interaction cate-gory, each with one successful rollout and two failures. We interpret these examples alongside the Easy results in Ta-ble 5, pooling the 30 episodes per policy across the three policies for each task. 
+
+Independent Tasks: Target Conflict and Action Execu-tion Failure. In the first Click Bell failure, the two robots collide as they reach for the same bell. In the second, the policy robot fails to press its assigned bell even though the robots do not collide. Of the 74 failed Click Bell episodes in Table 5, 24 involve a collision and 50 do not. The missed press illustrates why diagnosing failures without a collision also requires examining how the policy robot executes its own action. 
+
+> 11
+
+DRIBench Independent Click Bell 
+
+Success Fail case1 Fail case2 
+
+A collision caused a position shift Click Incomplete Sequential Put Phone 
+
+Success Fail case1 Fail case2 Collaborative Scan box  
+
+> Success Fail case1 Fail case2 Interaction failed: Place it directly without waiting for the scan
+
+Early start: Policy Robot moves before Expert Robot finishes Pickup failure: Policy Robot fails to grasp the phone 
+
+> Timeout: Expert Robot times out while waiting for Policy Robot
+
+Figure 5. Success and failure examples from policies trained on the 1,500 Easy demonstrations. From top to bottom, the panels show Click Bell (independent), Put Phone (sequential), and Scan Box (collaborative). Each panel compares a successful execution with two failures. Frames progress from left to right. Red boxes highlight regions associated with the failures. 
+
+12 DRIBench 
+
+Sequential Tasks: Premature Starts and Grasp Failure. 
+
+In the first Put Phone failure, the policy robot moves while its partner is still working, violating the instructed order before the grasp. In the second, the robot fails to pick up the phone. The distinction helps interpret the zero on-time success rate in Table 5. All ten episodes with on-time starts end in failure. Even when a policy starts on time, a subsequent manipulation error can still prevent task completion. 
+
+Collaborative Tasks: Partner Timeout and Premature Placement. In one Scan Box failure, the policy robot pro-gresses too slowly and the waiting expert times out. In the other, the policy robot delivers the box before the scan finishes. The premature placement shows why delivery alone cannot establish that the scan occurred. Across the 90 episodes in Table 5, 66 end without a completed scan. Of the 24 that complete the scan, five still fail to meet the full task requirements. These results show that collaborative tasks can fail both during the required interaction and during the manipulation that follows. 
+
+5.5 Challenges 
+
+Drawing on the task success rates, interaction diagnostics, and failure cases in Sections 5.2–5.4, we identify three chal-lenges that individual policies face in fulfilling their assigned roles in DRIBench. 
+
+A1. Collision Avoidance in Shared Workspaces. In Click Bell, the robots have separate goals, yet their arms can con-verge on the same bell. The conflict can arise at two points in the decision process. Before reaching, the policy should identify its assigned target from the spatial relation in the instruction. Once the reach begins, it should account for how the partner’s motion changes the space available to its own arm. These decisions depend on different cues. The target can remain fixed while the partner moves into the planned path. Tracking the bell alone would then give the policy little reason to revise its reach. The approaching arm provides a cue to pause or redirect the motion while preserving the original goal. The missed press in the absence of a collision highlights a complementary requirement. Even with a clear path, the robot still needs to reach the bell accurately and complete the press. 
+
+A2. Grounding Instructions in Task Progress. In Put Phone, the phone can be within reach well before the policy robot should move. The instruction makes the partner’s completion a prerequisite for acting, even though that event need not change the phone’s appearance or position. The policy should therefore monitor the partner’s progress to determine when the instruction permits it to begin. Because the partner starts at different times across episodes, a fixed waiting period can end before the partner finishes in one episode and long after it finishes in another. Extending the wait may reduce premature starts at the cost of slower responses. A more informative cue is the change in the shared scene that signals completion of the partner’s subtask. The policy should recognize that change while re-maining ready to locate and grasp the phone. The premature start and the failed pickup illustrate how the timing decision and the subsequent manipulation can break down separately. 
+
+A3. Sustained Coordination Across Task Phases. In Scan Box, the appropriate pace changes within a single episode. Presenting the box promptly lets the partner begin scanning. Once the box is in position, holding it steady becomes essential. The timeout and premature placement illustrate why uniformly speeding up execution could shorten the partner’s initial wait yet interrupt the scan. The policy needs to distinguish a phase in which motion enables the partner to act from one in which continued motion would disrupt that action. A further challenge is deciding when to resume move-ment. The box may occupy the same position immediately before and after the scan, yet only the latter state permits de-livery. Distinguishing these states may require tracking what the partner has done since the box arrived. The placement stage remains after a successful scan. In tasks with repeated exchanges such as Stamp Box, each completed action also prepares the next step for the partner. A missed transition can prevent the partner from starting its next step and stall the remaining sequence. Sustaining coordination requires tracking which steps have been completed, whose turn it is to act, and which conditions enable the next exchange. 
+
+## 6 Conclusion 
+
+We introduced DRIBench to evaluate how well indi-vidual manipulation policies fulfill their assigned roles in distributed robot interaction. The accompanying DRIData dataset supports learning these roles from expert demonstra-tions. A common expert partner and shared set of validated scenes allow us to compare policies under consistent condi-tions and diagnose how each responds to its partner. Our findings show that task success alone can conceal substantial differences in how policies coordinate. Evaluat-ing the course of an interaction alongside its outcome reveals where a policy meets the demands of its role and where coordination breaks down. Drawing on these findings, we analyze the challenges that current policies face in distributed robot interaction and identify priorities for improving their ability to coordinate with independently controlled partners. 
+
+> 13 DRIBench
+
+## References 
+
+[1] Anthony Brohan, Noah Brown, Justice Carbajal, et al. RT-1: Robotics Transformer for Real-World Control at Scale. arXiv preprint arXiv:2212.06817 , 2022. URL 
+
+https://arxiv.org/abs/2212.06817 .[2] Anthony Brohan, Noah Brown, Justice Carbajal, et al. RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control. arXiv preprint arXiv:2307.15818 , 2023. URL https://arxiv. org/abs/2307.15818 .[3] Moo Jin Kim, Karl Pertsch, Siddharth Karamcheti, Ted Xiao, Ashwin Balakrishna, Suraj Nair, Rafael Rafailov, Ethan Foster, Grace Lam, Pannag Sanketi, Quan Vuong, Thomas Kollar, Benjamin Burchfiel, Russ Tedrake, Dorsa Sadigh, Sergey Levine, Percy Liang, and Chelsea Finn. OpenVLA: An Open-Source Vision-Language-Action Model. arXiv preprint arXiv:2406.09246 , 2024. URL https://arxiv. org/abs/2406.09246 .[4] Octo Model Team. Octo: An Open-Source General-ist Robot Policy. arXiv preprint arXiv:2405.12213 ,2024. URL https://arxiv.org/abs/2405. 12213 .[5] Kevin Black, Noah Brown, Danny Driess, et al. π0:A Vision-Language-Action Flow Model for General Robot Control. arXiv preprint arXiv:2410.24164 ,2024. URL https://arxiv.org/abs/2410. 24164 .[6] Bo Liu, Yifeng Zhu, Chongkai Gao, Yihao Feng, Qiang Liu, Yuke Zhu, and Peter Stone. LIBERO: Bench-marking knowledge transfer for lifelong robot learn-ing. arXiv preprint arXiv:2306.03310 , 2023. URL 
+
+https://arxiv.org/abs/2306.03310 .[7] Soroush Nasiriany, Sepehr Nasiriany, Abhiram Mad-dukuri, and Yuke Zhu. RoboCasa365: A large-scale simulation framework for training and benchmarking generalist robots. arXiv preprint arXiv:2603.04356 ,2026. URL https://arxiv.org/abs/2603. 04356 .[8] Tianxing Chen, Zanxin Chen, Baijun Chen, Zijian Cai, Yibin Liu, Zixuan Li, Qiwei Liang, Xianliang Lin, Yi-heng Ge, Zhenyu Gu, Weiliang Deng, Yubin Guo, Tian Nian, Xuanbing Xie, Qiangyu Chen, Kailun Su, Tian-ling Xu, Guodong Liu, Mengkang Hu, Huan-ang Gao, Kaixuan Wang, Zhixuan Liang, Yusen Qin, Xiaokang Yang, Ping Luo, and Yao Mu. RoboTwin 2.0: A scal-able data generator and benchmark with strong domain randomization for robust bimanual robotic manipula-tion. arXiv preprint arXiv:2506.18088 , 2025. URL 
+
+https://arxiv.org/abs/2506.18088v2 .[9] Hongxin Zhang, Weihua Du, Jiaming Shan, Qinhong Zhou, Yilun Du, Joshua B. Tenenbaum, Tianmin Shu, and Chuang Gan. Building cooperative em-bodied agents modularly with large language mod-els. arXiv preprint arXiv:2307.02485 , 2023. URL 
+
+https://arxiv.org/abs/2307.02485 .[10] Jie Liu, Pan Zhou, Yingjun Du, Ah-Hwee Tan, Cees G. M. Snoek, Jan-Jakob Sonke, and Efstratios Gavves. CaPo: Cooperative plan optimization for efficient embodied multi-agent cooperation. arXiv preprint arXiv:2411.04679 , 2024. URL https://arxiv. org/abs/2411.04679 .[11] Lizheng Zu, Lin Lin, Song Fu, Na Zhao, and Pan Zhou. Collaborative tree search for enhancing embodied multi-agent collaboration. In Proceed-ings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition , pages 29513– 29522, 2025. URL https://openaccess. thecvf.com/content/CVPR2025/html/ Zu_Collaborative_Tree_Search_for_ Enhancing_Embodied_Multi-Agent_ Collaboration_CVPR_2025_paper.html .[12] Hongxin Zhang, Zeyuan Wang, Qiushi Lyu, Zheyuan Zhang, Sunli Chen, Tianmin Shu, Behzad Dariush, Kwonjoon Lee, Yilun Du, and Chuang Gan. COMBO: Compositional world models for embodied multi-agent cooperation. arXiv preprint arXiv:2404.10775 ,2024. URL https://arxiv.org/abs/2404. 10775v3 .[13] Yanan Zhou, Zhaoyan Qian, Zihao Li, Mingyuan Ba, Ranpeng Qiu, and Weiming Zhi. CoRE: Learning collaboration-role experts for decentralized collabo-rative manipulation with one policy. arXiv preprint arXiv:2610.07752 , 2026. URL https://arxiv. org/abs/2610.07752 .[14] Ran Gong, Xiaofeng Gao, Qiaozi Gao, Suhaila Shakiah, Govind Thattai, and Gaurav S. Sukhatme. LEMMA: Learning language-conditioned multi-robot manipulation. arXiv preprint arXiv:2308.00937 ,2023. URL https://arxiv.org/abs/2308. 00937 .
+
+> 14 DRIBench
+
+[15] Zhao Mandi, Shreeya Jain, and Shuran Song. RoCo: Dialectic multi-robot collaboration with large language models. arXiv preprint arXiv:2307.04738 , 2023. URL 
+
+https://arxiv.org/abs/2307.04738 .[16] Yiran Qin, Li Kang, Xiufeng Song, Zhenfei Yin, Xi-aohong Liu, Xihui Liu, Ruimao Zhang, and Lei Bai. RoboFactory: Exploring embodied agent collabora-tion with compositional constraints. arXiv preprint arXiv:2503.16408 , 2025. URL https://arxiv. org/abs/2503.16408 .[17] Rongze Tang, Chenyu Zhou, Jianjie Fang, Ziming Liu, Zhaolu Wang, Ziyou Wang, Xvyuan Liu, Wei Wu, Chen Gao, Yong Li, and Zhibo Chen. MAWAM: Joint imagination for collaborative robot manipulation with a multi-agent world action model. arXiv preprint arXiv:2611.29501 , 2026. URL https://arxiv. org/abs/2611.29501 .[18] Stephen James, Zicong Ma, David Rovick Arrojo, and Andrew J. Davison. RLBench: The robot learning benchmark & learning environment. arXiv preprint arXiv:1909.12271 , 2019. URL https://arxiv. org/abs/1909.12271 .[19] Oier Mees, Lukas Hermann, Erick Rosete-Beas, and Wolfram Burgard. CALVIN: A benchmark for language-conditioned policy learning for long-horizon robot manipulation tasks. arXiv preprint arXiv:2112.03227 , 2022. URL https://arxiv. org/abs/2112.03227v4 .[20] Shiduo Zhang, Zhe Xu, Peiju Liu, Xiaopeng Yu, Yuan Li, Qinghui Gao, Zhaoye Fei, Zhangyue Yin, Zuxuan Wu, Yu-Gang Jiang, and Xipeng Qiu. VLABench: A large-scale benchmark for language-conditioned robotics manipulation with long-horizon reasoning tasks. arXiv preprint arXiv:2412.18194 , 2024. URL 
+
+https://arxiv.org/abs/2412.18194 .[21] Soroush Nasiriany, Abhiram Maddukuri, Lance Zhang, Adeet Parikh, Aaron Lo, Abhishek Joshi, Ajay Man-dlekar, and Yuke Zhu. RoboCasa: Large-scale simu-lation of everyday tasks for generalist robots. arXiv preprint arXiv:2406.02523 , 2024. URL https:// arxiv.org/abs/2406.02523 .[22] Kehui Liu, Zixin Tang, Dong Wang, Zhigang Wang, Xuelong Li, and Bin Zhao. COHERENT: Collabora-tion of heterogeneous multi-robot system with large language models. arXiv preprint arXiv:2409.15146 ,2024. URL https://arxiv.org/abs/2409. 15146v3 .[23] Yuke Zhu, Josiah Wong, Ajay Mandlekar, Roberto Mart´ ın-Mart´ ın, Abhishek Joshi, Kevin Lin, Abhi-ram Maddukuri, Soroush Nasiriany, and Yifeng Zhu. robosuite: A Modular Simulation Framework and Benchmark for Robot Learning. arXiv preprint arXiv:2009.12293 , 2020. URL https://arxiv. org/abs/2009.12293 .[24] Fanbo Xiang, Yuzhe Qin, Kaichun Mo, Yikuan Xia, Hao Zhu, Fangchen Liu, Minghua Liu, Hanxiao Jiang, Yifu Yuan, He Wang, Li Yi, Angel X. Chang, Leonidas J. Guibas, and Hao Su. SAPIEN: A Sim-ulAted Part-based Interactive ENvironment. arXiv preprint arXiv:2003.08515 , 2020. URL https:// arxiv.org/abs/2003.08515 .[25] Josh Tobin, Rachel Fong, Alex Ray, Jonas Schneider, Wojciech Zaremba, and Pieter Abbeel. Domain Ran-domization for Transferring Deep Neural Networks from Simulation to the Real World. arXiv preprint arXiv:1703.06907 , 2017. URL https://arxiv. org/abs/1703.06907 .[26] Xue Bin Peng, Marcin Andrychowicz, Wojciech Zaremba, and Pieter Abbeel. Sim-to-Real Trans-fer of Robotic Control with Dynamics Randomiza-tion. arXiv preprint arXiv:1710.06537 , 2017. URL 
+
+https://arxiv.org/abs/1710.06537 .[27] Sudeep Dasari, Frederik Ebert, Stephen Tian, Suraj Nair, Bernadette Bucher, Karl Schmeckpeper, Sid-dharth Singh, Sergey Levine, and Chelsea Finn. RoboNet: Large-Scale Multi-Robot Learning. arXiv preprint arXiv:1910.11215 , 2019. URL https:// arxiv.org/abs/1910.11215 .[28] Homer Walke, Kevin Black, Abraham Lee, Moo Jin Kim, Max Du, Chongyi Zheng, Tony Zhao, Philippe Hansen-Estruch, Quan Vuong, Andre He, Vivek My-ers, Kuan Fang, Chelsea Finn, and Sergey Levine. BridgeData V2: A Dataset for Robot Learning at Scale. arXiv preprint arXiv:2308.12952 , 2023. URL 
+
+https://arxiv.org/abs/2308.12952 .[29] Alexander Khazatsky, Karl Pertsch, Suraj Nair, et al. DROID: A Large-Scale In-The-Wild Robot Manip-ulation Dataset. arXiv preprint arXiv:2403.12945 ,2024. URL https://arxiv.org/abs/2403. 12945 .[30] Open X-Embodiment Collaboration. Open X-Embodiment: Robotic Learning Datasets and RT-X Models. arXiv preprint arXiv:2310.08864 , 2023. URL 
+
+https://arxiv.org/abs/2310.08864 .
+
+> 15 DRIBench
+
+[31] Tony Z. Zhao, Vikash Kumar, Sergey Levine, and Chelsea Finn. Learning Fine-Grained Bimanual Ma-nipulation with Low-Cost Hardware. arXiv preprint arXiv:2304.13705 , 2023. URL https://arxiv. org/abs/2304.13705 .[32] ALOHA 2 Team. ALOHA 2: An Enhanced Low-Cost Hardware for Bimanual Teleoperation. arXiv preprint arXiv:2405.02292 , 2024. URL https://arxiv. org/abs/2405.02292 .[33] Zipeng Fu, Tony Z. Zhao, and Chelsea Finn. Mo-bile ALOHA: Learning Bimanual Mobile Manipula-tion with Low-Cost Whole-Body Teleoperation. arXiv preprint arXiv:2401.02117 , 2024. URL https:// arxiv.org/abs/2401.02117 .[34] Ajay Mandlekar, Soroush Nasiriany, Bowen Wen, Ire-tiayo Akinola, Yashraj Narang, Linxi Fan, Yuke Zhu, and Dieter Fox. MimicGen: A Data Generation System for Scalable Robot Learning using Human Demonstra-tions. arXiv preprint arXiv:2310.17596 , 2023. URL 
+
+https://arxiv.org/abs/2310.17596 .[35] Zhenyu Jiang, Yuqi Xie, Kevin Lin, Zhenjia Xu, Weikang Wan, Ajay Mandlekar, Linxi Fan, and Yuke Zhu. DexMimicGen: Automated Data Generation for Bimanual Dexterous Manipulation via Imitation Learn-ing. arXiv preprint arXiv:2410.24185 , 2024. URL 
+
+https://arxiv.org/abs/2410.24185 .[36] Lirui Wang, Yiyang Ling, Zhecheng Yuan, Mohit Shridhar, Chen Bao, Yuzhe Qin, Bailin Wang, Huazhe Xu, and Xiaolong Wang. GenSim: Generating Robotic Simulation Tasks via Large Language Models. arXiv preprint arXiv:2310.01361 , 2023. URL https:// arxiv.org/abs/2310.01361 .[37] Ajay Mandlekar, Danfei Xu, Josiah Wong, Soroush Nasiriany, Chen Wang, Rohun Kulkarni, Li Fei-Fei, Silvio Savarese, Yuke Zhu, and Roberto Mart´ ın-Mart´ ın. What Matters in Learning from Offline Human Demon-strations for Robot Manipulation. arXiv preprint arXiv:2108.03298 , 2021. URL https://arxiv. org/abs/2108.03298 .[38] Moo Jin Kim, Chelsea Finn, and Percy Liang. Fine-tuning vision-language-action models: Optimizing speed and success. arXiv preprint arXiv:2502.19645 ,2025. URL https://arxiv.org/abs/2502. 19645 .[39] Physical Intelligence, Kevin Black, Noah Brown, James Darpinian, Karan Dhabalia, Danny Driess, Ad-nan Esmail, Michael Equi, Chelsea Finn, Niccolo Fusai, Manuel Y. Galliker, Dibya Ghosh, Lachy Groom, Karol Hausman, Brian Ichter, Szymon Jakubczak, Tim Jones, Liyiming Ke, Devin LeBlanc, Sergey Levine, Adrian Li-Bell, Mohith Mothukuri, Suraj Nair, Karl Pertsch, Allen Z. Ren, Lucy Xiaoyang Shi, Laura Smith, Jost To-bias Springenberg, Kyle Stachowicz, James Tanner, Quan Vuong, Homer Walke, Anna Walling, Haohuan Wang, Lili Yu, and Ury Zhilinsky. π0.5: A vision-language-action model with open-world generaliza-tion. arXiv preprint arXiv:2504.16054 , 2025. URL 
+
+https://arxiv.org/abs/2504.16054 .[40] Yuran Wang, Siqiao Huang, Mingleyang Li, Chenhao Zhang, Jiaqi Liang, Weiyang Jin, Yue Chen, Xuemin Chi, Donghao Zhou, Qize Yu, Yu-Kai Wang, Yuhan Rui, Shenzhe Yao, Zhen Yuan, Zhenhao Shen, Ke-fei Zhu, Zijie Zhu, Ning Gao, Xiaowei Chi, Guanqi He, Shanghang Zhang, Hao Dong, Lin Shao, and Hang Zhao. OpenWAM: An open, modular explo-ration towards systematic world-action model pretrain-ing. arXiv preprint arXiv:2609.07398 , 2026. URL 
+
+https://arxiv.org/abs/2609.07398 .[41] Tianyuan Yuan, Zibin Dong, Yicheng Liu, and Hang Zhao. Fast-WAM: Do world action models need test-time future imagination? arXiv preprint arXiv:2603.16666 , 2026. URL https://arxiv. org/abs/2603.16666 .[42] Yanjiang Guo, Haodong Yan, Zhide Zhong, Tun Ban, Xiang Ji, Chenxin Liu, Yichen Liu, Qingzhou Lu, Yibo Ma, Chengming Shi, Qingyuan Yang, Puzhen Yuan, Shunkai Zhou, Xiang Zhu, Haoang Li, and Jianyu Chen. Fast-RUA: Post-training a real-time robot-use agent. arXiv preprint arXiv:2612.06021 , 2026. URL 
+
+https://arxiv.org/abs/2612.06021 .[43] Lucas Beyer, Andreas Steiner, Andr´ e Susano Pinto, et al. PaliGemma: A versatile 3B VLM for transfer. 
+
+arXiv preprint arXiv:2407.07726 , 2024. URL https: //arxiv.org/abs/2407.07726 .[44] Cheng Chi, Zhenjia Xu, Siyuan Feng, Eric Cousineau, Yilun Du, Benjamin Burchfiel, Russ Tedrake, and Shuran Song. Diffusion Policy: Visuomotor Pol-icy Learning via Action Diffusion. arXiv preprint arXiv:2303.04137 , 2023. URL https://arxiv. org/abs/2303.04137 .[45] Songming Liu, Lingxuan Wu, Bangguo Li, Hengkai Tan, Huayu Chen, Zhengyi Wang, Ke Xu, Hang Su, and Jun Zhu. RDT-1B: a Diffusion Foundation Model for Bimanual Manipulation. arXiv preprint 
+
+> 16 DRIBench
+
+arXiv:2410.07864 , 2024. URL https://arxiv. org/abs/2410.07864 .[46] Yilun Du, Mengjiao Yang, Bo Dai, Hanjun Dai, Ofir Nachum, Joshua B. Tenenbaum, Dale Schuur-mans, and Pieter Abbeel. Learning Universal Poli-cies via Text-Guided Video Generation. arXiv preprint arXiv:2302.00111 , 2023. URL https://arxiv. org/abs/2302.00111 .[47] Sherry Yang, Yilun Du, Kamyar Ghasemipour, Jonathan Tompson, Leslie Kaelbling, Dale Schuur-mans, and Pieter Abbeel. Learning Interactive Real-World Simulators. arXiv preprint arXiv:2310.06114 ,2023. URL https://arxiv.org/abs/2310. 06114 .[48] Hongtao Wu, Ya Jing, Chilam Cheang, Guangzeng Chen, Jiafeng Xu, Xinghang Li, Minghuan Liu, Hang Li, and Tao Kong. Unleashing Large-Scale Video Generative Pre-training for Visual Robot Manipula-tion. arXiv preprint arXiv:2312.13139 , 2023. URL 
+
+https://arxiv.org/abs/2312.13139 .[49] Yucheng Hu, Yanjiang Guo, Pengchao Wang, Xiaoyu Chen, Yen-Jen Wang, Jianke Zhang, Koushil Sreenath, Chaochao Lu, and Jianyu Chen. Video Prediction Pol-icy: A Generalist Robot Policy with Predictive Visual Representations. arXiv preprint arXiv:2412.14803 ,2024. URL https://arxiv.org/abs/2412. 14803 .[50] Seonghyeon Ye, Joel Jang, Byeongguk Jeon, Sejune Joo, Jianwei Yang, Baolin Peng, Ajay Mandlekar, Reuben Tan, Yu-Wei Chao, Bill Yuchen Lin, Lars Li-den, Kimin Lee, Jianfeng Gao, Luke Zettlemoyer, Di-eter Fox, and Minjoon Seo. Latent Action Pretrain-ing from Videos. arXiv preprint arXiv:2410.11758 ,2024. URL https://arxiv.org/abs/2410. 11758 .
+
+> 17 DRIBench
+
+## Appendix 
+
+This appendix documents the scene settings, policy con-figurations, and evaluation protocol used in the experiments. It also reports per-task results and defines the task-specific diagnostics used in the main text. 
+
+## A Scene Randomization Settings 
+
+Easy and Hard use the same robot configuration, camera configuration, and task logic, with differences arising from scene randomization. Both settings support sampling task-object positions and model identities. Easy retains the default tabletop and background-wall appearance with fixed lighting, whereas Hard randomizes textures and lighting. The sampled scene configuration remains fixed throughout each episode. Table 6 summarizes the settings. 
+
+## B Easy2Hard Policy Configurations 
+
+Under Easy2Hard, we evaluate eight configurations using the same checkpoint per configuration across Easy and Hard scenes. We train three VLAs and three WAMs on 1,500 Easy demonstrations across 30 tasks and evaluate two FastRUA variants zero-shot. 
+
+π0.5 (base) and π0.5 (PaliGemma). π0.5 [39] combines a PaliGemma vision-language backbone [43] with a smaller Transformer action expert trained through flow matching. The backbone processes visual observations, language, and robot state, while the action expert generates contin-uous action sequences conditioned on these representations. The π0.5 (base) configuration starts from the embodied-pretrained π0.5 base checkpoint. The PaliGemma config-uration initializes its vision-language backbone from the 224-pixel PaliGemma-3B checkpoint without embodied pre-training. 
+
+OpenVLA-OFT. OpenVLA-OFT [38] adapts the Open-VLA architecture with parallel decoding and a continuous action head, predicting an action sequence in a single model query. Its optimized recipe combines action chunking with an L1 regression objective, improving inference efficiency and supporting flexible observation and action specifica-tions. In our experiments, OpenVLA-OFT is initialized from the embodied-pretrained OpenVLA-7B checkpoint [3] and evaluated as a pretrained VLA configuration, as defined in Sec. 5.1. 
+
+OpenWAM-Alpha and OpenWAM (Wan). Open-WAM [40] couples a Wan2.2 video Diffusion Transformer with a dedicated action Transformer through shared attention. Its world and action streams exchange information and jointly denoise future visual observations and action sequences, connecting prediction of scene evolution with executable control. The pretrained model learns from ego-centric human and robot data to combine visual dynamics knowledge with robot action supervision. OpenWAM-Alpha is initialized from the embodied-pretrained OpenWAM-α
+
+checkpoint. OpenWAM (Wan) pairs a pretrained Wan video backbone with a downsampled ActionDiT and uses no embodied pretraining. 
+
+FastWAM. FastWAM [41] combines a Wan2.2 video Dif-fusion Transformer and an action-expert Transformer in a Mixture-of-Transformers architecture. It jointly learns video modeling and action prediction during training, with an atten-tion mask that prevents action tokens from accessing future video tokens. At inference, it omits future video genera-tion and conditions action prediction on features extracted from the current observation, reducing the cost of explicit fu-ture imagination. We evaluate FastWAM without embodied pretraining. 
+
+FastRUA(9B) and FastRUA(27B). FastRUA [42] uses a vision-language model to interleave visual reasoning, code generation, and tool execution. Guided by language instruc-tions and visual feedback, the agent iteratively calls percep-tion and manipulation tools. We use the official Fast-RUA-9B-SFT and Fast-RUA-27B-RL checkpoints without further fine-tuning. Both variants share the same agent framework and tools, with at most 30 decision turns per episode. 
+
+Policy modeling context. The evaluated models build on broader developments in generative control and visual pre-training. Diffusion Policy models visuomotor action dis-tributions through conditional denoising [44], while RDT-1B scales diffusion-based policies to bimanual manipula-tion [45]. Video-based approaches offer complementary routes: UniPi generates visual plans from text [46], and UniSim models visual outcomes conditioned on instructions or controls [47]. GR-1 jointly predicts future images and robot actions after video pretraining [48], while Video Pre-diction Policy uses predictive visual representations for ac-tion learning [49]. LAPA instead learns latent actions from videos for VLA pretraining without ground-truth action la-bels [50]. These works motivate studying how different policy representations and initialization strategies perform in the presence of an independently controlled robot part-ner; they are background methods rather than additional evaluated baselines. 
+
+## C Training and Evaluation Settings 
+
+Training configurations. All six VLA and WAM config-urations, including the policies illustrated in Sec. 5.4, are trained on the 1,500 Easy demonstrations spanning all 30 
+
+> 18 DRIBench
+
+Table 6. Easy and Hard scene settings. Both use the same hardware and task logic, with no additional distractors. Scene parameters stay fixed after initialization. In Hard, the colors and intensities of one directional light and two point lights are randomized. Each surface has a 2% probability of retaining its default texture.                   
+
+> Setting Tabletop texture Wall texture Light color Light intensity Object positions Object models
+> Easy Default Default Fixed Fixed Can vary Can vary
+> Hard Randomized Randomized Randomized Randomized Can vary Can vary
+
+tasks. Table 7 lists the initialization and available training settings for each configuration. Within each pair of π0.5 or OpenWAM configurations, the optimizer, batch size, train-ing duration, and hardware are the same, and the learning rates differ. 
+
+Evaluation scenes and checkpoints. For each task and scene setting, both expert controllers first execute the task from a candidate seed. Only seeds that pass the task success check enter the evaluation set. Each policy uses the same retained seeds and the same expert partner controller for a given task and setting. We use the same checkpoint on Easy and Hard scenes for each configuration, including the two zero-shot FastRUA variants. The task-specific analysis in Table 5 uses 30 Easy episodes for each policy–task pair. 
+
+Timing in sequential tasks. The evaluator samples a start delay for the expert in each sequential episode. It measures the policy’s start relative to the expert’s observed completion in that rollout. The start detector and the five-step on-time window follow Sec. 4.3. 
+
+## D Per-Task Easy2Hard Results 
+
+Table 8 reports success rates for each of the 30 tasks under the Easy2Hard protocol. We use the same checkpoints as in Table 3 for all eight configurations, including the two zero-shot FastRUA variants. 
+
+Task variation on Easy. On Pass Mouse, the six VLA and WAM configurations achieve at least 96.7% success, while FastRUA(9B) and FastRUA(27B) achieve 70.0% and 90.0%, respectively. None of the eight configurations succeeds on Stamp Box or Reorient Bottle. This contrast within the col-laborative category shows how much task difficulty can vary even under the training distribution. The category average alone obscures both near-ceiling performance and tasks that no evaluated policy solves. 
+
+Generalization on individual tasks. On Turn Switch, Fast-WAM and π0.5 (base) have similar Easy success rates (86.7% and 83.3%). On Hard, FastWAM records no successes while 
+
+π0.5 (base) succeeds in 60.0% of episodes. The two policies face the same task and role requirements, so the gap illus-trates how similar Easy performance can accompany very different generalization outcomes on an individual task. 
+
+## E Task-Specific Diagnostic Metrics 
+
+We compute the four additional metrics in Table 5 sep-arately for each policy and task. Let E denote the 30 Easy episodes for a given pair and S ⊆ E the successful episodes under Sec. 4.3. Each rate is a percentage, and each episode contributes at most once to its numerator. 
+
+Click Bell. Let C contain the episodes in which the two robots collide at least once. The interference rate (IR) mea-sures how often a collision occurs across all episodes. Inter-ference among failures (IAF) measures the share of failed episodes that include a collision. With F = E \ S , we compute 
+
+IR = 100 |C| |E| , IAF = 100 |C ∩ F| |F| .
+
+For example, OpenWAM-Alpha records collisions in 13 of 30 episodes, all among its 25 failures. This gives an IR of 43.33% and an IAF of 52.00%. 
+
+Put Phone. Let O contain the episodes in which the policy robot first reaches a motion threshold defined in Sec. 4.3 at the expert’s completion step or within the next five environ-ment steps. The on-time success rate (OSR) requires both a timely start and task completion in the same episode. 
+
+OSR = 100 |O ∩ S| |E| .
+
+FastWAM records an OSR of 0% because its seven on-time starts and five successes occur in separate episodes. 
+
+Scan Box. Let B contain the episodes in which the expert completes the scan of the box presented by the policy robot, regardless of subsequent placement. The scan completion rate (SCR) is 
+
+SCR = 100 |B| |E| .
+
+> 19
+
+DRIBench 
+
+Table 7. Training settings under Easy2Hard. Batch sizes are global across GPUs. 
+
+Policy Initialization Embodied pretraining Optimizer Learning rate Global batch size Epochs Training GPUs OpenVLA-OFT OpenVLA-7B Yes AdamW 1 × 10 −4 256 5 8× A100 
+
+π0.5 (base) π0.5 base Yes AdamW 2.5 × 10 −5 256 5 8× A100 
+
+π0.5 (PaliGemma) PaliGemma-3B (224 px) No AdamW 1 × 10 −4 256 5 8× A100 FastWAM Wan2.2-TI2V-5B No AdamW 1 × 10 −4 64 5 8× A100 OpenWAM-Alpha OpenWAM-α Yes AdamW 1 × 10 −5 64 5 8× A100 OpenWAM (Wan) Pretrained Wan video backbone No AdamW 1 × 10 −4 64 5 8× A100 
+
+Table 8. Per-task success rates (%) for all eight configurations under Easy2Hard. Each cell lists Easy / Hard. 
+
+Task OpenVLA-OFT 
+
+π0.5
+
+(base) 
+
+π0.5
+
+(PaliGemma) FastWAM OpenWAM-Alpha OpenWAM (Wan) FastRUA (9B) FastRUA (27B) 
+
+Independent 
+
+Lift Pot 10.0 / 33.3 100.0 / 93.3 96.7 / 90.0 100.0 / 0.0 93.3 / 0.0 100.0 / 3.3 0.0 / 0.0 0.0 / 0.0 Click Bell 0.0 / 6.7 33.3 / 26.7 16.7 / 10.0 3.3 / 0.0 16.7 / 10.0 16.7 / 0.0 80.0 / 30.0 60.0 / 40.0 Click Alarmclock 46.7 / 43.3 70.0 / 43.3 43.3 / 13.3 60.0 / 6.7 33.3 / 20.0 50.0 / 13.3 50.0 / 90.0 90.0 / 100.0 Stamp Seal 76.7 / 23.3 100.0 / 96.7 80.0 / 46.7 100.0 / 23.3 96.7 / 30.0 90.0 / 23.3 50.0 / 40.0 80.0 / 80.0 Pick Bottle 100.0 / 93.3 100.0 / 100.0 50.0 / 70.0 100.0 / 16.7 100.0 / 100.0 100.0 / 46.7 100.0 / 50.0 70.0 / 100.0 Stack Blocks 30.0 / 0.0 100.0 / 100.0 0.0 / 0.0 90.0 / 0.0 96.7 / 30.0 100.0 / 0.0 80.0 / 50.0 80.0 / 70.0 Rotate QR Code 73.3 / 20.0 100.0 / 100.0 23.3 / 13.3 100.0 / 10.0 36.7 / 3.3 96.7 / 0.0 0.0 / 40.0 10.0 / 40.0 Place Mouse Pad 3.3 / 0.0 93.3 / 10.0 16.7 / 6.7 6.7 / 0.0 46.7 / 0.0 56.7 / 0.0 0.0 / 0.0 0.0 / 0.0 Place Empty Cup 100.0 / 36.7 100.0 / 100.0 10.0 / 10.0 100.0 / 0.0 100.0 / 83.3 100.0 / 0.0 40.0 / 20.0 60.0 / 50.0 Shake Bottle 13.3 / 0.0 16.7 / 30.0 0.0 / 0.0 0.0 / 0.0 10.0 / 6.7 16.7 / 0.0 0.0 / 0.0 0.0 / 30.0 
+
+Sequential 
+
+Table Setting 0.0 / 0.0 63.3 / 53.3 13.3 / 3.3 16.7 / 0.0 23.3 / 6.7 36.7 / 0.0 20.0 / 20.0 60.0 / 60.0 Put Phone 0.0 / 0.0 26.7 / 36.7 0.0 / 0.0 16.7 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 10.0 / 0.0 Put Bread Skillet 0.0 / 0.0 43.3 / 50.0 13.3 / 3.3 63.3 / 0.0 13.3 / 0.0 30.0 / 0.0 0.0 / 30.0 60.0 / 70.0 Handover Block 0.0 / 0.0 63.3 / 53.3 0.0 / 0.0 96.7 / 0.0 0.0 / 0.0 3.3 / 0.0 0.0 / 0.0 0.0 / 0.0 Move Card Away 0.0 / 0.0 33.3 / 16.7 10.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 10.0 / 0.0 60.0 / 60.0 Beat Block Hammer 0.0 / 0.0 83.3 / 43.3 13.3 / 10.0 56.7 / 0.0 6.7 / 3.3 16.7 / 0.0 20.0 / 30.0 60.0 / 30.0 Open Laptop 66.7 / 3.3 83.3 / 33.3 0.0 / 0.0 96.7 / 0.0 76.7 / 23.3 96.7 / 0.0 0.0 / 0.0 0.0 / 0.0 Press Stapler 0.0 / 3.3 60.0 / 66.7 73.3 / 60.0 100.0 / 0.0 16.7 / 10.0 96.7 / 0.0 20.0 / 30.0 100.0 / 90.0 Scan Object 0.0 / 3.3 86.7 / 93.3 36.7 / 50.0 76.7 / 0.0 23.3 / 20.0 46.7 / 0.0 0.0 / 0.0 10.0 / 20.0 Turn Switch 6.7 / 0.0 83.3 / 60.0 0.0 / 6.7 86.7 / 0.0 33.3 / 0.0 86.7 / 0.0 0.0 / 10.0 10.0 / 20.0 
+
+Collaborative 
+
+Hanging Mug 0.0 / 0.0 10.0 / 0.0 0.0 / 0.0 0.0 / 0.0 3.3 / 0.0 10.0 / 0.0 0.0 / 0.0 0.0 / 0.0 Scan Box 0.0 / 0.0 56.7 / 36.7 0.0 / 0.0 6.7 / 0.0 0.0 / 0.0 13.3 / 0.0 0.0 / 0.0 0.0 / 0.0 Stamp Box 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 Pass Mouse 100.0 / 100.0 100.0 / 100.0 96.7 / 93.3 100.0 / 100.0 100.0 / 100.0 100.0 / 100.0 70.0 / 50.0 90.0 / 100.0 Pass Blocks 0.0 / 0.0 90.0 / 33.3 0.0 / 0.0 40.0 / 0.0 0.0 / 0.0 26.7 / 0.0 0.0 / 0.0 0.0 / 20.0 Stack Mouse Block 0.0 / 0.0 73.3 / 43.3 0.0 / 0.0 26.7 / 0.0 16.7 / 3.3 73.3 / 0.0 0.0 / 0.0 40.0 / 60.0 Put Mouse Basket 0.0 / 0.0 96.7 / 70.0 3.3 / 0.0 46.7 / 0.0 20.0 / 3.3 40.0 / 0.0 10.0 / 10.0 10.0 / 50.0 Hit Block Hammer 0.0 / 0.0 66.7 / 13.3 0.0 / 3.3 76.7 / 0.0 6.7 / 3.3 16.7 / 0.0 0.0 / 20.0 40.0 / 50.0 Handover Bottle 0.0 / 0.0 3.3 / 0.0 0.0 / 0.0 33.3 / 0.0 0.0 / 0.0 3.3 / 0.0 0.0 / 0.0 0.0 / 0.0 Reorient Bottle 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 0.0 / 0.0 
+
+Overall 20.9 / 12.2 64.6 / 50.1 19.9 / 16.3 53.3 / 5.2 32.3 / 15.2 47.4 / 6.2 18.3 / 17.3 33.3 / 38.0 
+
+Since S ⊆ B, SCR minus SR gives the percentage of episodes that complete the scan but fail the task. 
+
+## F Limitations 
+
+Our evaluation covers simulated dual-robot tabletop ma-nipulation. Physical robots introduce perception noise, con-trol errors, and different contact dynamics. Transfer to these settings remains to be validated. 
+
+20
